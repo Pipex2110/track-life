@@ -1,41 +1,25 @@
-# Life Track
+# Life Track — 0.32.1-dev
 
-Aplicación de seguimiento familiar y ubicación compartida.
+Aplicación de seguimiento familiar y ubicación compartida. El artefacto de desarrollo completo 0.32.1-dev se genera fuera de GitHub; el repositorio GitHub aún no contiene el árbol completo de código fuente.
 
-## Estado actual
+## Estado de validación 0.32.1-dev (2026-12-03)
 
-**Versión de desarrollo:** 0.31.0-dev
+- Backend: 44/44 pruebas PASS en SQLite + FastAPI TestClient.
+- Cinco pruebas nuevas cubren aislamiento de ubicaciones por círculo, revocación de compartir, idempotencia de sync por usuario, reintentos de ubicación y emisión de tickets WebSocket.
+- La suite usa un adaptador temporal Argon2 externo al proyecto porque `pwdlib` no se pudo instalar por un fallo DNS. No equivale a validar con la dependencia oficial.
+- Sintaxis Python y YAML: PASS.
+- PostgreSQL 16, Docker, Gradle/Android, Firebase, SMTP, Proxmox y dispositivos físicos: pendientes.
 
-Esta versión incluye:
-- autenticación y gestión de sesiones;
-- verificación de correo y recuperación de contraseña;
-- círculos familiares, miembros e invitaciones;
-- ubicación compartida y seguimiento;
-- SOS;
-- sincronización offline/outbox;
-- FCM y notificaciones locales;
-- endurecimiento de códigos de autenticación;
-- rotación segura de refresh tokens;
-- limpieza de tokens FCM inválidos;
-- migraciones Alembic;
-- scripts de preflight para backend y Android;
-- documentación versionada.
+## Documentación de esta versión
 
-## Validación
+- `docs/VALIDACION_TECNICA_0.32.1-dev.md`: alcance, resultados, limitaciones y próximos pasos.
+- `docs/PRUEBAS.md`: matriz de pruebas.
+- `backend/tests/test_security_isolation.py`: cinco pruebas nuevas.
 
-La validación está dividida entre comprobaciones estáticas que ya se pueden ejecutar sin infraestructura externa y pruebas de entorno que requieren dependencias, PostgreSQL, Firebase, Android y/o el servidor de despliegue.
+## Pendiente de publicación Git
 
-No se considera una prueba como PASS hasta ejecutarla realmente.
+La rama `develop` todavía no tiene el código fuente completo ni el workflow CI. En esta actualización se sincronizan los documentos y pruebas nuevas; el ZIP completo debe importarse como árbol de archivos para que GitHub Actions pueda ejecutarse sobre el proyecto. No se afirma que el proyecto esté publicado ni que Actions haya corrido.
 
 ## Desarrollo
 
-Consulta `docs/PRUEBAS.md`, `docs/DESPLIEGUE.md` y `docs/ANDROID.md` para los procedimientos.
-
-## Versionado
-
-Cada versión de desarrollo debe registrar en `README.md` y `CHANGELOG.md`:
-- cambios realizados;
-- mejoras de seguridad;
-- validaciones ejecutadas;
-- pruebas pendientes;
-- limitaciones conocidas.
+Consulta `docs/DESPLIEGUE.md`, `docs/ANDROID.md` y `docs/PRUEBAS.md`. Cada versión debe documentar cambios, validaciones reales y pendientes.
