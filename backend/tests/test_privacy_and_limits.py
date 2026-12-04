@@ -42,6 +42,53 @@ def test_purge_removes_old_locations_and_expired_rows(db_session, user_factory):
     assert db_session.query(models.Location).count() == 1
 
 
+def test_purge_removes_expired_trip_gps_but_preserves_trip_statistics(db_session, user_factory, monkeypatch):
+    user = user_factory()
+    now = datetime.now(timezone.utc)
+    cutoff_ms = int((now - timedelta(days=90)).timestamp() * 1000)
+    old_start = cutoff_ms - 1
+    recent_start = cutoff_ms + 1
+    db_session.add_all([
+        models.TripSummary(
+            user_id=user.id, client_trip_id="old-trip", start_time_ms=old_start,
+            end_time_ms=old_start + 60_000, distance_meters=1250, duration_seconds=300,
+            average_speed_kmh=15, max_speed_kmh=42, start_latitude=10, start_longitude=20,
+            end_latitude=11, end_longitude=21,
+        ),
+        models.TripSummary(
+            user_id=user.id, client_trip_id="recent-trip", start_time_ms=recent_start,
+            end_time_ms=recent_start + 60_000, distance_meters=2500, duration_seconds=600,
+            average_speed_kmh=15, max_speed_kmh=42, start_latitude=12, start_longitude=22,
+            end_latitude=13, end_longitude=23,
+        ),
+        models.TripRoutePoint(
+            user_id=user.id, client_trip_id="old-trip", point_id="old-point",
+            sequence=0, recorded_at_ms=old_start, latitude=10, longitude=20,
+        ),
+        models.TripRoutePoint(
+            user_id=user.id, client_trip_id="recent-trip", point_id="recent-point",
+            sequence=0, recorded_at_ms=recent_start, latitude=12, longitude=22,
+        ),
+    ])
+    db_session.commit()
+
+    counts = purge_expired(db_session, now=now)
+
+    old_trip = db_session.query(models.TripSummary).filter_by(client_trip_id="old-trip").one()
+    recent_trip = db_session.query(models.TripSummary).filter_by(client_trip_id="recent-trip").one()
+    assert old_trip.distance_meters == 1250
+    assert old_trip.duration_seconds == 300
+    assert old_trip.average_speed_kmh == 15
+    assert old_trip.max_speed_kmh == 42
+    assert old_trip.start_latitude is None and old_trip.start_longitude is None
+    assert old_trip.end_latitude is None and old_trip.end_longitude is None
+    assert recent_trip.start_latitude == 12 and recent_trip.end_longitude == 23
+    assert db_session.query(models.TripRoutePoint).filter_by(client_trip_id="old-trip").count() == 0
+    assert db_session.query(models.TripRoutePoint).filter_by(client_trip_id="recent-trip").count() == 1
+    assert counts["trip_route_points"] == 1
+    assert counts["trip_coordinates_sanitized"] == 1
+
+
 def test_delete_account_removes_personal_data(db_session, user_factory, circle_factory, membership_factory, monkeypatch):
     owner, member = user_factory(), user_factory()
     circle = circle_factory(owner_id=owner.id)
