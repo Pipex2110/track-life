@@ -223,3 +223,7 @@ La purga correlacionada del viaje padre declara explícitamente correlate(TripRo
 ### CI #183 — cierre del defecto de fixture
 
 CI #183 aprobó Android y Release guard. Backend SQLite y PostgreSQL/Alembic fallaron con el mismo test (61 passed / 1 failed): una aserción de la prueba de purga seguía usando solo client_trip_id y contaba deliberadamente el punto de otro propietario que la prueba verifica debe preservarse. La aserción ahora filtra también por user_id. No se modificó la lógica de producción. Commit: 6c3dd15e59746b9f775c7ad11ff002d89325deed. Validación del commit correctivo pendiente.
+
+### Mejora de fiabilidad CI — concurrencia por commit
+
+Las ejecuciones #185 y #191 fueron canceladas durante instalación de dependencias, sin fallo funcional nuevo. La configuración anterior usaba un concurrency group basado solo en github.ref y cancel-in-progress=true. Se sustituyó por un grupo que incluye workflow, número de PR/ref y github.sha, con cancel-in-progress=false, para preservar cada evidencia por commit. Commit 8163fc4a0c8590a209eb287d1b3ddf7a78be2141. Debe validarse mediante una ejecución completa posterior.
