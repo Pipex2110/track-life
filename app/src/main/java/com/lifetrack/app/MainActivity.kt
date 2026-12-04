@@ -272,22 +272,26 @@ private fun LifeTrackApp(
                     val localRoute = routeForTrip(selectedTrip.id)
                         .collectAsState<List<LocationSample>, List<LocationSample>?>(initial = null).value
                     val clientTripId = selectedTrip.clientTripId
-                    val remoteRoute = produceState(
-                        initialValue = emptyList<LocationSample>(),
-                        key1 = selectedTrip.id,
-                        key2 = localRoute?.isEmpty()
-                    ) {
-                        // Assign exactly once per producer run so Compose observes every result.
-                        val resolvedRoute = if (
+                    var remoteRoute by remember(selectedTrip.id) {
+                        mutableStateOf<List<LocationSample>>(emptyList())
+                    }
+                    LaunchedEffect(selectedTrip.id, localRoute?.isEmpty(), clientTripId) {
+                        // Fetch remotely only when the local database has no route to display.
+                        // Preserve coroutine cancellation instead of treating it as a network error.
+                        remoteRoute = if (
                             localRoute != null && localRoute.isEmpty() && clientTripId != null
                         ) {
-                            runCatching { loadRemoteRoute(clientTripId) }
-                                .getOrDefault(emptyList())
+                            try {
+                                loadRemoteRoute(clientTripId)
+                            } catch (cancelled: kotlinx.coroutines.CancellationException) {
+                                throw cancelled
+                            } catch (_: Exception) {
+                                emptyList()
+                            }
                         } else {
                             emptyList()
                         }
-                        value = resolvedRoute
-                    }.value
+                    }
                     TripDetailScreen(
                         trip = selectedTrip,
                         route = if (!localRoute.isNullOrEmpty()) localRoute else remoteRoute,
