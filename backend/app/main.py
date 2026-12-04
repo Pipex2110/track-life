@@ -4,7 +4,7 @@ import hmac
 import logging
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
-from secrets import token_urlsafe, randbelow
+from secrets import token_urlsafe, randbelow\nfrom uuid import uuid4
 
 import jwt
 from fastapi import FastAPI, Depends, HTTPException, WebSocket, WebSocketDisconnect
@@ -506,16 +506,16 @@ async def _notify_sos_event(event: models.SosEvent, user: models.User):
 
 
 def _process_sos_notification_outbox(limit: int = 100) -> int:
-    """Claim due rows atomically, send outside the claim transaction, then persist result.
+    """Claim due rows with a fencing token and persist only while still owner.
 
-    PostgreSQL workers use SKIP LOCKED so concurrent API instances do not claim the
-    same row. A two-minute lease recovers rows if a worker dies after claiming.
-    FCM is at-least-once: a process crash after provider acceptance but before the
-    DB commit can still cause a retry; clients must deduplicate by event_id.
+    PostgreSQL SKIP LOCKED prevents simultaneous initial claims. The UUID token
+    fences a worker whose lease expires and is reclaimed while its provider call
+    is still in flight. FCM remains at-least-once across provider-accept/DB-commit
+    crashes; clients deduplicate notifications by event_id.
     """
     now = datetime.now(timezone.utc)
     lease_expired = now - timedelta(minutes=2)
-    claimed_ids: list[int] = []
+    claimed: list[tuple[int, str]] = []
     with SessionLocal() as db:
         due = db.scalars(select(models.SosNotificationDelivery).where(
             (models.SosNotificationDelivery.status == "pending") |
@@ -529,22 +529,32 @@ def _process_sos_notification_outbox(limit: int = 100) -> int:
         ).order_by(models.SosNotificationDelivery.created_at.asc()).limit(limit)
          .with_for_update(skip_locked=True)).all()
         for row in due:
+            claim_token = str(uuid4())
             row.status = "processing"
             row.claimed_at = now
-            claimed_ids.append(row.id)
+            row.claim_token = claim_token
+            claimed.append((row.id, claim_token))
         db.commit()
 
     accepted_count = 0
-    for delivery_id in claimed_ids:
+    for delivery_id, claim_token in claimed:
         with SessionLocal() as db:
-            delivery = db.get(models.SosNotificationDelivery, delivery_id)
-            if not delivery or delivery.status != "processing":
+            # Re-read with the fencing token: a reclaimed/ACKed/cancelled row
+            # is no longer this worker's responsibility.
+            delivery = db.scalar(select(models.SosNotificationDelivery).where(
+                models.SosNotificationDelivery.id == delivery_id,
+                models.SosNotificationDelivery.status == "processing",
+                models.SosNotificationDelivery.claim_token == claim_token,
+            ))
+            if not delivery:
                 continue
             event = db.get(models.SosEvent, delivery.event_id)
             sender = db.get(models.User, event.user_id) if event else None
             if not event or not sender or event.status != "active":
-                delivery.status = "cancelled"
-                delivery.claimed_at = None
+                db.execute(update(models.SosNotificationDelivery).where(
+                    models.SosNotificationDelivery.id == delivery_id,
+                    models.SosNotificationDelivery.claim_token == claim_token,
+                ).values(status="cancelled", claimed_at=None, claim_token=None))
                 db.commit()
                 continue
             member_id = db.scalar(select(models.Membership.id).where(
@@ -552,18 +562,22 @@ def _process_sos_notification_outbox(limit: int = 100) -> int:
                 models.Membership.user_id == delivery.recipient_user_id
             )) if event.circle_id is not None else None
             if not member_id:
-                delivery.status = "cancelled"
-                delivery.claimed_at = None
+                db.execute(update(models.SosNotificationDelivery).where(
+                    models.SosNotificationDelivery.id == delivery_id,
+                    models.SosNotificationDelivery.claim_token == claim_token,
+                ).values(status="cancelled", claimed_at=None, claim_token=None))
                 db.commit()
                 continue
             tokens = db.scalars(select(models.DeviceToken.token).where(
                 models.DeviceToken.user_id == delivery.recipient_user_id
             )).all()
             if not tokens:
-                delivery.status = "pending"
-                delivery.claimed_at = None
-                delivery.last_error = "El familiar todavía no tiene un dispositivo registrado"
-                delivery.next_attempt_at = now + timedelta(minutes=5)
+                db.execute(update(models.SosNotificationDelivery).where(
+                    models.SosNotificationDelivery.id == delivery_id,
+                    models.SosNotificationDelivery.claim_token == claim_token,
+                ).values(status="pending", claimed_at=None, claim_token=None,
+                          last_error="El familiar todavía no tiene un dispositivo registrado",
+                          next_attempt_at=now + timedelta(minutes=5)))
                 db.commit()
                 continue
             try:
@@ -575,35 +589,56 @@ def _process_sos_notification_outbox(limit: int = 100) -> int:
             except Exception:
                 log.exception("Excepción al enviar SOS event_id=%s recipient=%s", event.id, delivery.recipient_user_id)
                 sent, invalid_tokens = 0, []
+
+            # The provider call may outlive the lease. Do not let this stale
+            # worker delete tokens or overwrite the newer owner's state.
+            still_owner = db.scalar(select(models.SosNotificationDelivery.id).where(
+                models.SosNotificationDelivery.id == delivery_id,
+                models.SosNotificationDelivery.status == "processing",
+                models.SosNotificationDelivery.claim_token == claim_token,
+            ))
+            if not still_owner:
+                db.rollback()
+                continue
             if invalid_tokens:
                 db.execute(delete(models.DeviceToken).where(models.DeviceToken.token.in_(invalid_tokens)))
-            # The recipient may ACK or an administrator may resolve/cancel while FCM
-            # is in flight. Never overwrite that newer terminal state with stale data.
-            db.refresh(delivery)
-            db.refresh(event)
-            if delivery.acknowledged_at is not None:
-                delivery.status = "acknowledged"
-                delivery.claimed_at = None
-                db.commit()
-                continue
-            if event.status != "active":
-                delivery.status = "cancelled"
-                delivery.claimed_at = None
-                db.commit()
-                continue
-            delivery.attempts += 1
-            delivery.claimed_at = None
-            if sent > 0:
-                delivery.status = "sent"
-                delivery.sent_at = datetime.now(timezone.utc)
-                delivery.next_attempt_at = delivery.sent_at + timedelta(minutes=5)
-                delivery.last_error = None
-                accepted_count += 1
+            current_ack = db.scalar(select(models.SosNotificationDelivery.acknowledged_at).where(
+                models.SosNotificationDelivery.id == delivery_id,
+                models.SosNotificationDelivery.claim_token == claim_token,
+            ))
+            current_event_status = db.scalar(select(models.SosEvent.status).where(
+                models.SosEvent.id == event.id
+            ))
+            if current_ack is not None:
+                values = {"status": "acknowledged", "claimed_at": None, "claim_token": None}
+            elif current_event_status != "active":
+                values = {"status": "cancelled", "claimed_at": None, "claim_token": None}
             else:
-                delivery.status = "pending"
-                delivery.last_error = "FCM no confirmó la aceptación del mensaje"
-                delay_minutes = min(60, 2 ** min(delivery.attempts, 6))
-                delivery.next_attempt_at = datetime.now(timezone.utc) + timedelta(minutes=delay_minutes)
+                attempts = delivery.attempts + 1
+                if sent > 0:
+                    sent_at = datetime.now(timezone.utc)
+                    values = {"status": "sent", "sent_at": sent_at,
+                              "next_attempt_at": sent_at + timedelta(minutes=5),
+                              "last_error": None, "attempts": attempts,
+                              "claimed_at": None, "claim_token": None}
+                    accepted_count += 1
+                else:
+                    delay_minutes = min(60, 2 ** min(attempts, 6))
+                    values = {"status": "pending",
+                              "last_error": "FCM no confirmó la aceptación del mensaje",
+                              "attempts": attempts,
+                              "next_attempt_at": datetime.now(timezone.utc) + timedelta(minutes=delay_minutes),
+                              "claimed_at": None, "claim_token": None}
+            # Conditional UPDATE is the final fencing boundary. A concurrent
+            # ACK, cancellation, or lease takeover makes rowcount zero.
+            result = db.execute(update(models.SosNotificationDelivery).where(
+                models.SosNotificationDelivery.id == delivery_id,
+                models.SosNotificationDelivery.status == "processing",
+                models.SosNotificationDelivery.claim_token == claim_token,
+            ).values(**values))
+            if result.rowcount != 1:
+                db.rollback()
+                continue
             db.commit()
     return accepted_count
 
