@@ -1,6 +1,7 @@
 package com.lifetrack.app.location
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -518,6 +519,7 @@ class TrackingService : Service() {
             ActivityCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
 
     /** Permission may be revoked while the foreground service is alive. */
+    @SuppressLint("MissingPermission") // Guarded by hasActivityRecognitionPermission(); permission can still be revoked between check and Play Services call.
     private fun removeActivityUpdatesSafely() {
         if (!hasActivityRecognitionPermission() || !::activityClient.isInitialized) return
         runCatching { activityClient.removeActivityUpdates(pendingIntent()) }
@@ -530,7 +532,7 @@ class TrackingService : Service() {
 
     private suspend fun stopTracking() {
         locationClient.removeLocationUpdates(locationCallback)
-        activityClient.removeActivityUpdates(pendingIntent())
+        removeActivityUpdatesSafely()
         removeActivityTransitionUpdatesSafely()
         transitionApiAvailable = false
         initialActivitySampleReceived = false
