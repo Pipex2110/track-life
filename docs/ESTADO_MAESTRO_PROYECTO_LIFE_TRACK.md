@@ -616,3 +616,36 @@ Runs de evidencia:
 ### Regla de mantenimiento
 
 Cada versión futura debe tener expediente en `releases/`; cada cambio visual significativo debe quedar en `design/`; cada decisión técnica relevante debe quedar en `docs/DECISIONES.md`; el estado maestro debe enlazar la evidencia y mantener el estado real de CI.
+
+
+---
+
+## 14. Aprobación del Roadmap Maestro 1.1 y estado CI — 2026-12-04
+
+### Decisiones de alcance aprobadas
+El propietario aprobó expresamente el Roadmap Maestro Life Track 1.1:
+- **Revisión visual:** completa; auditar todas las pantallas, flujos y estados, mejorando o rediseñando lo necesario sin perder la identidad aprobada.
+- **Alcance funcional:** completo; completar y perfeccionar todas las funcionalidades previstas.
+- **Distribución:** ambas; APK firmado para distribución directa y AAB para Google Play.
+
+La versión íntegra y los criterios por fase están en [Roadmap Maestro 1.1](ROADMAP.md). La aprobación del plan no significa que las fases estén implementadas ni que el producto esté aprobado para producción.
+
+### CI — run 47407688428
+- [GitHub Actions run 47407688428](https://github.com/Pipex2110/track-life/actions/runs/47407688428)
+- Rama: `import/0.32.19-dev-integrated`.
+- Commit probado: `e0771e4bea2dba06aba673bb72bb5f463caa1534`.
+- Estado global: **SUCCESS**.
+- Android: **SUCCESS** — unit tests, Lint, APK debug, APK AndroidTest, diagnóstico/habilitación KVM y smoke test instrumentado en emulador API 35 completados.
+- Backend: **SUCCESS** — instalación, compileall y pytest completados.
+
+Esta ejecución demuestra que el emulador pudo arrancar y que el paso instrumentado terminó correctamente. No sustituye la revisión detallada de reportes, PostgreSQL/servicios externos ni pruebas físicas; tampoco certifica producción.
+
+### Validaciones pendientes
+- Revisar XML y conteo exacto de pruebas instrumentadas.
+- PostgreSQL real, migraciones, concurrencia, Firebase/FCM y SMTP.
+- Pruebas físicas Android 10, 14 y 16.
+- Seguridad, privacidad, backups, retención y configuración real de API/Maps/Firebase.
+- Infraestructura y validación de APK/AAB de producción.
+
+### Protección del repositorio
+La documentación se actualiza únicamente en `import/0.32.19-dev-integrated`. `main` permanece sin cambios; PR #3 no se fusiona; no se crea GitHub Release ni se publica APK/AAB oficial.
