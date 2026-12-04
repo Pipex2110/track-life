@@ -953,3 +953,44 @@ H-04 no habilita despliegue multiworker ni cambia la restricción operativa H-01
 - Variables de ejemplo: `backend/.env.example`.
 - No se ejecutó ningún envío real ni se incorporaron secretos.
 - Pendiente de provisionamiento: cuenta/bandeja SMTP staging, Firebase staging, service account y dispositivo/token Android staging. H-04 sigue ABIERTO hasta evidencia de recepción y visualización.
+
+
+---
+
+## Actualización de continuidad — 2026-12-04 (HEAD a880b6c)
+
+Esta sección prevalece sobre las notas históricas anteriores cuando exista contradicción. Las notas previas se conservan como historial, no como estado vigente.
+
+### Estado verificado del repositorio
+- Rama de trabajo: `import/0.32.19-dev-integrated`.
+- HEAD verificado: `a880b6cdd979454a5f47e55b5a1930844eaa468e`.
+- PR #3: abierto, draft, base `develop`, sin fusionar.
+- Rama por defecto: `main`; no se modificó.
+- CI #316 push (run `47444191818`) y CI #317 pull_request (run `47444200032`): SUCCESS, 4/4 jobs cada uno, sobre el mismo HEAD.
+
+### Validación CI vigente
+- Backend SQLite: job SUCCESS; compileall y pytest.
+- PostgreSQL 16 + Alembic: job SUCCESS; migraciones desde base limpia, verificación de esquema/revisión, downgrade/re-upgrade de migración SOS y suite backend PostgreSQL.
+- Android: job SUCCESS; Gradle Wrapper, unit tests, Lint, APK debug, APK AndroidTest y smoke instrumentado en emulador.
+- Release configuration guard: escenarios negativo y positivo SUCCESS con valores sintéticos.
+- Java CI: 17.
+- Gradle Wrapper: 8.9, distribución `bin`, checksum SHA-256 fijado en `gradle-wrapper.properties`.
+- Esta evidencia valida CI; no demuestra que una sesión interactiva de Codespaces tenga Java 17 seleccionado ni reemplaza pruebas en dispositivos físicos.
+
+### H-05
+- H-05 permanece CERRADO en la rama de integración conforme a la evidencia CI registrada en esta documentación y en `docs/PRUEBAS.md`.
+- No repetir suites aprobadas sin cambio relacionado o incidencia concreta.
+
+### H-04 — estado ajustado a la decisión del propietario
+- PostgreSQL/Alembic y concurrencia/fencing SOS: validados en CI.
+- Adaptadores SMTP/FCM con mocks: validados como pruebas de contrato.
+- **SMTP real: CONGELADO por decisión del propietario (2026-12-04).** No contratar/configurar servidor, no crear cuenta de proveedor y no ejecutar envíos. El código, probe y runbook se conservan para una eventual reactivación. SMTP no debe presentarse como validado.
+- FCM real: pendiente de staging y autorización expresa de envío.
+- H-04 queda parcialmente validado; no se debe bloquear el avance ordinario del roadmap por SMTP mientras siga congelado. FCM real permanece como validación externa diferida.
+- La advertencia de deprecación AnyIO/Starlette observada en pruebas backend permanece como deuda no bloqueante, sin ocultarla.
+
+### Próxima prioridad técnica
+1. Revisar H-01: mantener explícita y comprobable la restricción de un único proceso/instancia del backend mientras rate limiting y WebSocket sigan siendo locales a memoria.
+2. Revisar configuración de Codespaces (Java 17 y wrapper 8.9) separadamente de CI; no afirmar que está validada hasta ejecutar `java -version` y `./gradlew --version` en una sesión real de Codespaces.
+3. Continuar auditoría H-02/H-03 y pruebas físicas solo donde siga pendiente evidencia concreta.
+4. Mantener PR #3 draft y `main` intacta. No fusionar ni publicar release sin autorización explícita.
