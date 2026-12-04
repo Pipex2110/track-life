@@ -1,0 +1,138 @@
+"""Pruebas HTTP de /sync, viajes y rutas (requieren httpx: ver requirements-dev.txt)."""
+from app import models
+
+TRIP = {
+    "client_trip_id": "android-trip-1",
+    "start_time_ms": 1_764_700_000_000,   # > 2^31: antes fallaba con columnas Integer
+    "end_time_ms": 1_764_700_600_000,
+    "distance_meters": 5200.0,
+    "duration_seconds": 600,
+    "average_speed_kmh": 31.2,
+    "max_speed_kmh": 58.0,
+}
+
+
+def point(i, activity="En vehículo"):
+    return {"point_id": str(100 + i), "sequence": i, "recorded_at_ms": 1_764_700_000_000 + i * 1000,
+            "latitude": 9.93, "longitude": -84.08, "accuracy_m": 5.0, "speed_kmh": 30.0, "activity": activity}
+
+
+def op(op_id, kind, payload):
+    return {"operation_id": op_id, "type": kind, "payload": payload}
+
+
+def test_trip_with_millisecond_timestamps_round_trips(client, user_factory, auth_headers):
+    user = user_factory()
+    r = client.post("/sync", json={"operations": [op("trip-op-0001", "trip_summary", TRIP)]}, headers=auth_headers(user))
+    assert r.status_code == 200 and r.json()["rejected"] == []
+    trips = client.get("/trips/me", headers=auth_headers(user)).json()
+    assert trips[0]["start_time_ms"] == TRIP["start_time_ms"]
+
+
+def test_route_requires_trip_summary_and_is_retryable(client, user_factory, auth_headers):
+    user = user_factory()
+    batch = {"client_trip_id": TRIP["client_trip_id"], "points": [point(0), point(1)]}
+    r = client.post("/sync", json={"operations": [op("route-op-0001", "route_points", batch)]}, headers=auth_headers(user))
+    rejected = r.json()["rejected"]
+    assert len(rejected) == 1 and rejected[0]["retryable"] is True
+
+
+def test_route_batches_are_stored_in_order_and_deduplicated(client, user_factory, auth_headers):
+    user = user_factory()
+    h = auth_headers(user)
+    first = {"client_trip_id": TRIP["client_trip_id"], "points": [point(0), point(1)]}
+    second = {"client_trip_id": TRIP["client_trip_id"], "points": [point(1), point(2)]}  # point 1 repetido
+    r = client.post("/sync", json={"operations": [
+        op("trip-op-0001", "trip_summary", TRIP),
+        op("route-op-0001", "route_points", first),
+        op("route-op-0002", "route_points", second),
+        op("route-op-0001", "route_points", first),  # reintento idéntico
+    ]}, headers=h)
+    body = r.json()
+    assert body["rejected"] == []
+    assert body["accepted"][-1]["duplicate"] is True
+    route = client.get(f"/trips/{TRIP['client_trip_id']}/route", headers=h).json()
+    assert [p["sequence"] for p in route] == [0, 1, 2]
+
+
+def test_route_is_private_to_owner(client, user_factory, auth_headers):
+    owner, other = user_factory(), user_factory()
+    client.post("/sync", json={"operations": [op("trip-op-0001", "trip_summary", TRIP)]}, headers=auth_headers(owner))
+    r = client.get(f"/trips/{TRIP['client_trip_id']}/route", headers=auth_headers(other))
+    assert r.status_code == 404
+
+
+def test_route_rejects_android_enum_names(client, user_factory, auth_headers):
+    """El cliente debe enviar 'A pie' / 'En vehículo', no ON_FOOT / IN_VEHICLE."""
+    user = user_factory()
+    h = auth_headers(user)
+    bad = {"client_trip_id": TRIP["client_trip_id"], "points": [point(0, activity="IN_VEHICLE")]}
+    r = client.post("/sync", json={"operations": [
+        op("trip-op-0001", "trip_summary", TRIP), op("route-op-0001", "route_points", bad)]}, headers=h)
+    assert len(r.json()["rejected"]) == 1
+
+
+def test_location_sync_requires_sharing_consent(client, user_factory, circle_factory, membership_factory, auth_headers):
+    user = user_factory()
+    circle = circle_factory(owner_id=user.id)
+    membership_factory(circle_id=circle.id, user_id=user.id, role="owner", sharing_enabled=False)
+    loc = {"latitude": 9.9, "longitude": -84.1, "activity": "A pie"}
+    r = client.post("/sync", json={"operations": [op("loc-op-00001", "location", loc)]}, headers=auth_headers(user))
+    assert len(r.json()["rejected"]) == 1
+    assert r.json()["rejected"][0].get("retryable") is None
+
+
+def test_sos_outbox_creates_event_and_is_idempotent(client, db_session, user_factory, circle_factory, membership_factory, auth_headers):
+    user = user_factory()
+    recipient = user_factory()
+    circle = circle_factory(owner_id=user.id)
+    membership_factory(circle_id=circle.id, user_id=user.id, role="owner", sharing_enabled=True)
+    membership_factory(circle_id=circle.id, user_id=recipient.id, role="member")
+    h = auth_headers(user)
+    operation = op("sos-op-000001", "sos", {
+        "circle_id": circle.id, "latitude": 9.93, "longitude": -84.08,
+        "message": "Necesito ayuda"
+    })
+
+    first = client.post("/sync", json={"operations": [operation]}, headers=h)
+    assert first.status_code == 200
+    assert first.json()["accepted"] == [{"operation_id": "sos-op-000001", "duplicate": False}]
+
+    second = client.post("/sync", json={"operations": [operation]}, headers=h)
+    assert second.status_code == 200
+    assert second.json()["accepted"] == [{"operation_id": "sos-op-000001", "duplicate": True}]
+
+    events = client.get(f"/sos?circle_id={circle.id}", headers=h).json()
+    assert len(events) == 1
+    assert events[0]["message"] == "Necesito ayuda"
+    assert events[0]["latitude"] == 9.93
+    # Notification rows are committed atomically with the SOS, one per other member.
+    assert events[0]["notification_recipients"] == 1
+
+
+def test_sos_outbox_requires_circle_membership(client, user_factory, circle_factory, auth_headers):
+    user, owner = user_factory(), user_factory()
+    circle = circle_factory(owner_id=owner.id)
+    operation = op("sos-op-000002", "sos", {"circle_id": circle.id, "message": "Ayuda"})
+    response = client.post("/sync", json={"operations": [operation]}, headers=auth_headers(user))
+    assert response.status_code == 200
+    assert response.json()["accepted"] == []
+    assert len(response.json()["rejected"]) == 1
+
+
+def test_sync_rejects_unknown_operation_types(client, user_factory, auth_headers):
+    user = user_factory()
+    response = client.post("/sync", json={"operations": [op("unknown-op-0001", "delete_everything", {})]},
+                           headers=auth_headers(user))
+    assert response.status_code == 200
+    assert response.json()["accepted"] == []
+    assert response.json()["rejected"][0]["operation_id"] == "unknown-op-0001"
+
+
+def test_sos_outbox_rejects_incomplete_coordinates(client, user_factory, auth_headers):
+    user = user_factory()
+    operation = op("sos-op-000003", "sos", {"latitude": 9.93, "message": "Ayuda"})
+    response = client.post("/sync", json={"operations": [operation]}, headers=auth_headers(user))
+    assert response.status_code == 200
+    assert response.json()["accepted"] == []
+    assert response.json()["rejected"][0]["operation_id"] == "sos-op-000003"

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gpx version="1.1" creator="LifeTrack test fixture" xmlns="http://www.topografix.com/GPX/1/1">
+  <trk><name>Life Track demo walk</name><trkseg>
+    <trkpt lat="37.421998" lon="-122.084000"><ele>5</ele></trkpt>
+    <trkpt lat="37.422080" lon="-122.083850"><ele>5</ele></trkpt>
+    <trkpt lat="37.422160" lon="-122.083700"><ele>5</ele></trkpt>
+    <trkpt lat="37.422240" lon="-122.083550"><ele>5</ele></trkpt>
+    <trkpt lat="37.422320" lon="-122.083400"><ele>5</ele></trkpt>
+  </trkseg></trk>
+</gpx>

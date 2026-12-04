@@ -1,0 +1,584 @@
+package com.lifetrack.app.location
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.BroadcastReceiver
+import android.content.pm.PackageManager
+import android.os.Build
+import android.os.BatteryManager
+import android.os.PowerManager
+import android.os.IBinder
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.room.withTransaction
+import com.google.android.gms.location.ActivityRecognitionClient
+import com.google.android.gms.location.ActivityTransition
+import com.google.android.gms.location.ActivityTransitionRequest
+import com.google.android.gms.location.DetectedActivity
+import com.google.android.gms.location.FusedLocationProviderClient
+import com.google.android.gms.location.LocationCallback
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationResult
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import com.lifetrack.app.MainActivity
+import com.lifetrack.app.BuildConfig
+import com.lifetrack.app.account.LifeTrackApi
+import com.lifetrack.app.account.SessionStore
+import com.lifetrack.app.account.isUnauthorized
+import com.lifetrack.app.data.ActivityStateStore
+import com.lifetrack.app.data.LifeTrackDatabase
+import com.lifetrack.app.data.LocationSample
+import com.lifetrack.app.data.AlertHistoryEntity
+import com.lifetrack.app.data.AlertRuleEntity
+import com.lifetrack.app.domain.AlertRule
+import com.lifetrack.app.domain.AlertEvaluator
+import com.lifetrack.app.data.TripEntity
+import com.lifetrack.app.domain.ActivityClassifier
+import com.lifetrack.app.domain.AdaptiveLocationPolicy
+import com.lifetrack.app.domain.ActivityState
+import com.lifetrack.app.domain.TripRecorder
+import com.lifetrack.app.data.SyncOperationFactory
+import com.lifetrack.app.sync.SyncScheduler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+
+class TrackingService : Service() {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private lateinit var locationClient: FusedLocationProviderClient
+    private lateinit var activityClient: ActivityRecognitionClient
+    private lateinit var db: LifeTrackDatabase
+    private lateinit var stateStore: ActivityStateStore
+    private lateinit var sessionStore: SessionStore
+    private lateinit var api: LifeTrackApi
+    private var lastServerPublishAt = 0L
+    private val classifier = ActivityClassifier()
+    private val tripRecorder = TripRecorder()
+    private val locationPolicy = AdaptiveLocationPolicy()
+    private val persistMutex = Mutex()
+    private var lastPersistedLocationTime = 0L
+    private var lastCleanupAt = 0L
+    private var lastAlertSample: LocationSample? = null
+    private var lastSavedActivityState: ActivityState? = null
+    private var lastNotificationState: ActivityState? = null
+    private var cachedAlertRules: List<AlertRuleEntity> = emptyList()
+    private var lastAlertRulesRefreshAt = 0L
+    private val lastAlertTriggeredAt = mutableMapOf<Long, Long>()
+    private var cachedBatteryPercent: Int? = null
+    private var lastBatteryReadAt = 0L
+    private var appliedLocationProfile: AdaptiveLocationPolicy.Profile? = null
+    @Volatile private var transitionApiAvailable = false
+    private var initialActivitySampleReceived = false
+    private var latestActivities: List<DetectedActivity> = emptyList()
+    private val powerStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            if (started && intent?.action == PowerManager.ACTION_POWER_SAVE_MODE_CHANGED) {
+                requestLocationProfile(locationPolicy.profile(isPowerSaveEnabled()))
+            }
+        }
+    }
+    private val activityHintReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: android.content.Context?, intent: Intent?) {
+            if (intent?.action == ACTION_ACTIVITY_HINT && started) {
+                if (!intent.getBooleanExtra(EXTRA_ACTIVITY_TRANSITION, false)) {
+                    initialActivitySampleReceived = true
+                    if (transitionApiAvailable) {
+                        // One initial sampling result seeds the current mode; afterwards the
+                        // edge-triggered Transition API owns activity detection.
+                        activityClient.removeActivityUpdates(pendingIntent())
+                    }
+                }
+                applyActivityProfile()
+            }
+        }
+    }
+    private var started = false
+
+    private val locationCallback = object : LocationCallback() {
+        override fun onLocationResult(result: LocationResult) {
+            val locations = result.locations.ifEmpty { listOfNotNull(result.lastLocation) }
+            if (locations.isEmpty()) return
+            latestActivities = ActivityCache.activities
+            scope.launch {
+                persistMutex.withLock {
+                    for (location in locations.sortedBy { it.time }) {
+                        if (!isUsableLocation(location)) continue
+                        if (location.time <= lastPersistedLocationTime) continue
+                        val state = classifier.classify(latestActivities, location)
+                        // GPS speed is a secondary motion signal when Activity Recognition is
+                        // unavailable or delayed. Never infer stationary from a single slow fix.
+                        if (latestActivities.none { it.confidence >= 60 && it.type in setOf(DetectedActivity.STILL, DetectedActivity.ON_FOOT, DetectedActivity.WALKING, DetectedActivity.RUNNING, DetectedActivity.IN_VEHICLE, DetectedActivity.ON_BICYCLE) } && location.hasSpeed()) {
+                            val speed = location.speed
+                            val hint = when {
+                                speed >= 3.5f -> AdaptiveLocationPolicy.Hint.VEHICLE
+                                speed >= 0.8f -> AdaptiveLocationPolicy.Hint.WALKING
+                                else -> AdaptiveLocationPolicy.Hint.UNKNOWN
+                            }
+                            if (locationPolicy.observe(hint, 80)) {
+                                requestLocationProfile(locationPolicy.profile(isPowerSaveEnabled()))
+                            }
+                        }
+                        persistLocation(location, state)
+                        lastPersistedLocationTime = location.time
+                        if (lastNotificationState != state) {
+                            updateNotification(state)
+                            lastNotificationState = state
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        locationClient = LocationServices.getFusedLocationProviderClient(this)
+        activityClient = ActivityRecognitionClient(this)
+        db = LifeTrackDatabase.create(this)
+        stateStore = ActivityStateStore(this)
+        sessionStore = SessionStore(this)
+        api = LifeTrackApi(BuildConfig.API_BASE_URL) { sessionStore.read()?.first }
+        createChannel()
+        ContextCompat.registerReceiver(this, activityHintReceiver, IntentFilter(ACTION_ACTIVITY_HINT), ContextCompat.RECEIVER_NOT_EXPORTED)
+        ContextCompat.registerReceiver(this, powerStateReceiver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED), ContextCompat.RECEIVER_EXPORTED)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val alerts = NotificationChannel(ALERT_CHANNEL_ID, "Alertas de conducción", NotificationManager.IMPORTANCE_HIGH)
+            getSystemService(NotificationManager::class.java).createNotificationChannel(alerts)
+        }
+        scope.launch {
+            if (db.alertDao().enabledRules().isEmpty()) {
+                db.alertDao().saveRule(AlertRuleEntity(1, "Velocidad alta", "SPEED", speedKmh = 90.0))
+                db.alertDao().saveRule(AlertRuleEntity(2, "Batería baja", "LOW_BATTERY", batteryPercent = 20))
+            }
+        }
+        SyncScheduler.schedulePeriodic(this)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            scope.launch { stopTracking() }
+            return START_NOT_STICKY
+        }
+        startForeground(NOTIFICATION_ID, notification(ActivityState.ON_FOOT))
+        scope.launch {
+            startTracking()
+        }
+        return START_STICKY
+    }
+
+    private suspend fun startTracking() {
+        if (started) return
+        if (!hasLocationPermission()) {
+            // START_STICKY may restart the service after Android revokes a permission.
+            // Do not leave a foreground notification claiming tracking is active.
+            stateStore.setTracking(false)
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return
+        }
+        val restoredActivity = stateStore.load()
+        classifier.restore(restoredActivity)
+        lastSavedActivityState = restoredActivity
+        lastNotificationState = restoredActivity
+        tripRecorder.restore(db.tripDao().activeTrip())
+        lastPersistedLocationTime = db.locationDao().latestSampleTimestamp() ?: 0L
+        lastAlertSample = db.locationDao().latestSample()
+        stateStore.setTracking(true)
+
+        try {
+            requestLocationProfile(locationPolicy.profile(isPowerSaveEnabled()))
+        } catch (_: SecurityException) {
+            stateStore.setTracking(false)
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return
+        }
+        requestActivitySignals()
+        started = true
+        applyActivityProfile()
+    }
+
+    private fun requestActivitySignals() {
+        if (Build.VERSION.SDK_INT >= 29 && ActivityCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) != PackageManager.PERMISSION_GRANTED) return
+        val transitions = listOf(
+            DetectedActivity.STILL,
+            DetectedActivity.ON_FOOT,
+            DetectedActivity.IN_VEHICLE,
+            DetectedActivity.ON_BICYCLE
+        ).flatMap { type ->
+            listOf(
+                ActivityTransition.Builder().setActivityType(type)
+                    .setActivityTransition(ActivityTransition.ACTIVITY_TRANSITION_ENTER).build(),
+                ActivityTransition.Builder().setActivityType(type)
+                    .setActivityTransition(ActivityTransition.ACTIVITY_TRANSITION_EXIT).build()
+            )
+        }
+        runCatching {
+            activityClient.requestActivityTransitionUpdates(ActivityTransitionRequest(transitions), pendingIntent())
+                .addOnSuccessListener {
+                    transitionApiAvailable = true
+                    if (initialActivitySampleReceived) activityClient.removeActivityUpdates(pendingIntent())
+                }
+                .addOnFailureListener {
+                    transitionApiAvailable = false
+                }
+            // A single low-frequency sample seeds the initial mode (for example, app starts
+            // while already driving). It is removed after the first sample if transitions work.
+            activityClient.requestActivityUpdates(60_000L, pendingIntent())
+        }
+    }
+
+    private fun applyActivityProfile() {
+        val top = ActivityCache.activities.firstOrNull() ?: return
+        val hint = when (top.type) {
+            DetectedActivity.STILL -> AdaptiveLocationPolicy.Hint.STILL
+            DetectedActivity.IN_VEHICLE, DetectedActivity.ON_BICYCLE -> AdaptiveLocationPolicy.Hint.VEHICLE
+            DetectedActivity.ON_FOOT, DetectedActivity.WALKING, DetectedActivity.RUNNING -> AdaptiveLocationPolicy.Hint.WALKING
+            else -> AdaptiveLocationPolicy.Hint.UNKNOWN
+        }
+        val changed = locationPolicy.observe(hint, top.confidence)
+        if (changed) requestLocationProfile(locationPolicy.profile(isPowerSaveEnabled()))
+    }
+
+    private fun requestLocationProfile(profile: AdaptiveLocationPolicy.Profile) {
+        if (appliedLocationProfile == profile) return
+        val priority = when (profile.priority) {
+            AdaptiveLocationPolicy.Priority.LOW_POWER -> Priority.PRIORITY_LOW_POWER
+            AdaptiveLocationPolicy.Priority.BALANCED -> Priority.PRIORITY_BALANCED_POWER_ACCURACY
+            AdaptiveLocationPolicy.Priority.HIGH_ACCURACY -> Priority.PRIORITY_HIGH_ACCURACY
+        }
+        val builder = LocationRequest.Builder(priority, profile.intervalMs)
+            .setMinUpdateIntervalMillis(profile.minIntervalMs)
+            .setMinUpdateDistanceMeters(profile.minDistanceMeters)
+            .setWaitForAccurateLocation(false)
+        if (profile.maxDelayMs > 0L) builder.setMaxUpdateDelayMillis(profile.maxDelayMs)
+        val request = builder.build()
+        try {
+            locationClient.removeLocationUpdates(locationCallback)
+            appliedLocationProfile = profile
+            locationClient.requestLocationUpdates(request, locationCallback, mainLooper)
+                .addOnSuccessListener { appliedLocationProfile = profile }
+                .addOnFailureListener {
+                    // Keep tracking alive with a moderate profile if a vendor/provider rejects
+                    // any adaptive profile. Never fall back to permanent high-accuracy polling.
+                    appliedLocationProfile = null
+                    val fallback = LocationRequest.Builder(Priority.PRIORITY_BALANCED_POWER_ACCURACY, 120_000L)
+                        .setMinUpdateIntervalMillis(60_000L)
+                        .setMinUpdateDistanceMeters(50f)
+                        .build()
+                    runCatching {
+                        locationClient.requestLocationUpdates(fallback, locationCallback, mainLooper)
+                            .addOnSuccessListener { appliedLocationProfile = AdaptiveLocationPolicy.Profile(AdaptiveLocationPolicy.Mode.WALKING, 120_000L, 60_000L, 50f, 0L, AdaptiveLocationPolicy.Priority.BALANCED) }
+                            .addOnFailureListener { scope.launch { stopTracking() } }
+                    }.onFailure { scope.launch { stopTracking() } }
+                }
+        } catch (error: SecurityException) {
+            appliedLocationProfile = null
+            if (started) scope.launch { stopTracking() } else throw error
+        }
+    }
+
+    private fun isPowerSaveEnabled(): Boolean =
+        (getSystemService(POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
+
+    private fun isUsableLocation(location: android.location.Location): Boolean {
+        if (!location.latitude.isFinite() || !location.longitude.isFinite()) return false
+        if (location.latitude !in -90.0..90.0 || location.longitude !in -180.0..180.0) return false
+        val ageMs = System.currentTimeMillis() - location.time
+        if (location.time <= 0L || ageMs !in -2 * 60_000L..10 * 60_000L) return false
+        return !location.hasAccuracy() || location.accuracy <= 150f
+    }
+
+    private suspend fun persistLocation(location: android.location.Location, state: ActivityState) {
+        val decision = tripRecorder.process(location, state)
+        when (decision) {
+            TripRecorder.Decision.None -> insertSample(location, state, null)
+            is TripRecorder.Decision.Start -> {
+                val id = db.tripDao().insert(decision.trip)
+                tripRecorder.assignActiveTripId(id)
+                stateStore.saveActiveTripId(id)
+                insertSample(location, state, id)
+            }
+            is TripRecorder.Decision.Update -> {
+                db.tripDao().update(decision.trip)
+                insertSample(location, state, decision.trip.id)
+            }
+            is TripRecorder.Decision.Finish -> {
+                val accountId = com.lifetrack.app.account.AccessTokenClaims.userId(sessionStore.read()?.first.orEmpty())
+                val completedTrip = decision.trip.copy(
+                    clientTripId = decision.trip.clientTripId ?: "android-trip-${decision.trip.id}",
+                    syncStatus = if (accountId == null) TripEntity.SYNC_LOCAL_ONLY else TripEntity.SYNC_PENDING
+                )
+                // Commit trip + its outbox item atomically when an authenticated owner exists.
+                // Without a session, keep the trip local instead of creating an unowned upload.
+                db.withTransaction {
+                    db.tripDao().update(completedTrip)
+                    if (accountId != null) {
+                        db.syncOperationDao().enqueue(
+                            SyncOperationFactory.completedTrip(completedTrip, accountId = accountId)
+                        )
+                    }
+                }
+                SyncScheduler.enqueueNow(this)
+                insertSample(location, state, decision.trip.id)
+                enqueueRouteBatches(decision.trip.copy(
+                    clientTripId = decision.trip.clientTripId ?: "android-trip-${decision.trip.id}",
+                    syncStatus = TripEntity.SYNC_PENDING
+                ))
+                stateStore.clearActiveTripId()
+            }
+        }
+        if (lastSavedActivityState != state) {
+            stateStore.save(state)
+            lastSavedActivityState = state
+        }
+        evaluateAndNotifyAlerts(location)
+        publishLocationIfEnabled(location, state)
+        val now = System.currentTimeMillis()
+        if (now - lastCleanupAt >= CLEANUP_INTERVAL_MS) {
+            cleanupOldData()
+            lastCleanupAt = now
+        }
+    }
+
+    private suspend fun enqueueRouteBatches(trip: TripEntity) {
+        val accountId = com.lifetrack.app.account.AccessTokenClaims.userId(sessionStore.read()?.first.orEmpty())
+            ?: return // Keep route points local until an explicit account-bound sync can be created.
+        val samples = db.locationDao().samplesForTrip(trip.id)
+        if (samples.isEmpty()) return
+        // Todos los lotes en una sola transacción: o se encolan completos o ninguno.
+        db.withTransaction {
+            SyncOperationFactory.routeBatches(trip, samples, accountId = accountId).forEach { db.syncOperationDao().enqueue(it) }
+        }
+        SyncScheduler.enqueueNow(this)
+    }
+
+    private suspend fun publishLocationIfEnabled(location: android.location.Location, state: ActivityState) {
+        val sharingEnabled = getSharedPreferences("lifetrack_sharing", MODE_PRIVATE)
+            .getBoolean("sharing_enabled_any", false)
+        if (!sharingEnabled || System.currentTimeMillis() - lastServerPublishAt < 30_000L) return
+        val batteryPct = currentBatteryPercent()
+        val speedKmh = if (location.hasSpeed()) location.speed * 3.6 else 0.0
+        val publish = suspend {
+            api.publishLocation(
+                latitude = location.latitude,
+                longitude = location.longitude,
+                accuracy = location.accuracy,
+                speedKmh = speedKmh,
+                activity = state.label,
+                battery = batteryPct
+            )
+        }
+        try {
+            publish()
+            lastServerPublishAt = System.currentTimeMillis()
+        } catch (firstError: Exception) {
+            var delivered = false
+            // A 401 may mean the short-lived access token expired. Rotate once, then retry.
+            if (firstError.isUnauthorized()) {
+                val refreshToken = sessionStore.read()?.second
+                if (!refreshToken.isNullOrBlank()) {
+                    delivered = runCatching {
+                        val refreshed = api.refresh(refreshToken)
+                        sessionStore.save(refreshed.getString("access_token"), refreshed.getString("refresh_token"))
+                        publish()
+                        lastServerPublishAt = System.currentTimeMillis()
+                        true
+                    }.getOrDefault(false)
+                }
+            }
+            if (!delivered) {
+                // Preserve only when the original account can be identified. Never create an
+                // unowned location upload that a later user could accidentally transmit.
+                val accountId = com.lifetrack.app.account.AccessTokenClaims.userId(sessionStore.read()?.first.orEmpty())
+                if (accountId != null) {
+                    db.syncOperationDao().enqueue(
+                        SyncOperationFactory.locationSample(
+                            latitude = location.latitude,
+                            longitude = location.longitude,
+                            accuracyMeters = location.accuracy,
+                            speedKmh = speedKmh,
+                            activity = state.label,
+                            batteryPct = batteryPct,
+                            recordedAtMs = location.time,
+                            accountId = accountId
+                        )
+                    )
+                    SyncScheduler.enqueueNow(this)
+                }
+            }
+        }
+    }
+
+    private fun currentBatteryPercent(): Int? {
+        val now = System.currentTimeMillis()
+        if (now - lastBatteryReadAt < BATTERY_CACHE_MS) return cachedBatteryPercent
+        val battery = registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+        val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+        cachedBatteryPercent = if (level >= 0 && scale > 0) (level * 100 / scale) else null
+        lastBatteryReadAt = now
+        return cachedBatteryPercent
+    }
+
+    private suspend fun evaluateAndNotifyAlerts(location: android.location.Location) {
+        val batteryPercent = currentBatteryPercent()
+        val current = LocationSample(
+            timestamp = location.time, latitude = location.latitude, longitude = location.longitude,
+            accuracyMeters = location.accuracy, speedMps = if (location.hasSpeed()) location.speed else 0f,
+            activity = "TRACKING"
+        )
+        val previous = lastAlertSample
+        val now = System.currentTimeMillis()
+        if (now - lastAlertRulesRefreshAt >= ALERT_RULE_CACHE_MS) {
+            cachedAlertRules = db.alertDao().enabledRules()
+            lastAlertRulesRefreshAt = now
+        }
+        for (stored in cachedAlertRules) {
+            val type = runCatching { AlertRule.Type.valueOf(stored.type) }.getOrNull() ?: continue
+            val rule = AlertRule(stored.id, stored.name, stored.enabled, type, stored.latitude, stored.longitude,
+                stored.radiusMeters, stored.speedKmh)
+            val triggered = if (type == AlertRule.Type.LOW_BATTERY) {
+                if (batteryPercent != null && batteryPercent <= stored.batteryPercent)
+                    com.lifetrack.app.domain.TriggeredAlert(stored.id, stored.name, type, location.time, "Batería baja: $batteryPercent%") else null
+            } else AlertEvaluator.evaluate(rule, previous, current, batteryPercent)
+            if (triggered != null) {
+                val cooldownStart = location.time - ALERT_COOLDOWN_MS
+                val lastTriggered = lastAlertTriggeredAt[stored.id] ?: run {
+                    db.alertDao().latestForRule(stored.id, cooldownStart)?.createdAt ?: 0L
+                }
+                lastAlertTriggeredAt[stored.id] = lastTriggered
+                if (lastTriggered >= cooldownStart) continue
+                val historyId = db.alertDao().insertHistory(AlertHistoryEntity(
+                    ruleId = stored.id, title = stored.name, message = triggered.message,
+                    type = stored.type, createdAt = location.time
+                ))
+                val notified = showAlertNotification(historyId.toInt(), triggered.message)
+                db.alertDao().setNotified(historyId, notified)
+                lastAlertTriggeredAt[stored.id] = location.time
+            }
+        }
+        lastAlertSample = current
+    }
+
+    private fun showAlertNotification(id: Int, message: String): Boolean {
+        if (Build.VERSION.SDK_INT >= 33 && ActivityCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return false
+        val notification = NotificationCompat.Builder(this, ALERT_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle("Life Track · Alerta")
+            .setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .build()
+        return runCatching { NotificationManagerCompat.from(this).notify(id, notification); true }.getOrDefault(false)
+    }
+
+    private suspend fun insertSample(location: android.location.Location, state: ActivityState, tripId: Long?) {
+        db.locationDao().insert(
+            LocationSample(
+                timestamp = location.time,
+                latitude = location.latitude,
+                longitude = location.longitude,
+                accuracyMeters = location.accuracy,
+                speedMps = if (location.hasSpeed()) location.speed else 0f,
+                activity = state.name,
+                tripId = tripId
+            )
+        )
+    }
+
+    private suspend fun cleanupOldData() {
+        val cutoff = System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000
+        db.locationDao().deleteOlderThan(cutoff)
+        db.tripDao().deleteCompletedOlderThan(cutoff)
+        db.alertDao().deleteHistoryBefore(System.currentTimeMillis() - 90L * 24 * 60 * 60 * 1000)
+    }
+
+    private fun hasLocationPermission(): Boolean =
+        ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+    private suspend fun stopTracking() {
+        locationClient.removeLocationUpdates(locationCallback)
+        activityClient.removeActivityUpdates(pendingIntent())
+        activityClient.removeActivityTransitionUpdates(pendingIntent())
+        transitionApiAvailable = false
+        initialActivitySampleReceived = false
+        started = false
+        appliedLocationProfile = null
+        ActivityCache.activities = emptyList()
+        stateStore.setTracking(false)
+        stopForeground(STOP_FOREGROUND_REMOVE)
+        stopSelf()
+    }
+
+    private fun notification(state: ActivityState): Notification = NotificationCompat.Builder(this, CHANNEL_ID)
+        .setSmallIcon(android.R.drawable.ic_menu_mylocation)
+        .setContentTitle("Life Track")
+        .setContentText("Seguimiento activo · ${state.emoji} ${state.label}")
+        .setOngoing(true)
+        .setCategory(NotificationCompat.CATEGORY_SERVICE)
+        .setContentIntent(PendingIntent.getActivity(this, 100, Intent(this, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+        .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Detener", PendingIntent.getService(this, 101, Intent(this, TrackingService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE))
+        .build()
+
+    private fun updateNotification(state: ActivityState) {
+        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(NOTIFICATION_ID, notification(state))
+    }
+
+    private fun createChannel() {
+        val manager = getSystemService(NOTIFICATION_SERVICE) as NotificationManager
+        manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Life Track · Seguimiento", NotificationManager.IMPORTANCE_LOW))
+    }
+
+    private fun pendingIntent(): PendingIntent {
+        val intent = Intent(this, ActivityRecognitionReceiver::class.java)
+        return PendingIntent.getBroadcast(this, 9001, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE)
+    }
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onDestroy() {
+        locationClient.removeLocationUpdates(locationCallback)
+        if (::activityClient.isInitialized) {
+            runCatching { activityClient.removeActivityUpdates(pendingIntent()) }
+            runCatching { activityClient.removeActivityTransitionUpdates(pendingIntent()) }
+            transitionApiAvailable = false
+            initialActivitySampleReceived = false
+        }
+        runCatching { unregisterReceiver(activityHintReceiver) }
+        runCatching { unregisterReceiver(powerStateReceiver) }
+        started = false
+        ActivityCache.activities = emptyList()
+        scope.cancel()
+        db.close()
+        super.onDestroy()
+    }
+
+    companion object {
+        const val ACTION_STOP = "com.lifetrack.app.STOP"
+        const val ACTION_ACTIVITY_HINT = "com.lifetrack.app.ACTIVITY_HINT"
+        const val EXTRA_ACTIVITY_TRANSITION = "activity_transition"
+        private const val CHANNEL_ID = "lifetrack_tracking"
+        private const val ALERT_CHANNEL_ID = "lifetrack_alerts"
+        private const val NOTIFICATION_ID = 410
+        private const val CLEANUP_INTERVAL_MS = 6L * 60L * 60L * 1000L
+        private const val ALERT_RULE_CACHE_MS = 60_000L
+        private const val ALERT_COOLDOWN_MS = 15L * 60L * 1000L
+        private const val BATTERY_CACHE_MS = 60_000L
+    }
+}

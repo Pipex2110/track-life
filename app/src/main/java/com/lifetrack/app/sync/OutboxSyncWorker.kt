@@ -1,0 +1,132 @@
+package com.lifetrack.app.sync
+
+import android.content.Context
+import androidx.work.CoroutineWorker
+import androidx.work.WorkerParameters
+import com.lifetrack.app.BuildConfig
+import com.lifetrack.app.account.LifeTrackApi
+import com.lifetrack.app.account.SessionStore
+import com.lifetrack.app.account.isUnauthorized
+import com.lifetrack.app.data.LifeTrackDatabase
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+private const val MAX_RETRYABLE_ATTEMPTS = 10
+
+/** Sends durable outbox operations in bounded batches; accepted rows are deleted only after server ACK. */
+class OutboxSyncWorker(
+    appContext: Context,
+    params: WorkerParameters
+) : CoroutineWorker(appContext, params) {
+    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+        val sessions = SessionStore(applicationContext)
+        val session = sessions.read() ?: return@withContext Result.success()
+        val accountId = com.lifetrack.app.account.AccessTokenClaims.userId(session.first)
+        val db = LifeTrackDatabase.create(applicationContext)
+
+        try {
+            val dao = db.syncOperationDao()
+            val batch = dao.pending(accountId, 50)
+            if (batch.isEmpty()) {
+                try {
+                    TripReconciliationWorker.runNow(applicationContext)
+                } catch (_: Exception) {
+                    // Reconciliation is best-effort; the outbox remains healthy.
+                }
+                return@withContext Result.success()
+            }
+
+            val api = LifeTrackApi(BuildConfig.API_BASE_URL) { sessions.read()?.first }
+            val payload = JSONArray()
+            batch.forEach { operation ->
+                payload.put(
+                    JSONObject()
+                        .put("operation_id", operation.operationId)
+                        .put("type", operation.type)
+                        .put("payload", JSONObject(operation.payloadJson))
+                )
+            }
+
+            val response = try {
+                api.sync(payload)
+            } catch (firstError: Exception) {
+                if (firstError.isUnauthorized()) {
+                    val currentRefresh = sessions.read()?.second
+                    if (!currentRefresh.isNullOrBlank()) {
+                        try {
+                            val refreshed = api.refresh(currentRefresh)
+                            sessions.save(refreshed.getString("access_token"), refreshed.getString("refresh_token"))
+                            api.sync(payload)
+                        } catch (refreshError: Exception) {
+                            if (refreshError.isUnauthorized()) {
+                                // Expired/revoked credentials: preserve pending rows until next login.
+                                sessions.clear()
+                                return@withContext Result.success()
+                            }
+                            // Transient refresh failure: keep rows and retry with backoff.
+                            return@withContext Result.retry()
+                        }
+                    } else {
+                        sessions.clear()
+                        return@withContext Result.success()
+                    }
+                } else {
+                    return@withContext Result.retry()
+                }
+            }
+
+            val accepted = response.optJSONArray("accepted") ?: JSONArray()
+            val acceptedIds = buildList {
+                for (index in 0 until accepted.length()) {
+                    accepted.optJSONObject(index)?.optString("operation_id")
+                        ?.takeIf { it.isNotBlank() }?.let(::add)
+                }
+            }
+            if (acceptedIds.isNotEmpty()) dao.deleteAccepted(acceptedIds)
+
+            val rejected = response.optJSONArray("rejected") ?: JSONArray()
+            for (index in 0 until rejected.length()) {
+                val item = rejected.optJSONObject(index) ?: continue
+                val id = item.optString("operation_id")
+                if (id.isBlank()) continue
+                val reason = item.optString("reason", "El servidor rechazó la operación").take(300)
+                val attempts = batch.firstOrNull { it.operationId == id }?.attempts ?: 0
+                if (item.optBoolean("retryable", false) && attempts + 1 < MAX_RETRYABLE_ATTEMPTS) {
+                    // Dependencia temporal (p. ej. la ruta llegó antes que el resumen del viaje): sigue PENDING.
+                    dao.recordFailure(id, reason)
+                } else {
+                    // Rejected payloads are retained for diagnosis but excluded from automatic retries.
+                    dao.markFailed(id, reason)
+                }
+            }
+
+            val acceptedSet = acceptedIds.toSet()
+            val rejectedSet = buildSet {
+                for (index in 0 until rejected.length()) {
+                    rejected.optJSONObject(index)?.optString("operation_id")
+                        ?.takeIf { it.isNotBlank() }?.let(::add)
+                }
+            }
+            val accountedFor = acceptedSet + rejectedSet
+            val unaccounted = batch.filterNot { it.operationId in accountedFor }
+            unaccounted.forEach { dao.recordFailure(it.operationId, "El servidor no confirmó esta operación") }
+
+            if (unaccounted.isNotEmpty() || dao.pendingCount(accountId) > 0) {
+                Result.retry()
+            } else {
+                try {
+                    TripReconciliationWorker.runNow(applicationContext)
+                } catch (_: Exception) {
+                    // Trip reconciliation can be retried independently.
+                }
+                Result.success()
+            }
+        } catch (_: Exception) {
+            Result.retry()
+        } finally {
+            db.close()
+        }
+    }
+}

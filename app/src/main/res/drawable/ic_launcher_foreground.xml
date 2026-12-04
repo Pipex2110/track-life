@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Marcador de ubicación con una ruta: todo dentro de la zona segura de 66 dp del ícono adaptable. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Cuerpo del marcador -->
+    <path
+        android:fillColor="#FF8A35"
+        android:pathData="M54,27C44.6,27 37,34.6 37,44C37,57 54,80 54,80C54,80 71,57 71,44C71,34.6 63.4,27 54,27Z" />
+    <!-- Centro del marcador -->
+    <path
+        android:fillColor="#0D0B12"
+        android:pathData="M54,41m-6.5,0a6.5,6.5 0,1 1,13 0a6.5,6.5 0,1 1,-13 0" />
+</vector>

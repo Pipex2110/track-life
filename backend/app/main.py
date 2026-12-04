@@ -1,0 +1,961 @@
+import asyncio
+import hashlib
+import hmac
+import logging
+from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
+from secrets import token_urlsafe, randbelow
+
+import jwt
+from fastapi import FastAPI, Depends, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
+from pwdlib import PasswordHash
+from sqlalchemy import select, delete, update, text, func
+from sqlalchemy.orm import Session
+
+from . import models, schemas
+from .config import settings
+from .db import Base, engine, get_db, SessionLocal
+from .maintenance import purge_expired
+from .ratelimit import auth_rate_limit
+from .notifications import send_auth_code_email, send_fcm
+
+VERSION = "0.32.19-dev"
+log = logging.getLogger("lifetrack")
+
+
+async def _maintenance_loop():
+    interval = settings.maintenance_interval_minutes * 60
+    while True:
+        try:
+            with SessionLocal() as db:
+                counts = await asyncio.to_thread(purge_expired, db)
+            log.info("Mantenimiento: %s", counts)
+        except Exception:  # pragma: no cover - no debe tumbar la API
+            log.exception("Falló la limpieza periódica")
+        await asyncio.sleep(interval)
+
+
+async def _sos_notification_loop():
+    """Poll the durable SOS outbox frequently, independently from slow maintenance."""
+    while True:
+        try:
+            delivered = await asyncio.to_thread(_process_sos_notification_outbox)
+            if delivered:
+                log.info("Notificaciones SOS aceptadas por FCM: %s", delivered)
+        except Exception:  # pragma: no cover - delivery worker must never crash the API
+            log.exception("Falló el procesador de notificaciones SOS")
+        await asyncio.sleep(30)
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    # En desarrollo/test se crean tablas automáticamente para facilitar pruebas locales.
+    # En producción el esquema se gestiona exclusivamente con Alembic antes de arrancar
+    # el proceso API; nunca se muta el esquema implícitamente durante el startup.
+    if settings.environment.lower() != "production":
+        Base.metadata.create_all(bind=engine)
+    tasks = [asyncio.create_task(_sos_notification_loop())]
+    if settings.maintenance_interval_minutes > 0:
+        tasks.append(asyncio.create_task(_maintenance_loop()))
+    try:
+        yield
+    finally:
+        for task in tasks:
+            task.cancel()
+
+
+app = FastAPI(title="Life Track API", version=VERSION,
+              description="API privada para cuentas, círculos, ubicación y SOS", lifespan=lifespan)
+passwords = PasswordHash.recommended()
+bearer = HTTPBearer()
+
+class LiveHub:
+    MAX_CONNECTIONS_PER_CIRCLE = 100
+    MAX_CONNECTIONS_TOTAL = 500
+
+    def __init__(self):
+        # Keep the authenticated user for each socket so access can be revoked
+        # immediately when a member leaves or is removed from a circle.
+        self.connections: dict[int, dict[WebSocket, int]] = {}
+
+    @property
+    def connection_count(self) -> int:
+        return sum(len(items) for items in self.connections.values())
+
+    async def join(self, circle_id: int, ws: WebSocket, user_id: int) -> bool:
+        current = self.connections.get(circle_id, {})
+        if len(current) >= self.MAX_CONNECTIONS_PER_CIRCLE or self.connection_count >= self.MAX_CONNECTIONS_TOTAL:
+            await ws.close(code=1013, reason="Servidor ocupado; reintenta más tarde")
+            return False
+        await ws.accept()
+        self.connections.setdefault(circle_id, {})[ws] = user_id
+        return True
+
+    def leave(self, circle_id: int, ws: WebSocket):
+        members = self.connections.get(circle_id)
+        if members is not None:
+            members.pop(ws, None)
+            if not members:
+                self.connections.pop(circle_id, None)
+
+    async def disconnect_user(self, circle_id: int, user_id: int):
+        """Close every live socket belonging to a user whose membership ended."""
+        members = self.connections.get(circle_id, {})
+        targets = [ws for ws, connected_user_id in tuple(members.items()) if connected_user_id == user_id]
+        for ws in targets:
+            self.leave(circle_id, ws)
+            try:
+                await ws.close(code=1008, reason="Ya no perteneces a este círculo")
+            except Exception:
+                pass
+
+    async def broadcast(self, circle_id: int, payload: dict):
+        dead = []
+        for ws in tuple(self.connections.get(circle_id, {})):
+            try:
+                await ws.send_json(payload)
+            except Exception:
+                dead.append(ws)
+        for ws in dead:
+            self.leave(circle_id, ws)
+hub = LiveHub()
+
+def token_for(user_id: int):
+    exp = datetime.now(timezone.utc) + timedelta(minutes=settings.access_token_minutes)
+    return jwt.encode({"sub": str(user_id), "exp": exp, "type": "access"}, settings.jwt_secret, algorithm="HS256")
+
+def refresh_hash(value: str) -> str:
+    # Refresh tokens and socket tickets have high entropy; an ordinary digest is
+    # sufficient to avoid storing the bearer secret in the database.
+    return hashlib.sha256(value.encode("utf-8")).hexdigest()
+
+
+def auth_code_hash(value: str, user_id: int, purpose: str) -> str:
+    # Email codes have only six decimal digits. A plain SHA-256 digest would let
+    # anyone with a database dump enumerate all one million candidates offline.
+    # Bind the HMAC to the user and purpose as well as the code: code_hash is
+    # globally unique in the database, and equal codes for different users must
+    # not collide or invalidate one another.
+    key = settings.jwt_secret.encode("utf-8")
+    message = f"lifetrack-auth-code-v1:{user_id}:{purpose}:{value}".encode("utf-8")
+    return hmac.new(key, message, hashlib.sha256).hexdigest()
+
+
+def _as_utc(value: datetime) -> datetime:
+    """Normalize DB datetimes; SQLite may return naive values for timezone columns."""
+    if value.tzinfo is None:
+        return value.replace(tzinfo=timezone.utc)
+    return value.astimezone(timezone.utc)
+
+def token_pair(user_id: int, db: Session):
+    raw = token_urlsafe(48)
+    session = models.RefreshSession(
+        user_id=user_id,
+        token_hash=refresh_hash(raw),
+        expires_at=datetime.now(timezone.utc) + timedelta(days=settings.refresh_token_days)
+    )
+    db.add(session)
+    db.commit()
+    return {
+        "access_token": token_for(user_id),
+        "refresh_token": raw,
+        "token_type": "bearer",
+        "expires_in": settings.access_token_minutes * 60
+    }
+
+def current_user(creds: HTTPAuthorizationCredentials = Depends(bearer), db: Session = Depends(get_db)):
+    try:
+        payload = jwt.decode(creds.credentials, settings.jwt_secret, algorithms=["HS256"])
+        if payload.get("type") != "access": raise ValueError()
+        user = db.get(models.User, int(payload["sub"]))
+    except Exception: raise HTTPException(status_code=401, detail="Sesión inválida o vencida")
+    if not user or not user.active: raise HTTPException(status_code=401, detail="Cuenta no disponible")
+    return user
+
+def issue_auth_code(db: Session, user: models.User, purpose: str) -> str:
+    now = datetime.now(timezone.utc)
+    active = db.scalars(select(models.AuthCode).where(
+        models.AuthCode.user_id == user.id, models.AuthCode.purpose == purpose,
+        models.AuthCode.consumed_at.is_(None)
+    )).all()
+    for item in active:
+        item.consumed_at = now
+    raw = f"{randbelow(1_000_000):06d}"
+    db.add(models.AuthCode(user_id=user.id, purpose=purpose,
+        code_hash=auth_code_hash(raw, user.id, purpose),
+        expires_at=now + timedelta(minutes=settings.auth_code_minutes)))
+    db.commit()
+    return raw
+
+def consume_auth_code(db: Session, user: models.User, purpose: str, raw_code: str):
+    now = datetime.now(timezone.utc)
+    # Fetch the newest active code for the user/purpose without filtering by the
+    # supplied code, so failed guesses can be counted and rate-limited.
+    item = db.scalar(select(models.AuthCode).where(
+        models.AuthCode.user_id == user.id, models.AuthCode.purpose == purpose,
+        models.AuthCode.consumed_at.is_(None)
+    ).order_by(models.AuthCode.created_at.desc()).with_for_update())
+    expires_at = item.expires_at if item and item.expires_at.tzinfo else (item.expires_at.replace(tzinfo=timezone.utc) if item else now)
+    if not item or expires_at <= now or item.attempts >= 5:
+        if item and item.attempts >= 5 and item.consumed_at is None:
+            item.consumed_at = now
+            db.commit()
+        raise HTTPException(400, "Código inválido o vencido")
+    if not hmac.compare_digest(auth_code_hash(raw_code, user.id, purpose), item.code_hash):
+        item.attempts += 1
+        if item.attempts >= 5:
+            item.consumed_at = now
+        db.commit()
+        raise HTTPException(400, "Código inválido o vencido")
+    item.consumed_at = now
+    db.commit()
+    return item
+
+def require_member(db: Session, circle_id: int, user_id: int):
+    membership = db.scalar(select(models.Membership).where(models.Membership.circle_id==circle_id, models.Membership.user_id==user_id))
+    if not membership: raise HTTPException(404, "Círculo no encontrado")
+    return membership
+
+@app.get("/health")
+def health(): return {"status":"ok", "service":"lifetrack-api", "version": VERSION}
+
+@app.get("/health/ready")
+def health_ready(db: Session = Depends(get_db)):
+    """Comprueba también la conexión a la base de datos (para orquestadores)."""
+    try:
+        db.execute(text("SELECT 1"))
+    except Exception:
+        raise HTTPException(503, "Base de datos no disponible")
+    return {"status": "ready", "version": VERSION}
+
+@app.post("/auth/register", response_model=schemas.TokenOut, status_code=201, dependencies=[Depends(auth_rate_limit)])
+def register(data: schemas.RegisterIn, db: Session=Depends(get_db)):
+    email=data.email.lower()
+    if db.scalar(select(models.User).where(models.User.email==email)): raise HTTPException(409,"El correo ya está registrado")
+    user=models.User(email=email, display_name=data.display_name.strip(), password_hash=passwords.hash(data.password))
+    db.add(user); db.commit(); db.refresh(user)
+    return token_pair(user.id, db)
+
+@app.post("/auth/login", response_model=schemas.TokenOut, dependencies=[Depends(auth_rate_limit)])
+def login(data: schemas.LoginIn, db: Session=Depends(get_db)):
+    user=db.scalar(select(models.User).where(models.User.email==data.email.lower()))
+    if not user or not passwords.verify(data.password,user.password_hash): raise HTTPException(401,"Correo o contraseña incorrectos")
+    return token_pair(user.id, db)
+
+@app.post("/auth/refresh", dependencies=[Depends(auth_rate_limit)])
+def refresh(data: schemas.RefreshIn, db: Session = Depends(get_db)):
+    session = db.scalar(select(models.RefreshSession).where(
+        models.RefreshSession.token_hash == refresh_hash(data.refresh_token),
+        models.RefreshSession.revoked_at.is_(None)
+    ).with_for_update())
+    now = datetime.now(timezone.utc)
+    if not session or _as_utc(session.expires_at) <= now:
+        raise HTTPException(401, "Sesión de renovación inválida o vencida")
+    user = db.get(models.User, session.user_id)
+    if not user or not user.active:
+        raise HTTPException(401, "Cuenta no disponible")
+    # Rotate refresh token: the old one cannot be reused.
+    session.revoked_at = now
+    db.commit()
+    return token_pair(user.id, db)
+
+@app.post("/auth/logout", status_code=204)
+def logout(data: schemas.RefreshIn, db: Session = Depends(get_db)):
+    session = db.scalar(select(models.RefreshSession).where(
+        models.RefreshSession.token_hash == refresh_hash(data.refresh_token),
+        models.RefreshSession.revoked_at.is_(None)
+    ))
+    if session:
+        session.revoked_at = datetime.now(timezone.utc)
+        db.commit()
+    return
+
+@app.get("/users/me")
+def me(user: models.User=Depends(current_user)):
+    return {"id":user.id,"email":user.email,"display_name":user.display_name,"email_verified":user.email_verified}
+
+@app.patch("/users/me")
+def update_me(data: schemas.ProfileUpdateIn, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    user.display_name = data.display_name.strip()
+    db.commit()
+    return {"id":user.id,"email":user.email,"display_name":user.display_name}
+
+@app.post("/users/me/password", status_code=204)
+def change_password(data: schemas.PasswordChangeIn, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    if not passwords.verify(data.current_password, user.password_hash):
+        raise HTTPException(400, "La contraseña actual no es correcta")
+    user.password_hash = passwords.hash(data.new_password)
+    # Revoke all active refresh sessions after a credential change.
+    sessions = db.scalars(select(models.RefreshSession).where(
+        models.RefreshSession.user_id == user.id,
+        models.RefreshSession.revoked_at.is_(None)
+    )).all()
+    now = datetime.now(timezone.utc)
+    for session in sessions:
+        session.revoked_at = now
+    # A password change invalidates the device credentials too. The app must
+    # authenticate again and register a fresh FCM token.
+    db.execute(delete(models.DeviceToken).where(models.DeviceToken.user_id == user.id))
+    db.commit()
+    return
+
+@app.post("/auth/email/verification/request", status_code=202, dependencies=[Depends(auth_rate_limit)])
+async def request_email_verification(data: schemas.EmailCodeRequest, db: Session = Depends(get_db)):
+    user = db.scalar(select(models.User).where(models.User.email == data.email.lower(), models.User.active == True))
+    if user and not user.email_verified:
+        code = issue_auth_code(db, user, "verify_email")
+        await asyncio.to_thread(send_auth_code_email, user.email, code, "verify_email")
+    # Respuesta uniforme: no revela si la cuenta existe.
+    return {"message": "Si la cuenta requiere verificación, recibirás un correo."}
+
+@app.post("/auth/email/verification/confirm", dependencies=[Depends(auth_rate_limit)])
+def confirm_email_verification(data: schemas.EmailCodeConfirm, db: Session = Depends(get_db)):
+    user = db.scalar(select(models.User).where(models.User.email == data.email.lower(), models.User.active == True))
+    if not user:
+        raise HTTPException(400, "Código inválido o vencido")
+    consume_auth_code(db, user, "verify_email", data.code)
+    user.email_verified = True
+    db.commit()
+    return {"verified": True}
+
+@app.post("/auth/password/reset/request", status_code=202, dependencies=[Depends(auth_rate_limit)])
+async def request_password_reset(data: schemas.EmailCodeRequest, db: Session = Depends(get_db)):
+    user = db.scalar(select(models.User).where(models.User.email == data.email.lower(), models.User.active == True))
+    if user:
+        code = issue_auth_code(db, user, "reset_password")
+        await asyncio.to_thread(send_auth_code_email, user.email, code, "reset_password")
+    return {"message": "Si la cuenta existe, recibirás instrucciones por correo."}
+
+@app.post("/auth/password/reset/confirm", status_code=204, dependencies=[Depends(auth_rate_limit)])
+def confirm_password_reset(data: schemas.PasswordResetConfirm, db: Session = Depends(get_db)):
+    user = db.scalar(select(models.User).where(models.User.email == data.email.lower(), models.User.active == True))
+    if not user:
+        raise HTTPException(400, "Código inválido o vencido")
+    consume_auth_code(db, user, "reset_password", data.code)
+    user.password_hash = passwords.hash(data.new_password)
+    now = datetime.now(timezone.utc)
+    sessions = db.scalars(select(models.RefreshSession).where(
+        models.RefreshSession.user_id == user.id, models.RefreshSession.revoked_at.is_(None)
+    )).all()
+    for session in sessions:
+        session.revoked_at = now
+    db.execute(delete(models.DeviceToken).where(models.DeviceToken.user_id == user.id))
+    db.commit()
+    return
+
+@app.post("/devices/fcm-token", status_code=204)
+def register_fcm_token(data: schemas.DeviceTokenIn, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    row = db.scalar(select(models.DeviceToken).where(models.DeviceToken.token == data.token))
+    now = datetime.now(timezone.utc)
+    if row:
+        row.user_id = user.id; row.platform = data.platform; row.updated_at = now
+    else:
+        db.add(models.DeviceToken(user_id=user.id, token=data.token, platform=data.platform, created_at=now, updated_at=now))
+    db.commit()
+    return
+
+@app.delete("/devices/fcm-token", status_code=204)
+def unregister_fcm_token(data: schemas.DeviceTokenIn, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    db.execute(delete(models.DeviceToken).where(models.DeviceToken.user_id == user.id, models.DeviceToken.token == data.token))
+    db.commit()
+    return
+
+@app.post("/circles", status_code=201)
+def create_circle(data: schemas.CircleIn, db: Session=Depends(get_db), user: models.User=Depends(current_user)):
+    circle=models.Circle(name=data.name.strip(),owner_id=user.id); db.add(circle); db.flush()
+    db.add(models.Membership(circle_id=circle.id,user_id=user.id,role="owner",sharing_enabled=False)); db.commit(); db.refresh(circle)
+    return {"id":circle.id,"name":circle.name,"role":"owner"}
+
+@app.get("/circles")
+def list_circles(db: Session=Depends(get_db), user: models.User=Depends(current_user)):
+    rows=db.execute(select(models.Circle,models.Membership).join(models.Membership).where(models.Membership.user_id==user.id)).all()
+    return [{"id":c.id,"name":c.name,"role":m.role,"sharing_enabled":m.sharing_enabled} for c,m in rows]
+
+@app.post("/circles/{circle_id}/invites")
+def create_invite(circle_id:int, db:Session=Depends(get_db), user:models.User=Depends(current_user)):
+    member=require_member(db,circle_id,user.id)
+    if member.role not in ("owner","admin"): raise HTTPException(403,"Solo administradores pueden invitar")
+    invite=models.Invite(circle_id=circle_id,code=token_urlsafe(24),expires_at=datetime.now(timezone.utc)+timedelta(days=7))
+    db.add(invite); db.commit(); return {"code":invite.code,"expires_at":invite.expires_at}
+
+@app.post("/circles/join/{code}")
+def join_circle(code:str, db:Session=Depends(get_db), user:models.User=Depends(current_user)):
+    invite=db.scalar(select(models.Invite).where(models.Invite.code==code,models.Invite.used==False).with_for_update())
+    if not invite or _as_utc(invite.expires_at) < datetime.now(timezone.utc): raise HTTPException(404,"Invitación inválida o vencida")
+    if not db.scalar(select(models.Membership).where(models.Membership.circle_id==invite.circle_id,models.Membership.user_id==user.id)):
+        db.add(models.Membership(circle_id=invite.circle_id,user_id=user.id,role="member",sharing_enabled=False))
+    invite.used=True; db.commit(); return {"circle_id":invite.circle_id,"joined":True}
+
+@app.get("/circles/{circle_id}/members")
+def circle_members(circle_id: int, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    require_member(db, circle_id, user.id)
+    rows = db.execute(
+        select(models.User, models.Membership)
+        .join(models.Membership, models.Membership.user_id == models.User.id)
+        .where(models.Membership.circle_id == circle_id)
+        .order_by(models.User.display_name)
+    ).all()
+    return [{
+        "user_id": member.id,
+        "display_name": member.display_name,
+        "role": membership.role,
+        "sharing_enabled": membership.sharing_enabled
+    } for member, membership in rows]
+
+@app.delete("/circles/{circle_id}/members/{member_user_id}", status_code=204)
+async def remove_circle_member(circle_id: int, member_user_id: int, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    actor = require_member(db, circle_id, user.id)
+    target = require_member(db, circle_id, member_user_id)
+    if actor.role not in ("owner", "admin"):
+        raise HTTPException(403, "No tienes permisos para administrar miembros")
+    if target.role == "owner":
+        raise HTTPException(400, "Transfiere la propiedad antes de retirar al propietario")
+    db.delete(target)
+    db.commit()
+    # Revoke existing sockets as well as future REST/WebSocket access.
+    await hub.disconnect_user(circle_id, member_user_id)
+    await hub.broadcast(circle_id, {
+        "type": "member_removed",
+        "user_id": member_user_id,
+        "circle_id": circle_id,
+    })
+    return
+
+@app.delete("/circles/{circle_id}/leave", status_code=204)
+async def leave_circle(circle_id: int, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    membership = require_member(db, circle_id, user.id)
+    if membership.role == "owner":
+        raise HTTPException(400, "El propietario debe transferir la propiedad o eliminar el círculo")
+    db.delete(membership)
+    db.commit()
+    await hub.disconnect_user(circle_id, user.id)
+    await hub.broadcast(circle_id, {
+        "type": "member_left",
+        "user_id": user.id,
+        "circle_id": circle_id,
+    })
+    return
+
+@app.post("/circles/{circle_id}/sharing")
+async def set_sharing(circle_id:int, enabled:bool, db:Session=Depends(get_db), user:models.User=Depends(current_user)):
+    m=require_member(db,circle_id,user.id)
+    m.sharing_enabled=enabled
+    db.commit()
+    if not enabled:
+        # Location history is retained for the owner, but this circle must no longer
+        # expose the user's last known position. Connected clients remove the marker
+        # immediately; REST already filters by sharing_enabled.
+        await hub.broadcast(circle_id, {
+            "type": "sharing_revoked",
+            "user_id": user.id,
+            "display_name": user.display_name,
+            "circle_id": circle_id,
+        })
+    else:
+        await hub.broadcast(circle_id, {
+            "type": "sharing_enabled",
+            "user_id": user.id,
+            "display_name": user.display_name,
+            "circle_id": circle_id,
+        })
+    return {"sharing_enabled":enabled}
+
+@app.post("/locations")
+async def publish_location(data:schemas.LocationIn, db:Session=Depends(get_db), user:models.User=Depends(current_user)):
+    loc=models.Location(user_id=user.id, **data.model_dump(exclude={"recorded_at"}), recorded_at=data.recorded_at or datetime.now(timezone.utc))
+    memberships=db.scalars(select(models.Membership).where(models.Membership.user_id==user.id,models.Membership.sharing_enabled==True)).all()
+    if not memberships:
+        raise HTTPException(403, "Activa voluntariamente la ubicación compartida en al menos un círculo")
+    db.add(loc); db.commit(); db.refresh(loc)
+    payload={"type":"location","user_id":user.id,"display_name":user.display_name,"latitude":data.latitude,"longitude":data.longitude,"accuracy_m":data.accuracy_m,"speed_kmh":data.speed_kmh,"activity":data.activity,"battery_pct":data.battery_pct,"recorded_at":loc.recorded_at.isoformat()}
+    for m in memberships: await hub.broadcast(m.circle_id,payload)
+    return {"stored":True,"id":loc.id}
+
+@app.get("/circles/{circle_id}/members/locations")
+def circle_locations(circle_id:int, db:Session=Depends(get_db), user:models.User=Depends(current_user)):
+    require_member(db,circle_id,user.id)
+    rows=db.execute(select(models.User,models.Location).join(models.Location,models.Location.user_id==models.User.id).join(models.Membership,models.Membership.user_id==models.User.id).where(models.Membership.circle_id==circle_id,models.Membership.sharing_enabled==True).order_by(models.Location.recorded_at.desc())).all()
+    latest={}
+    for u,l in rows:
+        if u.id not in latest: latest[u.id]={"user_id":u.id,"display_name":u.display_name,"latitude":l.latitude,"longitude":l.longitude,"activity":l.activity,"speed_kmh":l.speed_kmh,"battery_pct":l.battery_pct,"recorded_at":l.recorded_at}
+    return list(latest.values())
+
+def _enqueue_sos_deliveries(db: Session, event: models.SosEvent) -> int:
+    """Create recipient rows in the same transaction as the SOS event."""
+    if event.circle_id is None:
+        return 0
+    recipient_ids = db.scalars(select(models.Membership.user_id).where(
+        models.Membership.circle_id == event.circle_id,
+        models.Membership.user_id != event.user_id
+    )).all()
+    for recipient_id in recipient_ids:
+        db.add(models.SosNotificationDelivery(event_id=event.id, recipient_user_id=recipient_id))
+    return len(recipient_ids)
+
+
+async def _notify_sos_event(event: models.SosEvent, user: models.User):
+    """Best-effort live update; durable FCM delivery is handled by the outbox."""
+    if event.circle_id is None:
+        return
+    await hub.broadcast(event.circle_id, {
+        "type":"sos","id":event.id,"user_id":user.id,"display_name":user.display_name,
+        "circle_id":event.circle_id,"latitude":event.latitude,"longitude":event.longitude,
+        "message":event.message,"status":event.status,"created_at":event.created_at.isoformat()
+    })
+
+
+def _process_sos_notification_outbox(limit: int = 100) -> int:
+    """Claim due rows atomically, send outside the claim transaction, then persist result.
+
+    PostgreSQL workers use SKIP LOCKED so concurrent API instances do not claim the
+    same row. A two-minute lease recovers rows if a worker dies after claiming.
+    FCM is at-least-once: a process crash after provider acceptance but before the
+    DB commit can still cause a retry; clients must deduplicate by event_id.
+    """
+    now = datetime.now(timezone.utc)
+    lease_expired = now - timedelta(minutes=2)
+    claimed_ids: list[int] = []
+    with SessionLocal() as db:
+        due = db.scalars(select(models.SosNotificationDelivery).where(
+            (models.SosNotificationDelivery.status == "pending") |
+            ((models.SosNotificationDelivery.status == "sent") &
+             (models.SosNotificationDelivery.acknowledged_at.is_(None)) &
+             (models.SosNotificationDelivery.attempts < 5)) |
+            ((models.SosNotificationDelivery.status == "processing") &
+             (models.SosNotificationDelivery.claimed_at <= lease_expired))
+        ).where(
+            models.SosNotificationDelivery.next_attempt_at <= now
+        ).order_by(models.SosNotificationDelivery.created_at.asc()).limit(limit)
+         .with_for_update(skip_locked=True)).all()
+        for row in due:
+            row.status = "processing"
+            row.claimed_at = now
+            claimed_ids.append(row.id)
+        db.commit()
+
+    accepted_count = 0
+    for delivery_id in claimed_ids:
+        with SessionLocal() as db:
+            delivery = db.get(models.SosNotificationDelivery, delivery_id)
+            if not delivery or delivery.status != "processing":
+                continue
+            event = db.get(models.SosEvent, delivery.event_id)
+            sender = db.get(models.User, event.user_id) if event else None
+            if not event or not sender or event.status != "active":
+                delivery.status = "cancelled"
+                delivery.claimed_at = None
+                db.commit()
+                continue
+            member_id = db.scalar(select(models.Membership.id).where(
+                models.Membership.circle_id == event.circle_id,
+                models.Membership.user_id == delivery.recipient_user_id
+            )) if event.circle_id is not None else None
+            if not member_id:
+                delivery.status = "cancelled"
+                delivery.claimed_at = None
+                db.commit()
+                continue
+            tokens = db.scalars(select(models.DeviceToken.token).where(
+                models.DeviceToken.user_id == delivery.recipient_user_id
+            )).all()
+            if not tokens:
+                delivery.status = "pending"
+                delivery.claimed_at = None
+                delivery.last_error = "El familiar todavía no tiene un dispositivo registrado"
+                delivery.next_attempt_at = now + timedelta(minutes=5)
+                db.commit()
+                continue
+            try:
+                sent, invalid_tokens = send_fcm(list(tokens), f"SOS de {sender.display_name}",
+                    event.message or "Necesito ayuda", {"type":"sos", "event_id":str(event.id),
+                    "circle_id":str(event.circle_id or ""), "user_id":str(sender.id),
+                    "latitude":str(event.latitude if event.latitude is not None else ""),
+                    "longitude":str(event.longitude if event.longitude is not None else "")})
+            except Exception:
+                log.exception("Excepción al enviar SOS event_id=%s recipient=%s", event.id, delivery.recipient_user_id)
+                sent, invalid_tokens = 0, []
+            if invalid_tokens:
+                db.execute(delete(models.DeviceToken).where(models.DeviceToken.token.in_(invalid_tokens)))
+            # The recipient may ACK or an administrator may resolve/cancel while FCM
+            # is in flight. Never overwrite that newer terminal state with stale data.
+            db.refresh(delivery)
+            db.refresh(event)
+            if delivery.acknowledged_at is not None:
+                delivery.status = "acknowledged"
+                delivery.claimed_at = None
+                db.commit()
+                continue
+            if event.status != "active":
+                delivery.status = "cancelled"
+                delivery.claimed_at = None
+                db.commit()
+                continue
+            delivery.attempts += 1
+            delivery.claimed_at = None
+            if sent > 0:
+                delivery.status = "sent"
+                delivery.sent_at = datetime.now(timezone.utc)
+                delivery.next_attempt_at = delivery.sent_at + timedelta(minutes=5)
+                delivery.last_error = None
+                accepted_count += 1
+            else:
+                delivery.status = "pending"
+                delivery.last_error = "FCM no confirmó la aceptación del mensaje"
+                delay_minutes = min(60, 2 ** min(delivery.attempts, 6))
+                delivery.next_attempt_at = datetime.now(timezone.utc) + timedelta(minutes=delay_minutes)
+            db.commit()
+    return accepted_count
+
+@app.post("/sos", status_code=201)
+async def send_sos(data:schemas.SosIn, db:Session=Depends(get_db), user:models.User=Depends(current_user)):
+    if data.circle_id is not None: require_member(db,data.circle_id,user.id)
+    event=models.SosEvent(user_id=user.id,**data.model_dump()); db.add(event); db.flush()
+    recipient_count = _enqueue_sos_deliveries(db, event)
+    db.commit(); db.refresh(event)
+    await _notify_sos_event(event, user)
+    return {"id":event.id,"status":event.status,"created_at":event.created_at,
+            "notification_recipients":recipient_count}
+
+@app.patch("/sos/{event_id}")
+async def resolve_sos(event_id: int, data: schemas.SosResolveIn, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    event = db.get(models.SosEvent, event_id)
+    if not event:
+        raise HTTPException(404, "Emergencia no encontrada")
+    if event.user_id != user.id:
+        if event.circle_id is None:
+            raise HTTPException(404, "Emergencia no encontrada")
+        actor_membership = require_member(db, event.circle_id, user.id)
+        if data.status == "cancelled":
+            raise HTTPException(403, "Solo quien envió la alerta puede cancelarla")
+        if actor_membership.role not in ("owner", "admin"):
+            raise HTTPException(403, "Solo quien envió la alerta o un administrador puede resolverla")
+    event.status = data.status
+    if data.status in ("resolved", "cancelled"):
+        db.execute(update(models.SosNotificationDelivery).where(
+            models.SosNotificationDelivery.event_id == event.id,
+            models.SosNotificationDelivery.status.in_(("pending", "processing"))
+        ).values(status="cancelled", claimed_at=None))
+    db.commit()
+    payload = {"type":"sos_update","id":event.id,"status":event.status,"updated_by":user.id}
+    if event.circle_id is not None:
+        await hub.broadcast(event.circle_id, payload)
+    return {"id":event.id,"status":event.status}
+
+@app.delete("/circles/{circle_id}", status_code=204)
+async def delete_circle(circle_id: int, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    membership = require_member(db, circle_id, user.id)
+    if membership.role != "owner":
+        raise HTTPException(403, "Solo el propietario puede eliminar el círculo")
+    _delete_circle_rows(db, circle_id)
+    db.commit()
+    await hub.broadcast(circle_id, {"type": "circle_deleted", "circle_id": circle_id})
+    hub.connections.pop(circle_id, None)
+    return
+
+def _delete_circle_rows(db: Session, circle_id: int):
+    db.execute(delete(models.SosEvent).where(models.SosEvent.circle_id == circle_id))
+    db.execute(delete(models.SocketTicket).where(models.SocketTicket.circle_id == circle_id))
+    db.execute(delete(models.Invite).where(models.Invite.circle_id == circle_id))
+    db.execute(delete(models.Membership).where(models.Membership.circle_id == circle_id))
+    db.execute(delete(models.Circle).where(models.Circle.id == circle_id))
+
+@app.get("/users/me/export")
+def export_my_data(db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    """Exportación de los datos propios (hasta 50 000 ubicaciones más recientes)."""
+    memberships = db.scalars(select(models.Membership).where(models.Membership.user_id == user.id)).all()
+    trips = db.scalars(select(models.TripSummary).where(models.TripSummary.user_id == user.id)
+                       .order_by(models.TripSummary.start_time_ms.desc())).all()
+    locations = db.scalars(select(models.Location).where(models.Location.user_id == user.id)
+                           .order_by(models.Location.recorded_at.desc()).limit(50_000)).all()
+    sos = db.scalars(select(models.SosEvent).where(models.SosEvent.user_id == user.id)).all()
+    route_counts = dict(db.execute(
+        select(models.TripRoutePoint.client_trip_id, func.count())
+        .where(models.TripRoutePoint.user_id == user.id)
+        .group_by(models.TripRoutePoint.client_trip_id)).all())
+    return {
+        "profile": {"id": user.id, "email": user.email, "display_name": user.display_name, "created_at": user.created_at},
+        "circles": [{"circle_id": m.circle_id, "role": m.role, "sharing_enabled": m.sharing_enabled} for m in memberships],
+        "trips": [{"client_trip_id": t.client_trip_id, "start_time_ms": t.start_time_ms, "end_time_ms": t.end_time_ms,
+                   "distance_meters": t.distance_meters, "duration_seconds": t.duration_seconds,
+                   "average_speed_kmh": t.average_speed_kmh, "max_speed_kmh": t.max_speed_kmh,
+                   "route_points": route_counts.get(t.client_trip_id, 0)} for t in trips],
+        "locations": [{"latitude": l.latitude, "longitude": l.longitude, "accuracy_m": l.accuracy_m,
+                       "speed_kmh": l.speed_kmh, "activity": l.activity, "battery_pct": l.battery_pct,
+                       "recorded_at": l.recorded_at} for l in locations],
+        "sos_events": [{"id": e.id, "circle_id": e.circle_id, "message": e.message, "status": e.status,
+                        "created_at": e.created_at} for e in sos],
+    }
+
+@app.post("/users/me/delete", status_code=204)
+async def delete_my_account(data: schemas.PasswordConfirmIn, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    """Elimina la cuenta y todos sus datos. Exige la contraseña y no ser propietario de círculos."""
+    if not passwords.verify(data.password, user.password_hash):
+        raise HTTPException(400, "La contraseña no es correcta")
+    owned = db.scalar(select(models.Membership.id).where(models.Membership.user_id == user.id,
+                                                         models.Membership.role == "owner").limit(1))
+    if owned:
+        raise HTTPException(409, "Elimina o transfiere los círculos de los que eres propietario antes de borrar la cuenta")
+    circle_ids = db.scalars(select(models.Membership.circle_id).where(models.Membership.user_id == user.id)).all()
+    user_id = user.id
+    for model in (models.RefreshSession, models.DeviceToken, models.AuthCode, models.SocketTicket, models.SyncOperation, models.TripRoutePoint,
+                  models.TripSummary, models.Location, models.SosEvent, models.Membership):
+        db.execute(delete(model).where(model.user_id == user_id))
+    db.execute(delete(models.User).where(models.User.id == user_id))
+    db.commit()
+    for circle_id in circle_ids:
+        await hub.broadcast(circle_id, {"type": "member_left", "user_id": user_id, "circle_id": circle_id})
+    return
+
+@app.get("/trips/me")
+def list_my_trips(db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    trips = db.scalars(
+        select(models.TripSummary)
+        .where(models.TripSummary.user_id == user.id)
+        .order_by(models.TripSummary.start_time_ms.desc())
+        .limit(200)
+    ).all()
+    return [{
+        "id": t.id,
+        "client_trip_id": t.client_trip_id,
+        "start_time_ms": t.start_time_ms,
+        "end_time_ms": t.end_time_ms,
+        "distance_meters": t.distance_meters,
+        "duration_seconds": t.duration_seconds,
+        "average_speed_kmh": t.average_speed_kmh,
+        "max_speed_kmh": t.max_speed_kmh,
+        "start_latitude": t.start_latitude,
+        "start_longitude": t.start_longitude,
+        "end_latitude": t.end_latitude,
+        "end_longitude": t.end_longitude,
+        "created_at": t.created_at,
+    } for t in trips]
+
+@app.post("/sos/{event_id}/ack", status_code=200)
+def acknowledge_sos(event_id: int, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    event = db.get(models.SosEvent, event_id)
+    if not event or event.circle_id is None:
+        raise HTTPException(404, "Emergencia no encontrada")
+    require_member(db, event.circle_id, user.id)
+    delivery = db.scalar(select(models.SosNotificationDelivery).where(
+        models.SosNotificationDelivery.event_id == event_id,
+        models.SosNotificationDelivery.recipient_user_id == user.id
+    ))
+    if not delivery:
+        raise HTTPException(403, "No eres destinatario de esta alerta")
+    if delivery.acknowledged_at is None:
+        delivery.acknowledged_at = datetime.now(timezone.utc)
+        delivery.status = "acknowledged"
+        delivery.claimed_at = None
+        db.commit()
+    return {"event_id":event_id,"status":"acknowledged","acknowledged_at":delivery.acknowledged_at}
+
+
+@app.get("/sos")
+def list_sos(circle_id: int, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    require_member(db, circle_id, user.id)
+    rows = db.execute(
+        select(models.SosEvent, models.User.display_name)
+        .join(models.User, models.User.id == models.SosEvent.user_id, isouter=True)
+        .where(models.SosEvent.circle_id == circle_id)
+        .order_by(models.SosEvent.created_at.desc())
+        .limit(100)
+    ).all()
+    result = []
+    for event, name in rows:
+        deliveries = db.scalars(select(models.SosNotificationDelivery).where(
+            models.SosNotificationDelivery.event_id == event.id)).all()
+        result.append({"id":event.id,"user_id":event.user_id,"display_name":name or "Integrante",
+            "latitude":event.latitude,"longitude":event.longitude,"message":event.message,
+            "status":event.status,"created_at":event.created_at,
+            "notification_recipients":len(deliveries),
+            "notifications_sent":sum(1 for d in deliveries if d.sent_at is not None),
+            "notifications_acknowledged":sum(1 for d in deliveries if d.acknowledged_at is not None)})
+    return result
+
+@app.post("/sync")
+async def sync(data: schemas.SyncIn, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    accepted, rejected = [], []
+    for raw in data.operations:
+        try:
+            op = schemas.SyncOperationIn.model_validate(raw)
+        except Exception:
+            rejected.append({"operation_id": raw.get("operation_id") if isinstance(raw, dict) else None,
+                             "reason": "Operación inválida; requiere operation_id, type y payload"})
+            continue
+
+        existing = db.scalar(select(models.SyncOperation).where(
+            models.SyncOperation.user_id == user.id,
+            models.SyncOperation.operation_id == op.operation_id
+        ))
+        if existing:
+            accepted.append({"operation_id": op.operation_id, "duplicate": True})
+            continue
+
+        sos_event = None
+        if op.type == "location":
+            sharing = db.scalar(select(models.Membership.id).where(
+                models.Membership.user_id == user.id,
+                models.Membership.sharing_enabled == True
+            ).limit(1))
+            if not sharing:
+                rejected.append({"operation_id": op.operation_id, "reason": "La ubicación compartida no está activada"})
+                continue
+            try:
+                loc_data = schemas.LocationIn.model_validate(op.payload)
+                loc = models.Location(user_id=user.id, **loc_data.model_dump(exclude={"recorded_at"}),
+                                      recorded_at=loc_data.recorded_at or datetime.now(timezone.utc))
+                db.add(loc)
+            except Exception:
+                db.rollback()
+                rejected.append({"operation_id": op.operation_id, "reason": "Datos de ubicación inválidos"})
+                continue
+        elif op.type == "trip_summary":
+            try:
+                trip_data = schemas.TripSummaryPayload.model_validate(op.payload)
+                duplicate_trip = db.scalar(select(models.TripSummary).where(
+                    models.TripSummary.user_id == user.id,
+                    models.TripSummary.client_trip_id == trip_data.client_trip_id
+                ))
+                if not duplicate_trip:
+                    db.add(models.TripSummary(user_id=user.id, **trip_data.model_dump()))
+            except Exception:
+                db.rollback()
+                rejected.append({"operation_id": op.operation_id, "reason": "Resumen de viaje inválido"})
+                continue
+        elif op.type == "route_points":
+            try:
+                batch_data = schemas.TripRouteBatchPayload.model_validate(op.payload)
+                trip = db.scalar(select(models.TripSummary).where(
+                    models.TripSummary.user_id == user.id,
+                    models.TripSummary.client_trip_id == batch_data.client_trip_id
+                ))
+                if not trip:
+                    # Dependencia aún no satisfecha: el cliente debe reintentar, no descartar.
+                    rejected.append({"operation_id": op.operation_id, "retryable": True,
+                                     "reason": "El resumen del viaje debe sincronizarse antes de la ruta"})
+                    continue
+                existing_ids = set(db.scalars(select(models.TripRoutePoint.point_id).where(
+                    models.TripRoutePoint.user_id == user.id,
+                    models.TripRoutePoint.client_trip_id == batch_data.client_trip_id
+                )).all())
+                for point in batch_data.points:
+                    if point.point_id in existing_ids:
+                        continue
+                    db.add(models.TripRoutePoint(
+                        user_id=user.id, client_trip_id=batch_data.client_trip_id,
+                        **point.model_dump()
+                    ))
+            except Exception:
+                db.rollback()
+                rejected.append({"operation_id": op.operation_id, "reason": "Puntos de ruta inválidos"})
+                continue
+
+        elif op.type == "sos":
+            try:
+                sos_data = schemas.SosSyncPayload.model_validate(op.payload)
+                if sos_data.circle_id is not None:
+                    require_member(db, sos_data.circle_id, user.id)
+                sos_event = models.SosEvent(user_id=user.id, **sos_data.model_dump())
+                db.add(sos_event)
+            except HTTPException as exc:
+                db.rollback()
+                rejected.append({"operation_id": op.operation_id, "reason": str(exc.detail)})
+                continue
+            except Exception:
+                db.rollback()
+                rejected.append({"operation_id": op.operation_id, "reason": "Datos SOS inválidos"})
+                continue
+
+        db.add(models.SyncOperation(user_id=user.id, operation_id=op.operation_id,
+                                    operation_type=op.type, result_json="{}"))
+        if sos_event is not None:
+            db.flush()
+            _enqueue_sos_deliveries(db, sos_event)
+        try:
+            db.commit()
+        except Exception:
+            db.rollback()
+            # A concurrent retry may have inserted the same operation.
+            duplicate = db.scalar(select(models.SyncOperation).where(
+                models.SyncOperation.user_id == user.id,
+                models.SyncOperation.operation_id == op.operation_id
+            ))
+            if duplicate:
+                accepted.append({"operation_id": op.operation_id, "duplicate": True})
+            else:
+                rejected.append({"operation_id": op.operation_id, "retryable": True, "reason": "No se pudo guardar; reintenta"})
+            continue
+        accepted.append({"operation_id": op.operation_id, "duplicate": False})
+        if sos_event is not None:
+            db.refresh(sos_event)
+            await _notify_sos_event(sos_event, user)
+    return {"accepted": accepted, "rejected": rejected}
+
+
+@app.get("/trips/{client_trip_id}/route")
+def list_my_trip_route(client_trip_id: str, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    trip = db.scalar(select(models.TripSummary).where(
+        models.TripSummary.user_id == user.id,
+        models.TripSummary.client_trip_id == client_trip_id
+    ))
+    if not trip:
+        raise HTTPException(404, "Viaje no encontrado")
+    points = db.scalars(select(models.TripRoutePoint).where(
+        models.TripRoutePoint.user_id == user.id,
+        models.TripRoutePoint.client_trip_id == client_trip_id
+    ).order_by(models.TripRoutePoint.sequence.asc())).all()
+    return [{
+        "point_id": p.point_id, "sequence": p.sequence, "recorded_at_ms": p.recorded_at_ms,
+        "latitude": p.latitude, "longitude": p.longitude, "accuracy_m": p.accuracy_m,
+        "speed_kmh": p.speed_kmh, "activity": p.activity
+    } for p in points]
+
+
+@app.post("/ws/tickets")
+def create_socket_ticket(circle_id: int, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+    """Issue a short-lived, single-use ticket for one circle WebSocket."""
+    require_member(db, circle_id, user.id)
+    raw_ticket = token_urlsafe(32)
+    expires_at = datetime.now(timezone.utc) + timedelta(seconds=60)
+    db.add(models.SocketTicket(
+        user_id=user.id,
+        circle_id=circle_id,
+        ticket_hash=refresh_hash(raw_ticket),
+        expires_at=expires_at,
+    ))
+    db.commit()
+    return {"ticket": raw_ticket, "expires_in": 60, "expires_at": expires_at.isoformat()}
+
+
+@app.websocket("/ws/circles/{circle_id}")
+async def circle_socket(ws: WebSocket, circle_id: int, ticket: str):
+    # One-time, short-lived ticket avoids exposing a reusable access JWT in URLs.
+    with SessionLocal() as db:
+        row = db.scalar(select(models.SocketTicket).where(
+            models.SocketTicket.ticket_hash == refresh_hash(ticket),
+            models.SocketTicket.circle_id == circle_id,
+            models.SocketTicket.used_at.is_(None)
+        ).with_for_update())
+        now = datetime.now(timezone.utc)
+        if not row or _as_utc(row.expires_at) <= now:
+            await ws.close(code=1008)
+            return
+        try:
+            require_member(db, circle_id, row.user_id)
+        except HTTPException:
+            await ws.close(code=1008)
+            return
+        row.used_at = now
+        db.commit()
+    if not await hub.join(circle_id, ws, row.user_id):
+        return
+    try:
+        while True:
+            # The Android client sends an application heartbeat every 25 seconds.
+            # A silent/dead connection is removed after 75 seconds.
+            message = await asyncio.wait_for(ws.receive_text(), timeout=75.0)
+            if message == "{\"type\":\"ping\"}":
+                await ws.send_json({"type": "pong"})
+    except (WebSocketDisconnect, asyncio.TimeoutError):
+        hub.leave(circle_id, ws)

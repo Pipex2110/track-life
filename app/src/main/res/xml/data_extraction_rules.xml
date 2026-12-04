@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+ (equivalente a backup_rules.xml). El cifrado de la sesión está ligado al Keystore
+     del dispositivo; restaurarlo en otro teléfono dejaría tokens ilegibles. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="sharedpref" path="lifetrack_secure_session.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="sharedpref" path="lifetrack_secure_session.xml" />
+    </device-transfer>
+</data-extraction-rules>

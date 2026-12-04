@@ -1,0 +1,18 @@
+.gradle/
+.idea/
+*.iml
+build/
+local.properties
+.DS_Store
+.env
+__pycache__/
+*.pyc
+.pytest_cache/
+.venv/
+*.apk
+*.aab
+
+# Secretos locales de proveedores
+secrets/
+*.json.key
+artifacts/
