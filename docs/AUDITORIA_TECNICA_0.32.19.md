@@ -234,7 +234,7 @@ Se implementó en Android la misma política de 90 días aprobada para backend:
 
 - `LocalRetentionMaintenance` elimina `LocationSample` vencidos y sanea coordenadas de `TripEntity` sin eliminar el viaje ni sus estadísticas.
 - La outbox se sanea transaccionalmente para operaciones `location`, `route_points` y `trip_summary`, incluidas filas FAILED. Se eliminan ubicaciones vencidas, se filtran puntos de ruta vencidos y se retienen resúmenes con métricas sin coordenadas.
-- Se incluye el timestamp de inicio del viaje en los nuevos lotes de ruta y se consulta el viaje local padre para limpiar lotes históricos que no contengan ese dato.
+- Sin alterar el contrato API de los lotes de ruta, el mantenimiento consulta el viaje local padre mediante `client_trip_id` para eliminar también operaciones históricas asociadas a viajes vencidos.
 - `OutboxSyncWorker` ejecuta la política inmediatamente antes de transmitir.
 - `LocalRetentionWorker` queda programado con WorkManager cada 24 horas desde la inicialización de la programación periódica; no depende de seguimiento activo ni de sesión autenticada.
 - El cleanup del `TrackingService` utiliza la misma política de 90 días y deja de eliminar viajes completados.
