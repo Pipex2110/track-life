@@ -1,6 +1,6 @@
 # CHANGELOG — Life Track
 
-Los cambios se agrupan por versión. Los elementos de Unreleased son documentación y mantenimiento del repositorio; no implican cambios funcionales de la app.
+Los cambios se agrupan por versión. Unreleased registra cambios funcionales y documentales que todavía no forman parte de una publicación estable.
 
 ## Unreleased — organización documental (2026-12-04)
 - Añadido portal de documentación con navegación, roadmap priorizado, arquitectura, seguridad/privacidad y registro de decisiones.
