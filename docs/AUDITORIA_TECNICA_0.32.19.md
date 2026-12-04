@@ -227,3 +227,17 @@ CI #183 aprobó Android y Release guard. Backend SQLite y PostgreSQL/Alembic fal
 ### Mejora de fiabilidad CI — concurrencia por commit
 
 Las ejecuciones #185 y #191 fueron canceladas durante instalación de dependencias, sin fallo funcional nuevo. La configuración anterior usaba un concurrency group basado solo en github.ref y cancel-in-progress=true. Se sustituyó por un grupo que incluye workflow, número de PR/ref y github.sha, con cancel-in-progress=false, para preservar cada evidencia por commit. Commit 8163fc4a0c8590a209eb287d1b3ddf7a78be2141. Debe validarse mediante una ejecución completa posterior.
+
+## H-05 Android — retención local y outbox offline (2026-12-04)
+
+Se implementó en Android la misma política de 90 días aprobada para backend:
+
+- `LocalRetentionMaintenance` elimina `LocationSample` vencidos y sanea coordenadas de `TripEntity` sin eliminar el viaje ni sus estadísticas.
+- La outbox se sanea transaccionalmente para operaciones `location`, `route_points` y `trip_summary`, incluidas filas FAILED. Se eliminan ubicaciones vencidas, se filtran puntos de ruta vencidos y se retienen resúmenes con métricas sin coordenadas.
+- Se incluye el timestamp de inicio del viaje en los nuevos lotes de ruta y se consulta el viaje local padre para limpiar lotes históricos que no contengan ese dato.
+- `OutboxSyncWorker` ejecuta la política inmediatamente antes de transmitir.
+- `LocalRetentionWorker` queda programado con WorkManager cada 24 horas desde la inicialización de la programación periódica; no depende de seguimiento activo ni de sesión autenticada.
+- El cleanup del `TrackingService` utiliza la misma política de 90 días y deja de eliminar viajes completados.
+- El texto de privacidad in-app fue actualizado. SOS queda fuera de esta política, sin cambios.
+
+Se añadieron pruebas Robolectric/Room para política, sincronización offline, estadísticas y preservación de SOS. **La implementación aún no está validada por CI** en este commit. Estado H-05: backend validado por CI #199; Android implementado / validación pendiente. No cerrar H-05 completo hasta CI Android verde y revisión posterior de privacidad/exportación/SOS.
