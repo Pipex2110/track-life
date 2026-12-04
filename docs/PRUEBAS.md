@@ -399,3 +399,7 @@ CI #160 (run 47426137962), commit 52903d9fa4e3c17cb25e21120b7060b505acdc71, dete
 - La prueba de exportación colocaba el punto reciente a solo 1 ms del corte; el tiempo transcurrido entre el cálculo y la exportación podía hacerlo vencer legítimamente. Se amplió el margen temporal del fixture a dos días.
 
 Corrección de pruebas: commit 5c552aeb3f6ff6be16c0dac8691014dd2755a004. La lógica de producción no se relajó ni se cambió el umbral de retención. La nueva ejecución CI para este commit sigue pendiente de confirmación; no marcar PASS.
+
+### Ajuste final de consulta correlacionada (2026-12-04)
+
+La subconsulta de purga de rutas ahora declara explícitamente su correlación con TripRoutePoint y compara conjuntamente user_id + client_trip_id. Esto evita ambigüedad de correlación del ORM entre dialectos SQL. Commit: 1974393835c91a62e3c431ca2610ddeebea29c96. HEAD actual; CI para este HEAD aún no confirmada.
