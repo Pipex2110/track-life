@@ -669,17 +669,26 @@ def export_my_data(db: Session = Depends(get_db), user: models.User = Depends(cu
     locations = db.scalars(select(models.Location).where(models.Location.user_id == user.id)
                            .order_by(models.Location.recorded_at.desc()).limit(50_000)).all()
     sos = db.scalars(select(models.SosEvent).where(models.SosEvent.user_id == user.id)).all()
-    route_counts = dict(db.execute(
-        select(models.TripRoutePoint.client_trip_id, func.count())
-        .where(models.TripRoutePoint.user_id == user.id)
-        .group_by(models.TripRoutePoint.client_trip_id)).all())
+    route_points = db.scalars(select(models.TripRoutePoint).where(
+        models.TripRoutePoint.user_id == user.id
+    ).order_by(models.TripRoutePoint.client_trip_id, models.TripRoutePoint.sequence)).all()
+    route_points_by_trip: dict[str, list[dict]] = {}
+    for point in route_points:
+        route_points_by_trip.setdefault(point.client_trip_id, []).append({
+            "point_id": point.point_id, "sequence": point.sequence,
+            "recorded_at_ms": point.recorded_at_ms, "latitude": point.latitude,
+            "longitude": point.longitude, "accuracy_m": point.accuracy_m,
+            "speed_kmh": point.speed_kmh, "activity": point.activity,
+        })
     return {
         "profile": {"id": user.id, "email": user.email, "display_name": user.display_name, "created_at": user.created_at},
         "circles": [{"circle_id": m.circle_id, "role": m.role, "sharing_enabled": m.sharing_enabled} for m in memberships],
         "trips": [{"client_trip_id": t.client_trip_id, "start_time_ms": t.start_time_ms, "end_time_ms": t.end_time_ms,
                    "distance_meters": t.distance_meters, "duration_seconds": t.duration_seconds,
                    "average_speed_kmh": t.average_speed_kmh, "max_speed_kmh": t.max_speed_kmh,
-                   "route_points": route_counts.get(t.client_trip_id, 0)} for t in trips],
+                   "start_latitude": t.start_latitude, "start_longitude": t.start_longitude,
+                   "end_latitude": t.end_latitude, "end_longitude": t.end_longitude,
+                   "route_points": route_points_by_trip.get(t.client_trip_id, [])} for t in trips],
         "locations": [{"latitude": l.latitude, "longitude": l.longitude, "accuracy_m": l.accuracy_m,
                        "speed_kmh": l.speed_kmh, "activity": l.activity, "battery_pct": l.battery_pct,
                        "recorded_at": l.recorded_at} for l in locations],
@@ -803,8 +812,11 @@ async def sync(data: schemas.SyncIn, db: Session = Depends(get_db), user: models
                 continue
             try:
                 loc_data = schemas.LocationIn.model_validate(op.payload)
-                loc = models.Location(user_id=user.id, **loc_data.model_dump(exclude={"recorded_at"}),
-                                      recorded_at=loc_data.recorded_at or datetime.now(timezone.utc))
+                recorded_at = loc_data.recorded_at or datetime.now(timezone.utc)
+                if settings.location_retention_days > 0 and _as_utc(recorded_at) < datetime.now(timezone.utc) - timedelta(days=settings.location_retention_days):
+                    rejected.append({"operation_id": op.operation_id, "reason": "La ubicación superó el periodo de retención y no puede volver a sincronizarse"})
+                    continue
+                loc = models.Location(user_id=user.id, **loc_data.model_dump(exclude={"recorded_at"}), recorded_at=recorded_at)
                 db.add(loc)
             except Exception:
                 db.rollback()
@@ -818,7 +830,10 @@ async def sync(data: schemas.SyncIn, db: Session = Depends(get_db), user: models
                     models.TripSummary.client_trip_id == trip_data.client_trip_id
                 ))
                 if not duplicate_trip:
-                    db.add(models.TripSummary(user_id=user.id, **trip_data.model_dump()))
+                    trip_values = trip_data.model_dump()
+                    if settings.location_retention_days > 0 and trip_data.start_time_ms < int((datetime.now(timezone.utc) - timedelta(days=settings.location_retention_days)).timestamp() * 1000):
+                        trip_values.update(start_latitude=None, start_longitude=None, end_latitude=None, end_longitude=None)
+                    db.add(models.TripSummary(user_id=user.id, **trip_values))
             except Exception:
                 db.rollback()
                 rejected.append({"operation_id": op.operation_id, "reason": "Resumen de viaje inválido"})
@@ -834,6 +849,13 @@ async def sync(data: schemas.SyncIn, db: Session = Depends(get_db), user: models
                     # Dependencia aún no satisfecha: el cliente debe reintentar, no descartar.
                     rejected.append({"operation_id": op.operation_id, "retryable": True,
                                      "reason": "El resumen del viaje debe sincronizarse antes de la ruta"})
+                    continue
+                retention_cutoff_ms = int((datetime.now(timezone.utc) - timedelta(days=settings.location_retention_days)).timestamp() * 1000) if settings.location_retention_days > 0 else 0
+                if settings.location_retention_days > 0 and trip.start_time_ms < retention_cutoff_ms:
+                    rejected.append({"operation_id": op.operation_id, "retryable": False, "reason": "El periodo de retención de este recorrido venció; las estadísticas se conservan sin ruta GPS"})
+                    continue
+                if settings.location_retention_days > 0 and any(point.recorded_at_ms < retention_cutoff_ms for point in batch_data.points):
+                    rejected.append({"operation_id": op.operation_id, "retryable": False, "reason": "El lote contiene puntos GPS vencidos"})
                     continue
                 existing_ids = set(db.scalars(select(models.TripRoutePoint.point_id).where(
                     models.TripRoutePoint.user_id == user.id,
@@ -901,6 +923,8 @@ def list_my_trip_route(client_trip_id: str, db: Session = Depends(get_db), user:
     ))
     if not trip:
         raise HTTPException(404, "Viaje no encontrado")
+    if settings.location_retention_days > 0 and trip.start_time_ms < int((datetime.now(timezone.utc) - timedelta(days=settings.location_retention_days)).timestamp() * 1000):
+        return []
     points = db.scalars(select(models.TripRoutePoint).where(
         models.TripRoutePoint.user_id == user.id,
         models.TripRoutePoint.client_trip_id == client_trip_id
