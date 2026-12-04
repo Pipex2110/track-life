@@ -140,3 +140,9 @@ Los cambios se agrupan por versión. Los elementos de Unreleased son documentaci
 - Commits de código y pruebas registrados en el historial de import/0.32.19-dev-integrated.
 - CI #152/#153 aprobaron la versión anterior de backend tras corregir fixtures, pero no validan esta segunda ronda. CI #158 fue interrumpida por un commit posterior; validación de HEAD pendiente.
 - H-05 continúa abierto; Room/outbox Android y SOS siguen pendientes.
+
+## Unreleased — H-05: estabilización de pruebas de retención (2026-12-04)
+- CI #160 detectó dos defectos en fixtures: búsqueda de viaje sin scope de propietario y timestamp de prueba demasiado próximo al corte de retención.
+- Corregidos ambos fixtures sin modificar la política de 90 días ni relajar la lógica de producción.
+- Commit: 5c552aeb3f6ff6be16c0dac8691014dd2755a004.
+- Revalidación backend SQLite/PostgreSQL pendiente; H-05 sigue abierto.
