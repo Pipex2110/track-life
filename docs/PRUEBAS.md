@@ -359,3 +359,10 @@ Pruebas de regresión requeridas antes de cerrar H-05:
 - Añadir pruebas de SOS por separado cuando se defina su política.
 
 CI #133 run 47422452301 terminó SUCCESS (4/4 jobs); no valida todavía los criterios H-05 anteriores.
+
+
+## H-05 — corrección backend en validación (2026-12-04)
+
+Se añadió prueba `test_purge_removes_expired_trip_gps_but_preserves_trip_statistics`: debe comprobar que el viaje antiguo pierde ruta y coordenadas, mantiene distancia/duración/velocidades, y que el viaje reciente conserva coordenadas y ruta. La implementación se encuentra en commits `117bd6925eb6e10ccc4a3c846745ede5393c988d`, `569d398ffa5dada48090e0d1daaecc9555b6c8db` y `1659e6aec06f9fcabe68355fd6ca2599b23e8b07`.
+
+**CI #144** (`47425265385`) estaba QUEUED al registrar esta nota. No marcar esta prueba como aprobada hasta revisar el resultado del job. Pendiente añadir pruebas API de rechazo de reintentos vencidos, exportación y ejecución PostgreSQL, y pruebas Android para Room/outbox.
