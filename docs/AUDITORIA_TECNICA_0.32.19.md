@@ -93,3 +93,8 @@ No se han probado teléfonos físicos, Firebase real, SMTP real, un servidor Pos
 - La corrección debe validarse con build Android y revisión de reglas; no se ha ejecutado aún una restauración real en un dispositivo.
 
 **Alcance de esta remediación:** solo H-02 (protección contra configuración release incompleta) y H-03 (exclusión de backup). H-01, H-04 y H-05 continúan abiertos y requieren trabajo específico.
+
+
+### Seguimiento H-02 — prueba del guard Release
+
+Se añadió una validación CI específica de las rutas negativa y positiva de `:app:preReleaseBuild`. La ruta negativa debe fallar por el mensaje de API ausente; la positiva usa exclusivamente valores sintéticos. Esta prueba verifica el mecanismo fail-closed, no la validez de credenciales reales, conectividad con servicios ni la preparación para producción. Resultado pendiente del primer run posterior al cambio.
