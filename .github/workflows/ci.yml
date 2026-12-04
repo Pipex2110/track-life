@@ -2,9 +2,11 @@ name: CI
 on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
+# Keep evidence for each tested commit. A newer documentation or code push
+# must not cancel the in-flight PR validation for the previous commit.
 concurrency:
-  group: lifetrack-ci-${{ github.ref }}
-  cancel-in-progress: true
+  group: lifetrack-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}-${{ github.sha }}
+  cancel-in-progress: false
 jobs:
   backend:
     runs-on: ubuntu-latest
