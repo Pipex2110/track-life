@@ -79,3 +79,9 @@ Los cambios se agrupan por versión. Los elementos de Unreleased son documentaci
 - Se añadió `docs/CONFIGURACION_ENTORNOS.md` para explicar configuración por entorno sin guardar secretos en Git.
 - H-02 mitigado en código, pero endpoint/servicios reales pendientes. H-03 corregido en reglas, pendiente de CI y prueba física de backup/transferencia.
 - H-01, H-04 y H-05 continúan abiertos. CI de estos cambios pendiente; no se declara validación hasta que termine.
+
+
+## Unreleased — prueba negativa y positiva del guard Release (2026-12-04)
+- Añadido job CI dedicado que comprueba que `:app:preReleaseBuild` se bloquea sin configuración y acepta valores sintéticos completos.
+- El escenario positivo no usa secretos reales, no prueba conectividad externa y no genera APK/AAB release.
+- Documentados alcance, límites y evidencia pendiente en configuración por entorno, plan de pruebas y estado maestro.
