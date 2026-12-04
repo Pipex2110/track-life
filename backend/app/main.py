@@ -524,7 +524,8 @@ def _process_sos_notification_outbox(limit: int = 100) -> int:
              (models.SosNotificationDelivery.acknowledged_at.is_(None)) &
              (models.SosNotificationDelivery.attempts < 5)) |
             ((models.SosNotificationDelivery.status == "processing") &
-             (models.SosNotificationDelivery.claimed_at <= lease_expired))
+             (models.SosNotificationDelivery.claimed_at.is_(None) |
+              (models.SosNotificationDelivery.claimed_at <= lease_expired)))
         ).where(
             models.SosNotificationDelivery.next_attempt_at <= now
         ).order_by(models.SosNotificationDelivery.created_at.asc()).limit(limit)
