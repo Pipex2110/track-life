@@ -27,6 +27,7 @@ jobs:
           name: backend-test-results
           path: backend-test-results.xml
           if-no-files-found: ignore
+
   android:
     runs-on: ubuntu-latest
     steps:
@@ -47,16 +48,16 @@ jobs:
           fi
           yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
-      - name: Install Gradle 8.9 (does not depend on gradle-wrapper.jar)
+      - name: Configure Gradle and validate Wrapper
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.9'
-      - name: Unit tests
-        run: gradle :app:testDebugUnitTest --stacktrace
+      - name: Android unit tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
+      - name: Android lint
+        run: ./gradlew :app:lintDebug --no-daemon --stacktrace
       - name: Build debug APK
-        run: gradle :app:assembleDebug --stacktrace
-      - name: Instrumentation test APK
-        run: gradle :app:assembleDebugAndroidTest --stacktrace
+        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+      - name: Build instrumentation test APK
+        run: ./gradlew :app:assembleDebugAndroidTest --no-daemon --stacktrace
       - name: Run instrumentation smoke test on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -64,7 +65,7 @@ jobs:
           arch: x86_64
           profile: pixel_2
           disable-animations: true
-          script: gradle :app:connectedDebugAndroidTest --stacktrace
+          script: ./gradlew :app:connectedDebugAndroidTest --no-daemon --stacktrace
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -72,9 +73,13 @@ jobs:
           path: |
             app/build/outputs/apk/debug/app-debug.apk
             app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          if-no-files-found: ignore
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: android-unit-test-results
-          path: app/build/test-results/testDebugUnitTest/**/*.xml
+          name: android-test-reports
+          path: |
+            app/build/test-results/**/*.xml
+            app/build/reports/tests/**
+            app/build/reports/lint-results-debug.html
           if-no-files-found: ignore
