@@ -19,6 +19,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.room.withTransaction
+import com.google.android.gms.location.ActivityRecognition
 import com.google.android.gms.location.ActivityRecognitionClient
 import com.google.android.gms.location.ActivityTransition
 import com.google.android.gms.location.ActivityTransitionRequest
@@ -146,7 +147,7 @@ class TrackingService : Service() {
     override fun onCreate() {
         super.onCreate()
         locationClient = LocationServices.getFusedLocationProviderClient(this)
-        activityClient = LocationServices.getActivityRecognitionClient(this)
+        activityClient = ActivityRecognition.getClient(this)
         db = LifeTrackDatabase.create(this)
         stateStore = ActivityStateStore(this)
         sessionStore = SessionStore(this)
