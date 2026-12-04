@@ -67,3 +67,28 @@ No se declara aquí ningún APK como release oficial. Los artefactos CI históri
 - [ ] Aprobación expresa del propietario.
 
 **Estado final:** expediente inicial creado; versión continúa en desarrollo y no está aprobada para publicación estable.
+
+
+## Actualización de evidencia — 2026-12-04
+
+La CI más reciente documentada es [run 47407688428](https://github.com/Pipex2110/track-life/actions/runs/47407688428), commit `e0771e4bea2dba06aba673bb72bb5f463caa1534`.
+
+- Estado global: **SUCCESS**.
+- Android: unit tests, Lint, APK debug, APK AndroidTest, KVM y smoke test instrumentado API 35 completados con éxito.
+- Backend: compileall y pytest completados con éxito.
+
+Esta evidencia reemplaza como estado actual el bloqueo anterior de emulador no disponible; los runs antiguos se conservan como historial. No demuestra PostgreSQL real, integraciones externas ni pruebas en teléfonos físicos.
+
+El propietario aprobó el Roadmap Maestro 1.1: auditoría visual completa, alcance funcional completo y distribución APK + AAB. La aprobación del roadmap no constituye aprobación de publicación.
+
+## Estado vigente de cierre
+- [x] CI automatizada global verde en el commit documentado.
+- [x] Prueba instrumentada ejecutada en emulador API 35.
+- [ ] Revisión detallada de XML y conteo de pruebas instrumentadas.
+- [ ] PostgreSQL real, migraciones e integraciones.
+- [ ] Pruebas físicas Android 10, 14 y 16.
+- [ ] Seguridad/privacidad, configuración de producción e infraestructura.
+- [ ] APK release y AAB de producción validados.
+- [ ] Aprobación expresa de publicación.
+
+**Estado de versión:** continúa en desarrollo; no es una publicación estable ni está aprobada para producción.
