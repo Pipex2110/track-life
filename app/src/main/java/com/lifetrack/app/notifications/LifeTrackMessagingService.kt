@@ -11,6 +11,8 @@ import androidx.core.app.NotificationManagerCompat
 import com.google.firebase.messaging.FirebaseMessagingService
 import com.google.firebase.messaging.RemoteMessage
 import com.lifetrack.app.MainActivity
+import com.lifetrack.app.BuildConfig
+import com.lifetrack.app.account.AccountRepository
 import com.lifetrack.app.account.AccessTokenClaims
 import com.lifetrack.app.account.SessionStore
 import com.lifetrack.app.R
