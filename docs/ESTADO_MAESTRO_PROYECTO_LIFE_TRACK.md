@@ -845,3 +845,9 @@ PR #3 sigue abierto y draft; main no se modifica, el PR no se fusiona y no se pu
 - Segundo fallo: el fixture de exportación ponía el timestamp “reciente” a 1 ms del corte; se amplió el margen a dos días para eliminar la condición de carrera temporal.
 - Commit correctivo: 5c552aeb3f6ff6be16c0dac8691014dd2755a004.
 - Estado actual: **validación pendiente** hasta obtener una CI verde sobre este commit o un descendiente que contenga exactamente el mismo código.
+
+### HEAD final de corrección backend H-05
+
+- Ajuste SQL explícito de correlación de subconsulta para purga segura y portable: commit 1974393835c91a62e3c431ca2610ddeebea29c96.
+- Este es el HEAD que debe validarse; las pruebas corregidas están en el commit anterior 5c552aeb3f6ff6be16c0dac8691014dd2755a004.
+- No se considera aprobado hasta CI backend SQLite y PostgreSQL SUCCESS en este HEAD o un descendiente idéntico en código.
