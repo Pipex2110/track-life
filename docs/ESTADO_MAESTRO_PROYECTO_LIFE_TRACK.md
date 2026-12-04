@@ -861,3 +861,10 @@ PR #3 sigue abierto y draft; main no se modifica, el PR no se fusiona y no se pu
 - Causa: aserción de test no filtraba por propietario al comprobar la eliminación del viaje antiguo; el punto del segundo usuario debía permanecer y era contado por la aserción.
 - Corregido en 6c3dd15e59746b9f775c7ad11ff002d89325deed. No se modificó código productivo.
 - CI del commit correctivo pendiente; H-05 sigue abierto.
+
+### Infraestructura CI — protección de evidencia
+
+- Detectado que CI #185/#191 se cancelaban durante instalación de dependencias debido a la política de concurrencia.
+- Ajustado .github/workflows/ci.yml para agrupar por workflow + PR/ref + SHA y no cancelar ejecuciones en curso.
+- Commit: 8163fc4a0c8590a209eb287d1b3ddf7a78be2141.
+- Validación de la nueva política CI pendiente.
