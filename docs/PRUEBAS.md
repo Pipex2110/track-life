@@ -164,3 +164,38 @@ Reglas obligatorias:
 Se configura el endpoint de dependencias runtime de Robolectric mediante las propiedades oficiales robolectric.dependency.repo.url y robolectric.dependency.repo.id, usando el mirror GCS público de Maven Central como origen alternativo al endpoint que devolvió 429. No se modifica la versión de Robolectric, las pruebas, sus aserciones ni su cantidad.
 
 **Estado de la corrección:** implementada en configuración; pendiente de validación en CI sobre el nuevo commit. Si el mirror no contiene el artefacto requerido o devuelve error, el resultado debe permanecer fallido/bloqueado y se investigará una alternativa reproducible; no se marcará como resuelto por anticipado.
+
+
+---
+
+## 8. Evidencia de cierre de la mitigación Robolectric — CI #79 (2026-12-04)
+
+- Run: [47412765483](https://github.com/Pipex2110/track-life/actions/runs/47412765483).
+- Commit probado: `0c25d7865e3396b24d68fbbad19c4e3b420f4877`.
+- Rama: `import/0.32.19-dev-integrated`.
+- Resultado global: **completed / success**.
+
+| Área | Resultado comprobado |
+|---|---|
+| Backend install | APROBADO |
+| Backend compileall | APROBADO |
+| Backend pytest | APROBADO |
+| Android unit tests | APROBADO |
+| Android Lint | APROBADO |
+| APK debug | CONSTRUIDO |
+| APK AndroidTest | CONSTRUIDO |
+| KVM y emulador API 35 | APROBADO |
+| Smoke test `connectedDebugAndroidTest` | APROBADO |
+| Jobs Android y backend | SUCCESS |
+
+La configuración de Robolectric con el mirror alternativo queda validada en esta ejecución: el paso Android unit tests terminó correctamente. No se cambiaron la cantidad de pruebas, sus aserciones ni sus versiones como parte de la mitigación.
+
+**Interpretación:** la Fase 0 del Roadmap Maestro 1.1 queda aprobada para el alcance automatizado y el commit exacto indicados. Esta evidencia no valida PostgreSQL real, servicios externos, pruebas en teléfonos físicos, seguridad completa, backups, rendimiento ni despliegue de producción.
+
+### Siguiente trabajo (no incluido en CI #79)
+1. Continuar la auditoría integral de arquitectura y código (Fase 1).
+2. Tratar los hallazgos de seguridad/privacidad de la Fase 2, empezando por configuración de producción y la decisión pendiente sobre backups de Room.
+3. Añadir integración PostgreSQL/Alembic y pruebas de servicios externos en la Fase 3.
+4. Mantener las pruebas físicas como pendientes hasta disponer de los dispositivos.
+
+Los estados históricos de CI #78 y #79 se conservan; CI #79 es la evidencia más reciente confirmada para el commit indicado.
