@@ -185,3 +185,12 @@ La evidencia de CI no sustituye pruebas físicas ni valida servicios reales de p
 6. Evidencia CI vinculada al commit exacto. No declarar H-05 cerrado antes de completar estos criterios.
 
 **CI #133:** run https://github.com/Pipex2110/track-life/actions/runs/47422452301, rama import/0.32.19-dev-integrated, terminó COMPLETED / SUCCESS, 4/4 jobs aprobados: backend, Android, Release configuration guard y PostgreSQL + Alembic. Es una validación del código/documentación de ese commit, no evidencia de implementación H-05.
+
+
+### Avance H-05 — primera corrección backend (2026-12-04)
+
+Commits de implementación: `117bd6925eb6e10ccc4a3c846745ede5393c988d` (purga) y `569d398ffa5dada48090e0d1daaecc9555b6c8db` (sincronización/exportación). Se agregó a `purge_expired` la eliminación de TripRoutePoint por `recorded_at_ms` anterior al corte de 90 días y el saneamiento de coordenadas de TripSummary de viajes iniciados antes del corte, conservando las métricas. `/sync` ahora rechaza ubicaciones antiguas y lotes de rutas vencidos; los resúmenes antiguos entrantes se guardan sin coordenadas. `/trips/{id}/route` devuelve ruta vacía para viajes vencidos. La exportación ahora incluye puntos de ruta propios aún retenidos y coordenadas disponibles del resumen.
+
+Se añadió `test_purge_removes_expired_trip_gps_but_preserves_trip_statistics` para comprobar viaje antiguo/reciente y conservación de métricas. Commit de prueba: `1659e6aec06f9fcabe68355fd6ca2599b23e8b07`.
+
+**Estado:** corrección backend implementada, pendiente de validación CI #144 (run `47425265385`, queued al documentar). No declarar aprobada hasta SUCCESS. Aún falta Android Room/outbox, coherencia de exportación y pruebas API/sync de regresión, revisión SOS separada y actualización final de política de privacidad. No se ha modificado main ni fusionado PR #3.
