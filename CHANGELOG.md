@@ -122,3 +122,12 @@ Los cambios se agrupan por versión. Los elementos de Unreleased son documentaci
 - Aprobada por el propietario la opción A para retención de viajes: después de 90 días eliminar puntos GPS detallados y coordenadas de inicio/fin, conservando distancia, duración, velocidad media y máxima; mantener el viaje en historial sin mapa detallado.
 - La política está aprobada, pero su implementación sigue pendiente. La purga actual no incluye TripRoutePoint ni sanea coordenadas de TripSummary; se debe auditar también Room y sincronización offline.
 - La retención de coordenadas SOS queda fuera de esta decisión y requiere auditoría separada.
+
+
+## Unreleased — H-05 primera corrección backend (2026-12-04)
+- La purga backend elimina puntos TripRoutePoint con más de 90 días y elimina coordenadas de inicio/fin de viajes vencidos, conservando sus estadísticas.
+- `/sync` rechaza ubicaciones y lotes de ruta vencidos; los resúmenes antiguos se almacenan sin coordenadas.
+- El endpoint de ruta no devuelve recorridos GPS de viajes vencidos.
+- La exportación incorpora puntos de ruta aún retenidos y coordenadas de resumen disponibles.
+- Se añadió prueba de regresión para purga de ruta y preservación de estadísticas. CI #144 (`47425265385`) estaba queued; validación pendiente.
+- H-05 sigue abierto hasta completar Android Room/outbox, pruebas de integración y auditoría de SOS.
