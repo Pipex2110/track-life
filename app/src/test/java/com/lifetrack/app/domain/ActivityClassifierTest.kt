@@ -3,7 +3,12 @@ package com.lifetrack.app.domain
 import com.google.android.gms.location.DetectedActivity
 import org.junit.Assert.assertEquals
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class ActivityClassifierTest {
     private fun vehicle(confidence: Int = 90) = listOf(DetectedActivity(DetectedActivity.IN_VEHICLE, confidence))
     private fun walking(confidence: Int = 90) = listOf(DetectedActivity(DetectedActivity.WALKING, confidence))
@@ -27,9 +32,9 @@ class ActivityClassifierTest {
 
     @Test fun trustedTransitionOverridesConflictingGpsSpeed() {
         val classifier = ActivityClassifier()
-        val slowLocation = com.google.android.gms.location.DetectedActivity(DetectedActivity.IN_VEHICLE, 100)
-        val location = android.location.Location("test").apply { speed = 1f }
-        assertEquals(ActivityState.IN_VEHICLE, classifier.classify(listOf(slowLocation), location))
+        val trustedVehicle = DetectedActivity(DetectedActivity.IN_VEHICLE, 100)
+        val slowLocation = android.location.Location("test").apply { setSpeed(1f) }
+        assertEquals(ActivityState.IN_VEHICLE, classifier.classify(listOf(trustedVehicle), slowLocation))
     }
 
     @Test fun stillTransitionEndsVehicleClassificationImmediately() {
@@ -43,7 +48,7 @@ class ActivityClassifierTest {
 
     @Test fun vehicleSpeedThresholdMatchesAutomaticTripStartRange() {
         val classifier = ActivityClassifier()
-        val moving = android.location.Location("test").apply { speed = 3.6f }
+        val moving = android.location.Location("test").apply { setSpeed(3.6f) }
         repeat(3) { classifier.classify(emptyList(), moving) }
         assertEquals(ActivityState.IN_VEHICLE, classifier.classify(emptyList(), moving))
     }
@@ -57,7 +62,7 @@ class ActivityClassifierTest {
         val classifier = ActivityClassifier()
         classifier.classify(vehicle(), null)
         classifier.classify(vehicle(), null)
-        classifier.classify(walking(), null) // vuelve al estado estable: reinicia el candidato
+        classifier.classify(walking(), null)
         assertEquals(ActivityState.ON_FOOT, classifier.classify(vehicle(), null))
     }
 
