@@ -42,9 +42,19 @@ def main() -> None:
         raise SystemExit("Migration head is missing sos_notification_deliveries.claimed_at")
 
     def has_unique_constraint(table: str, expected_columns: set[str]) -> bool:
+        constraints = inspector.get_unique_constraints(table)
+        indexes = inspector.get_indexes(table)
+        unique_constraints = (
+            set(item.get("column_names") or []) for item in constraints
+        )
+        unique_indexes = (
+            set(item.get("column_names") or [])
+            for item in indexes
+            if item.get("unique")
+        )
         return any(
-            set(constraint.get("column_names") or []) == expected_columns
-            for constraint in inspector.get_unique_constraints(table)
+            columns == expected_columns
+            for columns in (*unique_constraints, *unique_indexes)
         )
 
     required_unique_constraints = (
