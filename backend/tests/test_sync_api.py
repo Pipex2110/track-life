@@ -1,10 +1,14 @@
 """Pruebas HTTP de /sync, viajes y rutas (requieren httpx: ver requirements-dev.txt)."""
+from datetime import datetime, timedelta, timezone
+
 from app import models
+
+RECENT_TRIP_START_MS = int((datetime.now(timezone.utc) - timedelta(days=30)).timestamp() * 1000)
 
 TRIP = {
     "client_trip_id": "android-trip-1",
-    "start_time_ms": 1_764_700_000_000,   # > 2^31: antes fallaba con columnas Integer
-    "end_time_ms": 1_764_700_600_000,
+    "start_time_ms": RECENT_TRIP_START_MS,   # > 2^31: antes fallaba con columnas Integer
+    "end_time_ms": RECENT_TRIP_START_MS + 600_000,
     "distance_meters": 5200.0,
     "duration_seconds": 600,
     "average_speed_kmh": 31.2,
@@ -13,7 +17,7 @@ TRIP = {
 
 
 def point(i, activity="En vehículo"):
-    return {"point_id": str(100 + i), "sequence": i, "recorded_at_ms": 1_764_700_000_000 + i * 1000,
+    return {"point_id": str(100 + i), "sequence": i, "recorded_at_ms": RECENT_TRIP_START_MS + i * 1000,
             "latitude": 9.93, "longitude": -84.08, "accuracy_m": 5.0, "speed_kmh": 30.0, "activity": activity}
 
 
