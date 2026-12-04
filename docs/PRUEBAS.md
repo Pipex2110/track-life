@@ -403,3 +403,7 @@ Corrección de pruebas: commit 5c552aeb3f6ff6be16c0dac8691014dd2755a004. La lóg
 ### Ajuste final de consulta correlacionada (2026-12-04)
 
 La subconsulta de purga de rutas ahora declara explícitamente su correlación con TripRoutePoint y compara conjuntamente user_id + client_trip_id. Esto evita ambigüedad de correlación del ORM entre dialectos SQL. Commit: 1974393835c91a62e3c431ca2610ddeebea29c96. HEAD actual; CI para este HEAD aún no confirmada.
+
+### CI #183 — último fallo de aislamiento del fixture (2026-12-04)
+
+CI #183 (run 47426790237) ejecutó Android y Release guard con SUCCESS. Las suites backend SQLite y PostgreSQL reportaron 61 passed / 1 failed: la última aserción de la prueba de purga todavía contaba por client_trip_id sin incluir user_id, por lo que también contaba el punto válido del segundo propietario. Se corrigió la aserción para comprobar exclusivamente el propietario bajo prueba, sin alterar la purga ni el aislamiento de producción. Commit correctivo: 6c3dd15e59746b9f775c7ad11ff002d89325deed. Revalidación CI pendiente.
