@@ -45,7 +45,7 @@ jobs:
             echo "Android sdkmanager not found under $SDK_ROOT/cmdline-tools" >&2
             exit 1
           fi
-          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null
+          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses >/dev/null || true
           "$SDKMANAGER" --sdk_root="$SDK_ROOT" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
       - name: Install Gradle 8.9 (does not depend on gradle-wrapper.jar)
         uses: gradle/actions/setup-gradle@v4
