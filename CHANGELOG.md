@@ -42,3 +42,12 @@ Los cambios se agrupan por versión. Los elementos de Unreleased son documentaci
 - Añadidas cinco pruebas adversariales de aislamiento, privacidad de ubicación, idempotencia de sync y tickets WebSocket.
 - Suite backend: 44/44 PASS en SQLite/TestClient con adaptador temporal externo para pwdlib.
 - PostgreSQL, Android/Gradle, Docker, Firebase, SMTP, Proxmox y pruebas físicas pendientes.
+
+
+## Unreleased — Roadmap Maestro 1.1 y evidencia CI (2026-12-04)
+- Aprobado por el propietario el Roadmap Maestro Life Track 1.1.
+- Fijado el alcance de revisión visual completa, alcance funcional completo y distribución APK + AAB para Google Play.
+- Ampliado `docs/ROADMAP.md` con 13 fases, reglas de ejecución y criterios de aceptación.
+- Actualizados el estado maestro, plan de pruebas y expediente 0.32.19-dev con CI run 47407688428.
+- CI run 47407688428, commit `e0771e4bea2dba06aba673bb72bb5f463caa1534`: Android y backend SUCCESS; emulador API 35 y smoke test instrumentado completados.
+- No se modificó código de aplicación/backend; no se modificó `main`; no se fusionó PR; no se publicó release ni paquete oficial.
