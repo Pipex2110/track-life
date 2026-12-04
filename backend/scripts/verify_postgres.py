@@ -55,6 +55,15 @@ def main() -> None:
             f"{missing_delivery_columns}"
         )
 
+    claim_token_column = next(
+        column for column in inspector.get_columns("sos_notification_deliveries")
+        if column["name"] == "claim_token"
+    )
+    if claim_token_column["nullable"] is not True:
+        raise SystemExit("sos_notification_deliveries.claim_token must be nullable")
+    if getattr(claim_token_column["type"], "length", None) != 36:
+        raise SystemExit("sos_notification_deliveries.claim_token must be VARCHAR(36)")
+
     delivery_indexes = inspector.get_indexes("sos_notification_deliveries")
     claim_token_index = next(
         (index for index in delivery_indexes
