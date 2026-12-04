@@ -18,13 +18,30 @@ jobs:
   validate:
     name: Validate backend and Android
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
 
+      - name: Check repository layout
+        shell: bash
+        run: |
+          echo "Commit: ${GITHUB_SHA}"
+          echo "Branch: ${GITHUB_REF_NAME}"
+          test -f .gitignore || echo "Notice: .gitignore not present"
+          if [ -f backend/requirements-dev.txt ]; then
+            echo "BACKEND_PRESENT=true" >> "$GITHUB_ENV"
+          else
+            echo "BACKEND_PRESENT=false" >> "$GITHUB_ENV"
+          fi
+          if [ -f settings.gradle.kts ] && [ -f app/build.gradle.kts ]; then
+            echo "ANDROID_PRESENT=true" >> "$GITHUB_ENV"
+          else
+            echo "ANDROID_PRESENT=false" >> "$GITHUB_ENV"
+          fi
+
       - name: Set up Python
-        if: ${{ hashFiles('backend/requirements-dev.txt', 'backend/requirements.txt') != '' }}
+        if: env.BACKEND_PRESENT == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
@@ -34,44 +51,44 @@ jobs:
             backend/requirements-dev.txt
 
       - name: Install backend dependencies
-        if: ${{ hashFiles('backend/requirements-dev.txt') != '' }}
+        if: env.BACKEND_PRESENT == 'true'
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r backend/requirements-dev.txt
 
       - name: Run backend tests
-        if: ${{ hashFiles('backend/tests/**/*.py') != '' && hashFiles('backend/requirements-dev.txt') != '' }}
+        if: env.BACKEND_PRESENT == 'true'
         env:
           APP_ENV: test
           SECRET_KEY: ci-only-not-for-production
           DATABASE_URL: sqlite:///./ci-test.db
         run: python -m pytest backend/tests -q
 
-      - name: Report backend source not imported yet
-        if: ${{ hashFiles('backend/requirements-dev.txt') == '' }}
-        run: echo "Backend checks skipped: backend source has not been imported into this branch yet."
+      - name: Report backend not imported
+        if: env.BACKEND_PRESENT != 'true'
+        run: echo "Backend tests NOT RUN: source is not present in this branch."
 
       - name: Set up Java
-        if: ${{ hashFiles('settings.gradle.kts') != '' && hashFiles('app/build.gradle.kts') != '' }}
+        if: env.ANDROID_PRESENT == 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Set up Android SDK
-        if: ${{ hashFiles('settings.gradle.kts') != '' && hashFiles('app/build.gradle.kts') != '' }}
+        if: env.ANDROID_PRESENT == 'true'
         uses: android-actions/setup-android@v3
 
       - name: Set up Gradle
-        if: ${{ hashFiles('settings.gradle.kts') != '' && hashFiles('app/build.gradle.kts') != '' }}
+        if: env.ANDROID_PRESENT == 'true'
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
       - name: Build Android and run unit tests
-        if: ${{ hashFiles('settings.gradle.kts') != '' && hashFiles('app/build.gradle.kts') != '' }}
+        if: env.ANDROID_PRESENT == 'true'
         run: gradle assembleDebug testDebugUnitTest
 
-      - name: Report Android source not imported yet
-        if: ${{ hashFiles('settings.gradle.kts') == '' || hashFiles('app/build.gradle.kts') == '' }}
-        run: echo "Android checks skipped: Android source has not been imported into this branch yet."
+      - name: Report Android not imported
+        if: env.ANDROID_PRESENT != 'true'
+        run: echo "Android tests NOT RUN: source is not present in this branch."
