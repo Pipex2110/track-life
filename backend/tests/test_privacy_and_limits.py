@@ -43,7 +43,7 @@ def test_purge_removes_old_locations_and_expired_rows(db_session, user_factory):
 
 
 def test_purge_removes_expired_trip_gps_but_preserves_trip_statistics(db_session, user_factory, monkeypatch):
-    user = user_factory()
+    user, other_user = user_factory(), user_factory()
     now = datetime.now(timezone.utc)
     cutoff_ms = int((now - timedelta(days=90)).timestamp() * 1000)
     old_start = cutoff_ms - 1
@@ -74,6 +74,15 @@ def test_purge_removes_expired_trip_gps_but_preserves_trip_statistics(db_session
             user_id=user.id, client_trip_id="recent-trip", point_id="recent-point",
             sequence=0, recorded_at_ms=recent_start, latitude=12, longitude=22,
         ),
+        # The same client_trip_id may exist for another owner and must not be purged.
+        models.TripSummary(
+            user_id=other_user.id, client_trip_id="old-trip", start_time_ms=recent_start,
+            end_time_ms=recent_start + 60_000, distance_meters=500, duration_seconds=120,
+        ),
+        models.TripRoutePoint(
+            user_id=other_user.id, client_trip_id="old-trip", point_id="other-owner-point",
+            sequence=0, recorded_at_ms=recent_start, latitude=14, longitude=24,
+        ),
     ])
     db_session.commit()
 
@@ -89,7 +98,8 @@ def test_purge_removes_expired_trip_gps_but_preserves_trip_statistics(db_session
     assert old_trip.end_latitude is None and old_trip.end_longitude is None
     assert recent_trip.start_latitude == 12 and recent_trip.end_longitude == 23
     assert db_session.query(models.TripRoutePoint).filter_by(client_trip_id="old-trip").count() == 0
-    assert db_session.query(models.TripRoutePoint).filter_by(client_trip_id="recent-trip").count() == 1
+    assert db_session.query(models.TripRoutePoint).filter_by(user_id=user.id, client_trip_id="recent-trip").count() == 1
+    assert db_session.query(models.TripRoutePoint).filter_by(user_id=other_user.id, client_trip_id="old-trip").count() == 1
     assert counts["trip_route_points"] == 2
     assert counts["trip_coordinates_sanitized"] == 1
 
