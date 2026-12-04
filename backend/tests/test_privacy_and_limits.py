@@ -65,6 +65,11 @@ def test_purge_removes_expired_trip_gps_but_preserves_trip_statistics(db_session
             user_id=user.id, client_trip_id="old-trip", point_id="old-point",
             sequence=0, recorded_at_ms=old_start, latitude=10, longitude=20,
         ),
+        # A late/malformed point must still be purged when its parent trip expired.
+        models.TripRoutePoint(
+            user_id=user.id, client_trip_id="old-trip", point_id="late-old-point",
+            sequence=1, recorded_at_ms=recent_start, latitude=10.1, longitude=20.1,
+        ),
         models.TripRoutePoint(
             user_id=user.id, client_trip_id="recent-trip", point_id="recent-point",
             sequence=0, recorded_at_ms=recent_start, latitude=12, longitude=22,
@@ -85,7 +90,7 @@ def test_purge_removes_expired_trip_gps_but_preserves_trip_statistics(db_session
     assert recent_trip.start_latitude == 12 and recent_trip.end_longitude == 23
     assert db_session.query(models.TripRoutePoint).filter_by(client_trip_id="old-trip").count() == 0
     assert db_session.query(models.TripRoutePoint).filter_by(client_trip_id="recent-trip").count() == 1
-    assert counts["trip_route_points"] == 1
+    assert counts["trip_route_points"] == 2
     assert counts["trip_coordinates_sanitized"] == 1
 
 
@@ -134,14 +139,38 @@ def test_only_owner_can_delete_circle(db_session, user_factory, circle_factory, 
     assert err.value.status_code == 403
 
 
-def test_export_contains_only_own_data(db_session, user_factory):
+def test_export_contains_only_own_and_non_expired_location_data(db_session, user_factory, monkeypatch):
     a, b = user_factory(), user_factory()
-    db_session.add_all([models.Location(user_id=a.id, latitude=1, longitude=1),
-                        models.Location(user_id=b.id, latitude=2, longitude=2)])
+    monkeypatch.setattr(main.settings, "location_retention_days", 90)
+    now = datetime.now(timezone.utc)
+    cutoff_ms = int((now - timedelta(days=90)).timestamp() * 1000)
+    old_start, recent_start = cutoff_ms - 1, cutoff_ms + 1
+    db_session.add_all([
+        models.Location(user_id=a.id, latitude=1, longitude=1, recorded_at=now),
+        models.Location(user_id=a.id, latitude=3, longitude=3, recorded_at=now - timedelta(days=91)),
+        models.Location(user_id=b.id, latitude=2, longitude=2, recorded_at=now),
+        models.TripSummary(user_id=a.id, client_trip_id="expired-export-trip",
+            start_time_ms=old_start, end_time_ms=old_start + 1000, distance_meters=10,
+            duration_seconds=1, start_latitude=9, start_longitude=8, end_latitude=7, end_longitude=6),
+        models.TripSummary(user_id=a.id, client_trip_id="current-export-trip",
+            start_time_ms=recent_start, end_time_ms=recent_start + 1000, distance_meters=20,
+            duration_seconds=2, start_latitude=1, start_longitude=2, end_latitude=3, end_longitude=4),
+        models.TripRoutePoint(user_id=a.id, client_trip_id="expired-export-trip",
+            point_id="expired-route-point", sequence=0, recorded_at_ms=recent_start, latitude=9, longitude=8),
+        models.TripRoutePoint(user_id=a.id, client_trip_id="current-export-trip",
+            point_id="stale-route-point", sequence=0, recorded_at_ms=old_start, latitude=1, longitude=2),
+        models.TripRoutePoint(user_id=a.id, client_trip_id="current-export-trip",
+            point_id="current-route-point", sequence=1, recorded_at_ms=recent_start, latitude=3, longitude=4),
+    ])
     db_session.commit()
+
     data = main.export_my_data(db_session, a)
     assert data["profile"]["email"] == a.email
     assert len(data["locations"]) == 1 and data["locations"][0]["latitude"] == 1
+    trips = {trip["client_trip_id"]: trip for trip in data["trips"]}
+    assert trips["expired-export-trip"]["start_latitude"] is None
+    assert trips["expired-export-trip"]["route_points"] == []
+    assert [p["point_id"] for p in trips["current-export-trip"]["route_points"]] == ["current-route-point"]
 
 
 def test_auth_code_hash_is_keyed_and_not_plain_sha256(monkeypatch):
