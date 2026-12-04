@@ -88,3 +88,42 @@ Usar estos estados de manera consistente:
 - **NO VERIFICADO:** existe una afirmación o artefacto, pero falta evidencia suficiente.
 
 No sumar pruebas construidas, compiladas o saltadas como pruebas aprobadas.
+
+
+---
+
+## 6. Actualización de evidencia — CI run 47407688428 (2026-12-04)
+
+- [GitHub Actions run 47407688428](https://github.com/Pipex2110/track-life/actions/runs/47407688428)
+- Rama: `import/0.32.19-dev-integrated`.
+- Commit: `e0771e4bea2dba06aba673bb72bb5f463caa1534`.
+- Estado global: **APROBADO / SUCCESS**.
+
+| Área | Estado | Evidencia / interpretación |
+|---|---|---|
+| Backend compileall | APROBADO | Paso completado. |
+| Backend pytest | APROBADO | Paso completado con JUnit XML; la configuración CI no demuestra PostgreSQL real. |
+| Android unit tests | APROBADO | Paso completado. |
+| Android Lint | APROBADO | Paso completado sin fallo. |
+| APK debug | CONSTRUIDO | Build completado; no equivale a validación física. |
+| APK AndroidTest | CONSTRUIDO | Build completado y utilizado por el paso instrumentado. |
+| KVM | APROBADO | Diagnóstico/habilitación completados y emulador iniciado. |
+| Smoke test instrumentado API 35 | APROBADO | `connectedDebugAndroidTest` terminó con éxito en el emulador. |
+| CI global | APROBADO | Ambos jobs Android y backend terminaron SUCCESS. |
+
+### Interpretación y límites
+Este run supera el bloqueo KVM/emulador que había impedido ejecutar pruebas instrumentadas. No es validación física ni prueba de todos los escenarios funcionales. No demuestra PostgreSQL real, migraciones en entorno real, Firebase/FCM, SMTP, infraestructura de producción ni compatibilidad en teléfonos físicos. Los runs anteriores se conservan como historial; el estado actual se basa en el run 47407688428.
+
+### Matriz pendiente
+| Área | Estado |
+|---|---|
+| CI automatizada de este commit | APROBADO |
+| Revisión de XML y conteo detallado de pruebas instrumentadas | PENDIENTE |
+| PostgreSQL y migraciones reales | PENDIENTE |
+| Concurrencia y multiworker | PENDIENTE |
+| Firebase/FCM real | PENDIENTE |
+| SMTP y OTP con proveedor | PENDIENTE |
+| Pruebas físicas Android 10, 14 y 16 | PENDIENTE |
+| Privacidad, backups y retención | PENDIENTE |
+| Rendimiento y batería en dispositivos | PENDIENTE |
+| Seguridad de producción e infraestructura | PENDIENTE |
