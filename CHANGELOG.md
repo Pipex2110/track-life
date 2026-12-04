@@ -85,3 +85,12 @@ Los cambios se agrupan por versión. Los elementos de Unreleased son documentaci
 - Añadido job CI dedicado que comprueba que `:app:preReleaseBuild` se bloquea sin configuración y acepta valores sintéticos completos.
 - El escenario positivo no usa secretos reales, no prueba conectividad externa y no genera APK/AAB release.
 - Documentados alcance, límites y evidencia pendiente en configuración por entorno, plan de pruebas y estado maestro.
+
+
+## Unreleased — evidencia CI #106 y continuidad de auditoría (2026-12-04)
+
+- Registrada la ejecución CI #106 (`47417265627`, commit `cc2486e7bb8e18ddaed2cc93324f50ddafe58521`): jobs Android, backend y Release configuration guard completados con SUCCESS.
+- Confirmada la ruta negativa del guard Release (bloqueo ante configuración incompleta) y la ruta positiva con valores sintéticos.
+- Aclarado que los valores sintéticos no validan servicios reales ni habilitan una publicación Release.
+- Documentado el estado actualizado de H-02 (mitigado en código; staging real pendiente) y H-03 (reglas de backup implementadas; prueba física pendiente).
+- Continuidad de auditoría priorizada: H-01 (restricción de una instancia/proceso y estado en memoria), H-04 (PostgreSQL/Alembic/servicios externos) y H-05 (retención e historial).
