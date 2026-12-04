@@ -7,7 +7,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-// android.location.Location necesita Robolectric: con el android.jar de stubs sus métodos no hacen nada.
+// Robolectric supplies functional android.location.Location behavior in local JVM tests.
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class TripRecorderTest {
@@ -26,9 +26,9 @@ class TripRecorderTest {
     @Test
     fun doesNotStopAtTrafficLightWhenStillVehicle() {
         val recorder = TripRecorder(startHoldMs = 0L)
-        recorder.process(location(1_000L, 6.0f), ActivityState.IN_VEHICLE)
-        val started = recorder.process(location(2_000L, 6.0f), ActivityState.IN_VEHICLE)
+        val started = recorder.process(location(1_000L, 6.0f), ActivityState.IN_VEHICLE)
         assertTrue(started is TripRecorder.Decision.Start)
+
         var result: TripRecorder.Decision = TripRecorder.Decision.None
         var t = 20_000L
         repeat(20) {
@@ -37,7 +37,6 @@ class TripRecorderTest {
         }
         assertTrue(result !is TripRecorder.Decision.Finish)
     }
-
 
     @Test
     fun persistedTripIdIsKeptWhenTripFinishes() {
