@@ -44,6 +44,7 @@ import com.lifetrack.app.data.AlertRuleEntity
 import com.lifetrack.app.domain.AlertRule
 import com.lifetrack.app.domain.AlertEvaluator
 import com.lifetrack.app.data.TripEntity
+import com.lifetrack.app.data.LocalRetentionMaintenance
 import com.lifetrack.app.domain.ActivityClassifier
 import com.lifetrack.app.domain.AdaptiveLocationPolicy
 import com.lifetrack.app.domain.ActivityState
@@ -504,10 +505,11 @@ class TrackingService : Service() {
     }
 
     private suspend fun cleanupOldData() {
-        val cutoff = System.currentTimeMillis() - 30L * 24 * 60 * 60 * 1000
-        db.locationDao().deleteOlderThan(cutoff)
-        db.tripDao().deleteCompletedOlderThan(cutoff)
-        db.alertDao().deleteHistoryBefore(System.currentTimeMillis() - 90L * 24 * 60 * 60 * 1000)
+        // Same policy is also scheduled by WorkManager, so cleanup does not depend on tracking.
+        LocalRetentionMaintenance.run(db)
+        db.alertDao().deleteHistoryBefore(
+            System.currentTimeMillis() - 90L * LocalRetentionMaintenance.DAY_MS
+        )
     }
 
     private fun hasLocationPermission(): Boolean =
