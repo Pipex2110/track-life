@@ -59,7 +59,7 @@ object LocationRetentionPolicy {
 
     private fun sanitizeSummaryWithoutCoordinates(operation: SyncOperationEntity): SyncOperationEntity {
         val payload = runCatching { JSONObject(operation.payloadJson) }.getOrElse { JSONObject() }
-        coordinateKeys.forEach(payload::remove)
+        coordinateKeys.forEach { payload.remove(it) }
         return operation.copy(payloadJson = payload.toString())
     }
 }
