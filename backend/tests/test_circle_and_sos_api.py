@@ -271,20 +271,23 @@ def test_sos_outbox_reclaims_expired_processing_lease(client, db_session, user_f
     assert main._process_sos_notification_outbox() == 1
     assert row.status == "sent"
     assert row.claimed_at is None
+    assert row.claim_token is None
 
 
 def test_sos_outbox_stale_worker_cannot_overwrite_reclaimed_delivery(
     client, db_session, user_factory, circle_factory, membership_factory,
     auth_headers, monkeypatch,
 ):
-    """A worker whose fencing token was replaced cannot persist its FCM result."""
-    from datetime import datetime, timezone
+    """A real PostgreSQL lease takeover fences the original in-flight worker."""
+    from concurrent.futures import ThreadPoolExecutor
+    from datetime import datetime, timedelta, timezone
+    from threading import Event, Lock
     import pytest
     from app import main, models
     from app.db import engine
 
     if engine.dialect.name != "postgresql":
-        pytest.skip("La prueba de takeover requiere sesiones PostgreSQL independientes")
+        pytest.skip("La recuperación concurrente de leases requiere PostgreSQL real")
 
     sender, recipient = user_factory(), user_factory()
     circle = circle_factory(owner_id=sender.id)
@@ -297,37 +300,66 @@ def test_sos_outbox_stale_worker_cannot_overwrite_reclaimed_delivery(
     monkeypatch.setattr("app.main.hub.broadcast", AsyncMock())
     created = client.post(
         "/sos", headers=auth_headers(sender),
-        json={"circle_id": circle.id, "message": "Prueba de fencing"},
+        json={"circle_id": circle.id, "message": "Prueba de takeover real"},
     )
     assert created.status_code == 201
 
-    replacement_token = "replacement-worker-claim"
+    first_provider_started = Event()
+    release_first_provider = Event()
+    second_provider_started = Event()
+    call_lock = Lock()
+    provider_calls = []
 
-    def provider_accepts_after_lease_takeover(*args, **kwargs):
-        # Simulate a second worker reclaiming the expired lease while the first
-        # worker is blocked inside the external provider call.
-        with main.SessionLocal() as takeover_db:
-            row = takeover_db.query(models.SosNotificationDelivery).filter_by(
-                event_id=created.json()["id"], recipient_user_id=recipient.id
-            ).one()
-            row.status = "processing"
-            row.claimed_at = datetime.now(timezone.utc)
-            row.claim_token = replacement_token
-            takeover_db.commit()
+    def provider_with_slow_first_call(*args, **kwargs):
+        with call_lock:
+            provider_calls.append(1)
+            call_number = len(provider_calls)
+        if call_number == 1:
+            first_provider_started.set()
+            assert release_first_provider.wait(timeout=15), (
+                "Timeout esperando liberar la primera llamada FCM"
+            )
+            # This stale failure must not overwrite the newer worker's success.
+            return 0, []
+        second_provider_started.set()
         return 1, []
 
-    monkeypatch.setattr("app.main.send_fcm", provider_accepts_after_lease_takeover)
-    assert main._process_sos_notification_outbox() == 0
+    monkeypatch.setattr("app.main.send_fcm", provider_with_slow_first_call)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first_worker = pool.submit(main._process_sos_notification_outbox)
+        assert first_provider_started.wait(timeout=10), (
+            "El primer worker no llegó al proveedor"
+        )
+
+        # Expire the first worker's lease in an independent PostgreSQL session.
+        with main.SessionLocal() as lease_db:
+            row = lease_db.query(models.SosNotificationDelivery).filter_by(
+                event_id=created.json()["id"], recipient_user_id=recipient.id
+            ).one()
+            row.claimed_at = datetime.now(timezone.utc) - timedelta(minutes=3)
+            lease_db.commit()
+
+        second_worker = pool.submit(main._process_sos_notification_outbox)
+        assert second_provider_started.wait(timeout=10), (
+            "El segundo worker no recuperó la lease vencida"
+        )
+        second_result = second_worker.result(timeout=10)
+        release_first_provider.set()
+        first_result = first_worker.result(timeout=10)
+
+    assert second_result == 1
+    assert first_result == 0
+    assert len(provider_calls) == 2
 
     row = db_session.query(models.SosNotificationDelivery).filter_by(
         event_id=created.json()["id"], recipient_user_id=recipient.id
     ).one()
     db_session.refresh(row)
-    assert row.status == "processing"
-    assert row.claim_token == replacement_token
-    assert row.sent_at is None
-    assert row.attempts == 0
-
+    assert row.status == "sent"
+    assert row.sent_at is not None
+    assert row.attempts == 1
+    assert row.claimed_at is None
+    assert row.claim_token is None
 
 def test_sos_outbox_postgres_workers_do_not_send_same_active_claim(
     client, db_session, user_factory, circle_factory, membership_factory,
