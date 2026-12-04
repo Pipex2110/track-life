@@ -706,3 +706,19 @@ No se modifica main, no se fusiona PR #3 y no se publica release.
 Los registros anteriores que indicaban CI pendiente o emulador bloqueado describen el estado histórico de sus commits; quedan superados para la validación automatizada actual por CI #79, sin borrar ese historial.
 
 No se modificó `main`, no se fusionó PR #3 y no se publicó release ni APK/AAB oficial.
+
+ 
+---
+
+## 20. Remediaciones de configuración y privacidad — 2026-12-04
+
+**Rama:** `import/0.32.19-dev-integrated`.
+
+- **H-02 — MITIGADO EN CÓDIGO:** se retiraron los endpoints/keys placeholder de la configuración release. Los builds release requieren URL HTTPS real, Maps API key restringida y configuración Firebase cliente completa; de lo contrario, la tarea de validación falla antes de empaquetar. Debug conserva endpoint de emulador configurable. Los valores reales siguen pendientes de provisionamiento externo.
+- **H-03 — CAMBIO IMPLEMENTADO; VALIDACIÓN PENDIENTE:** Android Auto Backup y device transfer excluyen la base Room completa y las preferencias de sesión. El historial local no se restaura automáticamente. La prueba de build/recursos está pendiente.
+- Guía añadida: [Configuración por entorno](CONFIGURACION_ENTORNOS.md).
+- No se incluyeron secretos ni valores de infraestructura inventados.
+- H-01 (estado compartido para multiinstancia), H-04 (PostgreSQL/servicios externos) y H-05 (política completa de retención/borrado) siguen abiertos.
+- No se modificó `main`, no se fusionó PR #3 y no se generó release oficial.
+
+**Validación:** cambios de Gradle/XML pendientes de CI sobre el commit que los contiene. No declarar H-02/H-03 cerrados hasta revisar el resultado automatizado y, para backup, una prueba real de comportamiento en dispositivo.
