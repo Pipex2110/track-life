@@ -130,7 +130,7 @@ object SyncOperationFactory {
                 .put("speed_kmh", sample.speedMps * 3.6)
                 .put("activity", backendActivity(sample.activity)))
         }
-        val payload = JSONObject().put("client_trip_id", clientTripId).put("points", points)
+        val payload = JSONObject().put("client_trip_id", clientTripId).put("start_time_ms", trip.startTime).put("points", points)
         return SyncOperationEntity(
             operationId = "route-${clientTripId}-${samples.first().id}-${samples.last().id}",
             type = "route_points", payloadJson = payload.toString(), createdAt = now,
