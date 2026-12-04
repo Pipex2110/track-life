@@ -1,4 +1,4 @@
-from pydantic import model_validator
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEFAULT_JWT_SECRET = "CHANGE_THIS_TO_A_LONG_RANDOM_SECRET_BEFORE_DEPLOYMENT"
@@ -12,10 +12,11 @@ class Settings(BaseSettings):
     access_token_minutes: int = 30
     refresh_token_days: int = 30
 
-    # Retención de datos (0 = conservar indefinidamente).
-    location_retention_days: int = 90
+    # Política aprobada H-05: retención GPS fija de 90 días, alineada con Android.
+    # No se permite 0 (retención indefinida) ni otros plazos que creen divergencia.
+    location_retention_days: int = Field(default=90, ge=90, le=90)
     sync_operation_retention_days: int = 90
-    # Cada cuántos minutos corre la limpieza automática (0 = desactivada).
+    # Cada cuántos minutos corre la limpieza automática (0 = desactivada en desarrollo/test).
     maintenance_interval_minutes: int = 60
 
     # Límite de intentos por IP en /auth/register, /auth/login y /auth/refresh.
@@ -39,11 +40,16 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     @model_validator(mode="after")
-    def validate_production_secret(self):
+    def validate_production_configuration(self):
         if self.environment.lower() == "production":
             if self.jwt_secret == DEFAULT_JWT_SECRET or len(self.jwt_secret) < 32:
                 raise ValueError(
                     "En producción JWT_SECRET debe ser propio y tener al menos 32 caracteres"
+                )
+            if self.maintenance_interval_minutes <= 0:
+                raise ValueError(
+                    "En producción el mantenimiento periódico debe estar habilitado "
+                    "para aplicar la retención GPS de 90 días"
                 )
         return self
 
