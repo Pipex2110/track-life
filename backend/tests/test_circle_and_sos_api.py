@@ -254,26 +254,46 @@ def test_sos_outbox_retries_provider_accepted_but_unacknowledged_delivery(client
     assert len(calls) == 2
 
 
-def test_sos_outbox_reclaims_expired_processing_lease(client, db_session, user_factory, circle_factory, membership_factory, auth_headers, monkeypatch):
+@pytest.mark.parametrize("lease_timestamp", ["expired", "missing"])
+def test_sos_outbox_reclaims_expired_or_legacy_processing_lease(
+    lease_timestamp, client, db_session, user_factory, circle_factory,
+    membership_factory, auth_headers, monkeypatch,
+):
     from datetime import datetime, timedelta, timezone
     from app import models, main
+
     sender, recipient = user_factory(), user_factory()
     circle = circle_factory(owner_id=sender.id)
     membership_factory(circle_id=circle.id, user_id=sender.id, role="owner")
     membership_factory(circle_id=circle.id, user_id=recipient.id, role="member")
-    db_session.add(models.DeviceToken(user_id=recipient.id, token="fcm-token-lease", platform="android"))
+    db_session.add(models.DeviceToken(
+        user_id=recipient.id, token=f"fcm-token-lease-{lease_timestamp}", platform="android"
+    ))
     db_session.commit()
     monkeypatch.setattr("app.main.hub.broadcast", AsyncMock())
-    created = client.post("/sos", headers=auth_headers(sender), json={"circle_id":circle.id,"message":"Ayuda"})
-    row = db_session.query(models.SosNotificationDelivery).filter_by(event_id=created.json()["id"], recipient_user_id=recipient.id).one()
+    created = client.post(
+        "/sos", headers=auth_headers(sender),
+        json={"circle_id": circle.id, "message": "Ayuda"},
+    )
+    row = db_session.query(models.SosNotificationDelivery).filter_by(
+        event_id=created.json()["id"], recipient_user_id=recipient.id
+    ).one()
     row.status = "processing"
-    row.claimed_at = datetime.now(timezone.utc) - timedelta(minutes=3)
+    row.claimed_at = (
+        None if lease_timestamp == "missing"
+        else datetime.now(timezone.utc) - timedelta(minutes=3)
+    )
+    row.claim_token = None
     db_session.commit()
+
     monkeypatch.setattr("app.main.send_fcm", lambda *args, **kwargs: (1, []))
     assert main._process_sos_notification_outbox() == 1
+    db_session.refresh(row)
     assert row.status == "sent"
     assert row.claimed_at is None
     assert row.claim_token is None
+    assert row.attempts == 1
+
 
 
 def test_sos_outbox_stale_worker_cannot_overwrite_reclaimed_delivery(
