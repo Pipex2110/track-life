@@ -1,0 +1,83 @@
+"""Verify a clean PostgreSQL database after applying the Alembic head revision.
+
+This is an integration smoke check, not a substitute for the full backend test suite.
+"""
+from __future__ import annotations
+
+from sqlalchemy import inspect, text
+
+from app.db import Base, engine
+from app import models  # noqa: F401 - register all ORM tables
+
+EXPECTED_REVISION = "0005_sos_delivery_claim_lease"
+
+
+def main() -> None:
+    if engine.dialect.name != "postgresql":
+        raise SystemExit(f"Expected PostgreSQL, got {engine.dialect.name!r}")
+
+    inspector = inspect(engine)
+    actual_tables = set(inspector.get_table_names())
+    expected_tables = set(Base.metadata.tables)
+    missing_tables = sorted(expected_tables - actual_tables)
+    if missing_tables:
+        raise SystemExit(f"Missing tables after Alembic upgrade: {missing_tables}")
+
+    with engine.connect() as connection:
+        revision = connection.execute(
+            text("SELECT version_num FROM alembic_version")
+        ).scalar_one()
+        server_version = connection.execute(text("SELECT version()")).scalar_one()
+
+    if revision != EXPECTED_REVISION:
+        raise SystemExit(
+            f"Unexpected Alembic revision: expected {EXPECTED_REVISION}, got {revision}"
+        )
+
+    delivery_columns = {
+        column["name"]
+        for column in inspector.get_columns("sos_notification_deliveries")
+    }
+    if "claimed_at" not in delivery_columns:
+        raise SystemExit("Migration head is missing sos_notification_deliveries.claimed_at")
+
+    def has_unique_constraint(table: str, expected_columns: set[str]) -> bool:
+        return any(
+            set(constraint.get("column_names") or []) == expected_columns
+            for constraint in inspector.get_unique_constraints(table)
+        )
+
+    required_unique_constraints = (
+        ("users", {"email"}),
+        ("refresh_sessions", {"token_hash"}),
+        ("sync_operations", {"user_id", "operation_id"}),
+        ("sos_notification_deliveries", {"event_id", "recipient_user_id"}),
+    )
+    for table, columns in required_unique_constraints:
+        if not has_unique_constraint(table, columns):
+            raise SystemExit(
+                f"Missing unique constraint on {table}: {sorted(columns)}"
+            )
+
+    # Exercise a real PostgreSQL transaction and verify the inserted value is visible.
+    with engine.begin() as connection:
+        connection.execute(
+            text("CREATE TEMPORARY TABLE lifetrack_ci_transaction_probe (value INTEGER) ON COMMIT DROP")
+        )
+        connection.execute(
+            text("INSERT INTO lifetrack_ci_transaction_probe (value) VALUES (42)")
+        )
+        value = connection.execute(
+            text("SELECT value FROM lifetrack_ci_transaction_probe")
+        ).scalar_one()
+        if value != 42:
+            raise SystemExit("PostgreSQL transaction probe returned an unexpected value")
+
+    print(f"PostgreSQL server: {server_version}")
+    print(f"Alembic revision: {revision}")
+    print(f"Verified ORM tables: {len(expected_tables)}")
+    print("PostgreSQL schema, required constraints, and transaction probe: SUCCESS")
+
+
+if __name__ == "__main__":
+    main()

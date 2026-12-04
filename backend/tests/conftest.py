@@ -3,7 +3,7 @@ import sys
 from pathlib import Path
 
 # La configuración se lee al importar `app`; debe fijarse antes.
-os.environ["DATABASE_URL"] = "sqlite://"
+os.environ["DATABASE_URL"] = os.getenv("LIFETRACK_TEST_DATABASE_URL", "sqlite://")
 os.environ["RATE_LIMIT_ENABLED"] = "false"
 os.environ["MAINTENANCE_INTERVAL_MINUTES"] = "0"
 os.environ["ENVIRONMENT"] = "development"
