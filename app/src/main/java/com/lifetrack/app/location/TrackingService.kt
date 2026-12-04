@@ -99,7 +99,7 @@ class TrackingService : Service() {
                     if (transitionApiAvailable) {
                         // One initial sampling result seeds the current mode; afterwards the
                         // edge-triggered Transition API owns activity detection.
-                        activityClient.removeActivityUpdates(pendingIntent())
+                        removeActivityUpdatesSafely()
                     }
                 }
                 applyActivityProfile()
@@ -231,7 +231,7 @@ class TrackingService : Service() {
             activityClient.requestActivityTransitionUpdates(ActivityTransitionRequest(transitions), pendingIntent())
                 .addOnSuccessListener {
                     transitionApiAvailable = true
-                    if (initialActivitySampleReceived) activityClient.removeActivityUpdates(pendingIntent())
+                    if (initialActivitySampleReceived) removeActivityUpdatesSafely()
                 }
                 .addOnFailureListener {
                     transitionApiAvailable = false
@@ -513,10 +513,25 @@ class TrackingService : Service() {
         ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
             ActivityCompat.checkSelfPermission(this, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
 
+    private fun hasActivityRecognitionPermission(): Boolean =
+        Build.VERSION.SDK_INT < 29 ||
+            ActivityCompat.checkSelfPermission(this, Manifest.permission.ACTIVITY_RECOGNITION) == PackageManager.PERMISSION_GRANTED
+
+    /** Permission may be revoked while the foreground service is alive. */
+    private fun removeActivityUpdatesSafely() {
+        if (!hasActivityRecognitionPermission() || !::activityClient.isInitialized) return
+        runCatching { activityClient.removeActivityUpdates(pendingIntent()) }
+    }
+
+    private fun removeActivityTransitionUpdatesSafely() {
+        if (!hasActivityRecognitionPermission() || !::activityClient.isInitialized) return
+        runCatching { activityClient.removeActivityTransitionUpdates(pendingIntent()) }
+    }
+
     private suspend fun stopTracking() {
         locationClient.removeLocationUpdates(locationCallback)
         activityClient.removeActivityUpdates(pendingIntent())
-        activityClient.removeActivityTransitionUpdates(pendingIntent())
+        removeActivityTransitionUpdatesSafely()
         transitionApiAvailable = false
         initialActivitySampleReceived = false
         started = false
@@ -556,8 +571,8 @@ class TrackingService : Service() {
     override fun onDestroy() {
         locationClient.removeLocationUpdates(locationCallback)
         if (::activityClient.isInitialized) {
-            runCatching { activityClient.removeActivityUpdates(pendingIntent()) }
-            runCatching { activityClient.removeActivityTransitionUpdates(pendingIntent()) }
+            removeActivityUpdatesSafely()
+            removeActivityTransitionUpdatesSafely()
             transitionApiAvailable = false
             initialActivitySampleReceived = false
         }
