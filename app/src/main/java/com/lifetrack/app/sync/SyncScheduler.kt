@@ -27,6 +27,16 @@ object SyncScheduler {
         WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
             PERIODIC_WORK, ExistingPeriodicWorkPolicy.KEEP, request
         )
+
+        // Keep local GPS retention independent from tracking and authentication state.
+        val retentionRequest = PeriodicWorkRequestBuilder<LocalRetentionWorker>(24, TimeUnit.HOURS)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+            .build()
+        WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
+            "lifetrack_local_retention",
+            ExistingPeriodicWorkPolicy.KEEP,
+            retentionRequest
+        )
     }
 
     fun enqueueNow(context: Context) {
