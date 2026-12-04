@@ -70,3 +70,12 @@ Los cambios se agrupan por versión. Los elementos de Unreleased son documentaci
 - Fase 0 del Roadmap Maestro 1.1 aprobada para el alcance automatizado de este commit.
 - Continúan pendientes las fases de auditoría integral, seguridad/privacidad, PostgreSQL y servicios reales, pruebas físicas e infraestructura de producción.
 - Sin cambios en `main`; PR #3 no fusionado; no se publicó release ni APK/AAB oficial.
+
+ 
+## Unreleased — protección de datos locales y validación fail-closed de release (2026-12-04)
+- Android Auto Backup y device transfer excluyen la base Room completa, que contiene muestras de ubicación e historial, además de mantener excluida la sesión ligada al Keystore.
+- Los builds debug ya no apuntan al host ficticio `api.example.invalid`; usan el endpoint del emulador `http://10.0.2.2:8000` por defecto y admiten `LIFETRACK_API_URL`.
+- Los builds release sobrescriben el endpoint debug y quedan bloqueados si no hay URL HTTPS real, Maps API key y configuración Firebase cliente completa.
+- Se añadió `docs/CONFIGURACION_ENTORNOS.md` para explicar configuración por entorno sin guardar secretos en Git.
+- H-02 mitigado en código, pero endpoint/servicios reales pendientes. H-03 corregido en reglas, pendiente de CI y prueba física de backup/transferencia.
+- H-01, H-04 y H-05 continúan abiertos. CI de estos cambios pendiente; no se declara validación hasta que termine.
