@@ -220,3 +220,17 @@ Validaciones aún necesarias:
 5. Confirmar que el historial sincronizado al backend sigue disponible por el flujo autorizado, aunque no se restaure mediante Android Backup.
 
 No contar la validación negativa de release como una prueba funcional de producto; es un control de configuración.
+
+
+## 10. Guard de configuración Release — validación automatizada
+
+El workflow incorpora el job **Release configuration guard (negative + positive)**. Ejecuta `:app:preReleaseBuild` para comprobar que la dependencia `validateReleaseConfiguration` bloquea el build cuando faltan propiedades y permite continuar cuando recibe valores sintéticos completos.
+
+| Escenario | Resultado esperado | Alcance |
+|---|---|---|
+| Sin propiedades requeridas | FALLA con mensaje específico de API ausente | Demuestra comportamiento fail-closed para el primer requisito |
+| Valores sintéticos completos | SUCCESS | Demuestra que la validación acepta una configuración completa |
+| Build APK/AAB release firmado | NO EJECUTADO | Requiere configuración real, firma protegida y gates de publicación |
+| Conectividad API/Maps/FCM | NO VERIFICADA | Los valores sintéticos no prueban servicios externos |
+
+Registrar el run ID, commit y conclusión del job antes de cambiar el estado de esta matriz. No marcar configuración real de producción como completa por aprobar con valores sintéticos.
