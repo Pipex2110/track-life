@@ -649,3 +649,28 @@ Esta ejecución demuestra que el emulador pudo arrancar y que el paso instrument
 
 ### Protección del repositorio
 La documentación se actualiza únicamente en `import/0.32.19-dev-integrated`. `main` permanece sin cambios; PR #3 no se fusiona; no se crea GitHub Release ni se publica APK/AAB oficial.
+
+
+---
+
+## 18. Política incremental y corrección del bloqueo Robolectric — 2026-12-04
+
+**Política permanente aprobada:** ejecutar pruebas según el alcance del cambio; no repetir suites aprobadas sin motivo técnico; suite completa antes de una candidata y gates completos antes de publicar. La matriz y reglas detalladas están en docs/PRUEBAS.md, sección 7.
+
+### Evidencia de la incidencia
+- CI run https://github.com/Pipex2110/track-life/actions/runs/47411479747, commit 36fd4cb30c695c8358c0b6a712441ceeda1d0e7e.
+- Backend: SUCCESS; se conserva evidencia y no se repite por una incidencia limitada a Android.
+- Android unit tests: FAILED por HTTP 429 al descargar el artefacto runtime de Robolectric desde repo1.maven.org.
+- 27 fallos de tests comparten el mismo error de descarga; no se clasifican como 27 defectos funcionales.
+- Lint, builds APK y smoke instrumentado fueron SKIPPED tras el fallo unitario.
+- CI run https://github.com/Pipex2110/track-life/actions/runs/47407697275 mantiene evidencia previa de 45/45 Android unit, 5/5 instrumentadas, 58 backend, Lint y builds aprobados en su commit.
+
+### Mitigación implementada
+Se configura Robolectric para descargar sus artefactos runtime desde el mirror GCS público de Maven Central mediante las propiedades oficiales de Robolectric. No se cambian tests, expectativas, versiones ni cobertura.
+
+**Estado:** cambio de configuración realizado; CI posterior aún pendiente. No declarar corregido hasta observar una descarga y ejecución exitosas en CI.
+
+### Regla de ejecución para esta incidencia
+Validar el job Android afectado en el nuevo commit. El job backend no necesita repetirse por un cambio exclusivo de configuración Android; sin embargo, si el workflow completo se dispara por el evento push/PR, registrar su resultado sin confundirlo con una necesidad técnica de repetir backend. Lint, APK y pruebas instrumentadas deben ejecutarse después de que las unitarias pasen.
+
+No se modifica main, no se fusiona PR #3 y no se publica release.

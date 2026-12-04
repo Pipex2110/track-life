@@ -51,3 +51,10 @@ Los cambios se agrupan por versión. Los elementos de Unreleased son documentaci
 - Actualizados el estado maestro, plan de pruebas y expediente 0.32.19-dev con CI run 47407688428.
 - CI run 47407688428, commit `e0771e4bea2dba06aba673bb72bb5f463caa1534`: Android y backend SUCCESS; emulador API 35 y smoke test instrumentado completados.
 - No se modificó código de aplicación/backend; no se modificó `main`; no se fusionó PR; no se publicó release ni paquete oficial.
+
+
+## Unreleased — política incremental de pruebas y mitigación Robolectric (2026-12-04)
+- Establecida como regla permanente la ejecución incremental según el alcance de cada cambio, conservando evidencia por commit/run y evitando repetir suites no afectadas.
+- Documentada la incidencia CI #78: backend SUCCESS; Android unit tests fallaron por HTTP 429 al descargar una dependencia de Robolectric; etapas posteriores Android fueron omitidas.
+- Configurado Robolectric para utilizar el mirror GCS público de Maven Central mediante sus propiedades oficiales de repositorio runtime.
+- No se modificaron pruebas, aserciones, versiones ni cobertura. La mitigación queda pendiente de validación en CI.

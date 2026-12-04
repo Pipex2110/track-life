@@ -127,3 +127,40 @@ Este run supera el bloqueo KVM/emulador que había impedido ejecutar pruebas ins
 | Privacidad, backups y retención | PENDIENTE |
 | Rendimiento y batería en dispositivos | PENDIENTE |
 | Seguridad de producción e infraestructura | PENDIENTE |
+
+
+## 7. Política permanente de ejecución incremental (2026-12-04)
+
+La política aprobada para Life Track evita repetir suites sin motivo y conserva la evidencia histórica. La selección de pruebas depende del alcance real del cambio:
+
+| Tipo de cambio | Validación mínima requerida |
+|---|---|
+| Función/clase Android | Pruebas unitarias relacionadas y compilación Android pertinente. |
+| UI/Compose/navegación Android | Pruebas relacionadas, Lint y build del módulo/punto afectado. |
+| Backend | Pruebas backend relacionadas y compileall cuando cambie Python. |
+| Dependencias, Gradle, SDK, CI o configuración global de pruebas | Validación ampliada de las áreas afectadas; suite completa cuando el cambio pueda alterar el pipeline compartido. |
+| Documentación sin cambios ejecutables | Revisión de formato/enlaces; no repetir pruebas funcionales solo por documentación. |
+| Candidata de versión | Suite automatizada completa sobre el commit candidato. |
+| Publicación | Todos los gates de aceptación, regresión, seguridad, distribución y pruebas de dispositivo aplicables. |
+
+Reglas obligatorias:
+- No repetir una suite aprobada si el cambio no afecta su código, dependencias, configuración o entorno de ejecución.
+- Una prueba aprobada sigue siendo evidencia histórica válida para el commit exacto probado; no se presenta como validación del commit posterior.
+- Cada resultado debe conservar run ID, commit SHA, conteo de pruebas, resultado y enlaces a reportes/artefactos disponibles.
+- Si una ejecución falla por una dependencia o servicio externo, clasificar la causa con logs; no convertirla en éxito ni atribuirla automáticamente a defectos funcionales.
+- No desactivar pruebas, reducir cobertura, debilitar aserciones ni usar reintentos ciegos para ocultar fallos.
+- Ante un cambio de infraestructura de pruebas, volver a ejecutar la etapa afectada y cualquier etapa que dependa de ella.
+
+### Aplicación a la incidencia Robolectric — CI run 47411479747
+
+- Run: https://github.com/Pipex2110/track-life/actions/runs/47411479747, commit 36fd4cb30c695c8358c0b6a712441ceeda1d0e7e.
+- Backend: **SUCCESS**; no requiere repetición por esta incidencia Android.
+- Android unit tests: **FAILED**; 27 de 45 tests no pudieron completar su ejecución porque Robolectric no logró descargar org.robolectric:android-all-instrumented:14-robolectric-10818077-i7 desde repo1.maven.org (HTTP 429). Los 27 fallos comparten el mismo origen de descarga; no son 27 defectos de producto confirmados.
+- Android Lint, APK debug, APK AndroidTest y smoke test instrumentado: **SKIPPED** en ese run, debido al fallo previo de unit tests. No declararlos aprobados en el run 78.
+- Run 47407697275 conserva evidencia previa válida: 45/45 unit tests, 5/5 instrumentadas, 58 backend y Lint/build completados satisfactoriamente en ese commit. Esa evidencia no reemplaza la revalidación del cambio actual.
+
+### Corrección de configuración aplicada
+
+Se configura el endpoint de dependencias runtime de Robolectric mediante las propiedades oficiales robolectric.dependency.repo.url y robolectric.dependency.repo.id, usando el mirror GCS público de Maven Central como origen alternativo al endpoint que devolvió 429. No se modifica la versión de Robolectric, las pruebas, sus aserciones ni su cantidad.
+
+**Estado de la corrección:** implementada en configuración; pendiente de validación en CI sobre el nuevo commit. Si el mirror no contiene el artefacto requerido o devuelve error, el resultado debe permanecer fallido/bloqueado y se investigará una alternativa reproducible; no se marcará como resuelto por anticipado.

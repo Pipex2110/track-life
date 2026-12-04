@@ -48,7 +48,21 @@ android { namespace = "com.lifetrack.app"; compileSdk = 35
     buildFeatures { compose = true; buildConfig = true }
     // Robolectric necesita recursos de Android; los tests de dominio usan android.location.Location.
     testOptions {
-        unitTests { isIncludeAndroidResources = true }
+        unitTests {
+            isIncludeAndroidResources = true
+            all {
+                // Robolectric descarga android-all-instrumented durante la ejecución.
+                // Usar el mirror público de Maven Central evita depender exclusivamente
+                // del endpoint repo1.maven.org que respondió HTTP 429 en CI.
+                // La propiedad oficial de Robolectric permite cambiar este endpoint
+                // sin modificar las pruebas ni sus aserciones.
+                it.systemProperty(
+                    "robolectric.dependency.repo.url",
+                    "https://maven-central.storage-download.googleapis.com/maven2/"
+                )
+                it.systemProperty("robolectric.dependency.repo.id", "google-maven-central")
+            }
+        }
         animationsDisabled = true
     }
     testBuildType = "debug"
