@@ -35,6 +35,8 @@ object LocationRetentionPolicy {
 
     private fun sanitizeRoute(operation: SyncOperationEntity, cutoffMs: Long): SyncOperationEntity? {
         val payload = JSONObject(operation.payloadJson)
+        // Match backend's parent-trip rule: a late point cannot revive an expired trip route.
+        if (payload.has("start_time_ms") && payload.optLong("start_time_ms", Long.MIN_VALUE) < cutoffMs) return null
         val points = payload.optJSONArray("points") ?: return null
         val retained = JSONArray()
         for (index in 0 until points.length()) {
@@ -51,7 +53,7 @@ object LocationRetentionPolicy {
         val payload = JSONObject(operation.payloadJson)
         val startTime = if (payload.has("start_time_ms")) payload.optLong("start_time_ms", Long.MIN_VALUE) else Long.MIN_VALUE
         if (startTime >= cutoffMs) return operation
-        coordinateKeys.forEach(payload::remove)
+        coordinateKeys.forEach { payload.remove(it) }
         return operation.copy(payloadJson = payload.toString())
     }
 
