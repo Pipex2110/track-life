@@ -806,3 +806,12 @@ La solución distribuida requerirá rate limiting compartido y broker/pub-sub pa
 
 No se fusionó PR #3, no se modificó `main`, no se publicó release ni APK/AAB oficial.
 
+
+
+## Actualización — 2026-12-04: CI #133 y decisión H-05
+
+- CI #133, run https://github.com/Pipex2110/track-life/actions/runs/47422452301: **COMPLETED / SUCCESS, 4/4 jobs aprobados** (backend, Android, guard Release y PostgreSQL + Alembic).
+- H-05: el propietario aprobó la **opción A** para los viajes: eliminar después de 90 días los puntos GPS detallados y las coordenadas de inicio/fin, conservando distancia, duración, velocidad media y máxima. El viaje permanece en el historial sin mapa detallado.
+- Estado H-05: **política aprobada; implementación pendiente**. La auditoría confirmó que la purga backend actual no incluye TripRoutePoint ni sanea coordenadas de TripSummary. Debe auditarse Room y la sincronización offline antes de implementar.
+- SOS con coordenadas queda como categoría separada pendiente de decisión/auditoría; no se amplía automáticamente la decisión de retención de viajes.
+- No se modificó main, no se fusionó PR #3 y no se publicó release ni APK/AAB oficial.
