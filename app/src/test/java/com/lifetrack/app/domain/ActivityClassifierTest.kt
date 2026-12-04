@@ -28,7 +28,7 @@ class ActivityClassifierTest {
     @Test fun trustedTransitionOverridesConflictingGpsSpeed() {
         val classifier = ActivityClassifier()
         val slowLocation = com.google.android.gms.location.DetectedActivity(DetectedActivity.IN_VEHICLE, 100)
-        val location = android.location.Location("test").apply { speed = 1f; setHasSpeed(true) }
+        val location = android.location.Location("test").apply { speed = 1f }
         assertEquals(ActivityState.IN_VEHICLE, classifier.classify(listOf(slowLocation), location))
     }
 
@@ -43,7 +43,7 @@ class ActivityClassifierTest {
 
     @Test fun vehicleSpeedThresholdMatchesAutomaticTripStartRange() {
         val classifier = ActivityClassifier()
-        val moving = android.location.Location("test").apply { speed = 3.6f; setHasSpeed(true) }
+        val moving = android.location.Location("test").apply { speed = 3.6f }
         repeat(3) { classifier.classify(emptyList(), moving) }
         assertEquals(ActivityState.IN_VEHICLE, classifier.classify(emptyList(), moving))
     }
