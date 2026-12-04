@@ -851,3 +851,13 @@ PR #3 sigue abierto y draft; main no se modifica, el PR no se fusiona y no se pu
 - Ajuste SQL explícito de correlación de subconsulta para purga segura y portable: commit 1974393835c91a62e3c431ca2610ddeebea29c96.
 - Este es el HEAD que debe validarse; las pruebas corregidas están en el commit anterior 5c552aeb3f6ff6be16c0dac8691014dd2755a004.
 - No se considera aprobado hasta CI backend SQLite y PostgreSQL SUCCESS en este HEAD o un descendiente idéntico en código.
+
+### Seguimiento CI #183
+
+- Android: SUCCESS.
+- Release configuration guard: SUCCESS.
+- Backend SQLite: FAILURE, 61 passed / 1 failed.
+- PostgreSQL/Alembic: FAILURE, mismo test de privacidad.
+- Causa: aserción de test no filtraba por propietario al comprobar la eliminación del viaje antiguo; el punto del segundo usuario debía permanecer y era contado por la aserción.
+- Corregido en 6c3dd15e59746b9f775c7ad11ff002d89325deed. No se modificó código productivo.
+- CI del commit correctivo pendiente; H-05 sigue abierto.
