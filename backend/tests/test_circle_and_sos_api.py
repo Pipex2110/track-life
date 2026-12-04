@@ -463,7 +463,7 @@ def test_sos_outbox_postgres_workers_do_not_send_same_active_claim(
     client, db_session, user_factory, circle_factory, membership_factory,
     auth_headers, monkeypatch,
 ):
-    """Exercise SKIP LOCKED/lease behavior with independent PostgreSQL sessions."""
+    """Verify independent workers respect an already-active PostgreSQL lease."""
     from concurrent.futures import ThreadPoolExecutor
     from threading import Event
     import pytest
