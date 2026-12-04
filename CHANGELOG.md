@@ -156,3 +156,8 @@ Los cambios se agrupan por versión. Los elementos de Unreleased son documentaci
 - CI #183 identificó una aserción de test que contaba un punto perteneciente a otro usuario; se limitó la consulta al propietario bajo prueba.
 - Código de producción sin cambios; commit 6c3dd15e59746b9f775c7ad11ff002d89325deed.
 - Revalidación backend SQLite/PostgreSQL pendiente.
+
+## Unreleased — CI: conservar evidencia por commit (2026-12-04)
+- Ajustada la concurrencia de GitHub Actions para que cada commit tenga una ejecución independiente y una nueva actualización no cancele una validación en curso.
+- Commit: 8163fc4a0c8590a209eb287d1b3ddf7a78be2141.
+- Validación pendiente.
