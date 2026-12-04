@@ -53,6 +53,8 @@ class LifeTrackApi(baseUrl: String, private val tokenProvider: () -> String? = {
         getArray("/trips/" + java.net.URLEncoder.encode(clientTripId, "UTF-8").replace("+", "%20") + "/route")
     fun resolveSos(eventId: Long, status: String): JSONObject = patch("/sos/$eventId", JSONObject().put("status", status))
     fun acknowledgeSos(eventId: Long): JSONObject = post("/sos/$eventId/ack", JSONObject())
+    fun registerFcmToken(token: String): JSONObject = post("/devices/fcm-token", JSONObject().put("token", token).put("platform", "android"))
+    fun unregisterFcmToken(token: String): JSONObject = deleteWithBody("/devices/fcm-token", JSONObject().put("token", token).put("platform", "android"))
     fun sync(operations: org.json.JSONArray): JSONObject = post("/sync", JSONObject().put("operations", operations))
     fun createCircle(name: String): JSONObject = post("/circles", JSONObject().put("name",name))
     fun createInvite(circleId: Long): JSONObject = post("/circles/$circleId/invites", JSONObject())
