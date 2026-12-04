@@ -942,3 +942,14 @@ HEAD de código validado: `2f7b4ab0140c821f08f096b6865923a6b05a8f2b`.
 Los tests de adaptadores SMTP/FCM existentes usan mocks y validan contratos, errores y lotes; no constituyen evidencia de entrega real. No se utilizaron secretos de producción. La advertencia AnyIO/Starlette se mantiene visible como deuda de dependencia, no como fallo funcional.
 
 H-04 no habilita despliegue multiworker ni cambia la restricción operativa H-01. PR #3 sigue draft y sin fusionar; `main` no se modificó y no se publicó release.
+
+
+## H-04 — preparación de proveedores externos (2026-12-04)
+
+- Se preparó un probe manual con doble confirmación para SMTP y FCM, restringido a `ENVIRONMENT=staging`; no se ejecuta en CI.
+- SMTP requiere destinatario allowlisted y STARTTLS. FCM requiere token individual de staging y coincidencia de `project_id` del service account; el mensaje de prueba omite `event_id` para evitar ACK SOS.
+- Runbook: `docs/PRUEBAS_PROVEEDORES_EXTERNOS_H04.md`.
+- Script: `backend/scripts/test_notification_providers.py`.
+- Variables de ejemplo: `backend/.env.example`.
+- No se ejecutó ningún envío real ni se incorporaron secretos.
+- Pendiente de provisionamiento: cuenta/bandeja SMTP staging, Firebase staging, service account y dispositivo/token Android staging. H-04 sigue ABIERTO hasta evidencia de recepción y visualización.
