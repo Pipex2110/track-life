@@ -207,3 +207,11 @@ Se agregaron pruebas de regresión para el caso de punto tardío, aislamiento en
 Validación: CI #152/#153 aprobaron SQLite y PostgreSQL/Alembic para el arreglo del fixture previo, pero no incluyen esta segunda ronda de cambios. CI #158 fue interrumpida por un commit posterior. El HEAD actual 52903d9fa4e3c17cb25e21120b7060b505acdc71 aún no tiene una ejecución completa confirmada. Por tanto, H-05 backend está IMPLEMENTADO EN CÓDIGO / VALIDACIÓN PENDIENTE, no cerrado.
 
 Riesgo residual: el alcance de retención local Android Room, outbox offline y prevención de reenvío tras 90 días sigue pendiente. La retención de coordenadas SOS continúa separada y no queda cubierta por esta decisión.
+
+### Seguimiento CI #160 — fallos de regresión y ajuste de fixtures (2026-12-04)
+
+CI #160 (47426137962) ejecutó compileall correctamente y completó migraciones/verificador PostgreSQL, pero falló en dos pruebas de privacidad en ambas bases:
+- consulta de fixture ambigua porque dos usuarios compartían client_trip_id; la consulta se hizo explícitamente owner-scoped.
+- fixture de exportación demasiado cercano al corte temporal (1 ms); se amplió el margen a dos días para evitar un test dependiente del tiempo de ejecución.
+
+Commit de corrección: 5c552aeb3f6ff6be16c0dac8691014dd2755a004. No se alteró la política ni se relajaron validaciones de producción. Revalidación de SQLite y PostgreSQL en este SHA pendiente.
