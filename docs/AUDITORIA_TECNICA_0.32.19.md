@@ -98,3 +98,41 @@ No se han probado teléfonos físicos, Firebase real, SMTP real, un servidor Pos
 ### Seguimiento H-02 — prueba del guard Release
 
 Se añadió una validación CI específica de las rutas negativa y positiva de `:app:preReleaseBuild`. La ruta negativa debe fallar por el mensaje de API ausente; la positiva usa exclusivamente valores sintéticos. Esta prueba verifica el mecanismo fail-closed, no la validez de credenciales reales, conectividad con servicios ni la preparación para producción. Resultado pendiente del primer run posterior al cambio.
+
+
+---
+
+## Seguimiento de auditoría — CI #106 y priorización de H-01 (2026-12-04)
+
+### Evidencia de remediaciones H-02/H-03
+
+La ejecución [CI #106 / run 47417265627](https://github.com/Pipex2110/track-life/actions/runs/47417265627), sobre el commit `cc2486e7bb8e18ddaed2cc93324f50ddafe58521`, terminó `completed / success` con los jobs Android, backend y Release configuration guard aprobados.
+
+- El guard negativo bloqueó `:app:preReleaseBuild` ante la ausencia de `LIFETRACK_API_URL`.
+- El guard positivo aceptó valores sintéticos completos.
+- Android unit tests, Lint, builds debug/instrumentation y smoke test en emulador API 35 finalizaron correctamente.
+- Backend install, compileall y pytest finalizaron correctamente.
+- Los valores positivos son sintéticos: no validan servicios reales, secrets, staging ni producción.
+- H-03 cuenta con reglas de exclusión de Room implementadas y validación de build en CI; resta la prueba física de backup/restore/device transfer.
+- No se atribuye a este run ningún conteo de pruebas no expuesto por su reporte.
+
+### H-01 — restricción operativa mientras el estado sea local
+
+La inspección del `backend/Dockerfile` muestra que el comando de arranque ejecuta Uvicorn sin el argumento `--workers`; por tanto, el contenedor descrito arranca con un worker por defecto. El archivo `docker-compose.yml` define un único servicio `api` y no configura réplicas. Esto es coherente con el modo de operación de una sola instancia, pero **no constituye por sí solo una política de escalado ni impide que un operador lance workers o réplicas adicionales**.
+
+Mientras `backend/app/ratelimit.py` mantenga contadores en memoria y `LiveHub` mantenga conexiones WebSocket por proceso:
+- No habilitar Uvicorn con más de un worker.
+- No desplegar más de una réplica del servicio API.
+- No declarar soporte para escalado horizontal.
+- Antes de habilitar multiworker/multirréplica, implementar rate limiting compartido y distribución de eventos WebSocket mediante Redis o infraestructura equivalente, con pruebas de integración y reconexión.
+
+**Estado H-01: ABIERTO; riesgo contenido solo por la configuración actual observada, pendiente de guard/documentación operativa verificable.**
+
+### Próximas comprobaciones
+
+1. Añadir un control explícito de configuración/despliegue que rechace workers múltiples mientras el backend use estado local, y documentar el límite de una réplica.
+2. Revisar todos los manifiestos y comandos de despliegue para detectar configuraciones alternativas que puedan activar workers o réplicas.
+3. Añadir CI PostgreSQL + Alembic para H-04.
+4. Auditar el job de purga y la retención configurable para H-05.
+5. Mantener las pruebas físicas de H-03 pendientes hasta disponer de dispositivos.
+
