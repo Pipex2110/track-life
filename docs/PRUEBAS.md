@@ -518,3 +518,19 @@ El commit `b018f797970008019831821e854cc65eb8e57e40` amplía las pruebas de SOS/
 - Android CI en los runs #296/#297: seguía en ejecución al momento de esta actualización; consultar los jobs antes de declarar CI global SUCCESS.
 - Advertencia no bloqueante observada en backend: deprecación de `anyio.abc.BlockingPortal` referenciada por Starlette TestClient. No se ocultó ni se suprimió.
 - H-04 no se declara cerrado hasta ejecutar y revisar SMTP/FCM reales en staging y obtener CI global final sobre el commit de integración.
+
+
+## H-04 — preparación de pruebas reales SMTP/FCM en staging (2026-12-04)
+
+**Estado: PREPARADO / EJECUCIÓN REAL PENDIENTE.**
+
+- Se añadió `backend/scripts/test_notification_providers.py`, un probe manual con doble opt-in. Exige `ENVIRONMENT=staging`, `LIFETRACK_ALLOW_REAL_PROVIDER_TESTS=yes` y `--confirm-send`.
+- SMTP limita el envío a un destinatario incluido en `LIFETRACK_TEST_EMAIL_ALLOWLIST` y exige STARTTLS.
+- FCM se limita a un token individual; comprueba que el proyecto del service-account coincide con el ID esperado y omite `event_id`/campos SOS para no generar ACK SOS.
+- Se añadió la guía `docs/PRUEBAS_PROVEEDORES_EXTERNOS_H04.md` con recursos requeridos, configuración local, comandos manuales, salvaguardas y criterios de aceptación.
+- Se documentaron las variables de staging en `backend/.env.example`; no se agregaron credenciales, tokens ni destinatarios reales.
+- El probe no se ejecuta en CI. CI sigue validando los adaptadores con mocks; no se ha enviado correo ni push real.
+
+**Bloqueo actual:** faltan una cuenta/sandbox SMTP de pruebas, una bandeja allowlisted, un proyecto Firebase staging, service account de staging y token de un dispositivo Android de staging. Se requiere autorización expresa antes de ejecutar cada envío externo.
+
+H-04 permanece ABIERTO hasta confirmar recepción SMTP y visualización FCM, conservar evidencia saneada y revisar CI global. PR #3 permanece draft y sin fusionar.
