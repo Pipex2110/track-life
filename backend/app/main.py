@@ -666,12 +666,34 @@ def export_my_data(db: Session = Depends(get_db), user: models.User = Depends(cu
     memberships = db.scalars(select(models.Membership).where(models.Membership.user_id == user.id)).all()
     trips = db.scalars(select(models.TripSummary).where(models.TripSummary.user_id == user.id)
                        .order_by(models.TripSummary.start_time_ms.desc())).all()
-    locations = db.scalars(select(models.Location).where(models.Location.user_id == user.id)
-                           .order_by(models.Location.recorded_at.desc()).limit(50_000)).all()
+    retention_cutoff = (
+        datetime.now(timezone.utc) - timedelta(days=settings.location_retention_days)
+        if settings.location_retention_days > 0 else None
+    )
+    retention_cutoff_ms = int(retention_cutoff.timestamp() * 1000) if retention_cutoff else None
+    location_query = select(models.Location).where(models.Location.user_id == user.id)
+    if retention_cutoff is not None:
+        location_query = location_query.where(models.Location.recorded_at >= retention_cutoff)
+    locations = db.scalars(
+        location_query.order_by(models.Location.recorded_at.desc()).limit(50_000)
+    ).all()
     sos = db.scalars(select(models.SosEvent).where(models.SosEvent.user_id == user.id)).all()
-    route_points = db.scalars(select(models.TripRoutePoint).where(
-        models.TripRoutePoint.user_id == user.id
-    ).order_by(models.TripRoutePoint.client_trip_id, models.TripRoutePoint.sequence)).all()
+    route_query = select(models.TripRoutePoint).join(
+        models.TripSummary,
+        (models.TripSummary.user_id == models.TripRoutePoint.user_id)
+        & (models.TripSummary.client_trip_id == models.TripRoutePoint.client_trip_id),
+    ).where(
+        models.TripRoutePoint.user_id == user.id,
+        models.TripSummary.user_id == user.id,
+    )
+    if retention_cutoff_ms is not None:
+        route_query = route_query.where(
+            models.TripSummary.start_time_ms >= retention_cutoff_ms,
+            models.TripRoutePoint.recorded_at_ms >= retention_cutoff_ms,
+        )
+    route_points = db.scalars(
+        route_query.order_by(models.TripRoutePoint.client_trip_id, models.TripRoutePoint.sequence)
+    ).all()
     route_points_by_trip: dict[str, list[dict]] = {}
     for point in route_points:
         route_points_by_trip.setdefault(point.client_trip_id, []).append({
@@ -686,8 +708,10 @@ def export_my_data(db: Session = Depends(get_db), user: models.User = Depends(cu
         "trips": [{"client_trip_id": t.client_trip_id, "start_time_ms": t.start_time_ms, "end_time_ms": t.end_time_ms,
                    "distance_meters": t.distance_meters, "duration_seconds": t.duration_seconds,
                    "average_speed_kmh": t.average_speed_kmh, "max_speed_kmh": t.max_speed_kmh,
-                   "start_latitude": t.start_latitude, "start_longitude": t.start_longitude,
-                   "end_latitude": t.end_latitude, "end_longitude": t.end_longitude,
+                   "start_latitude": (None if retention_cutoff_ms is not None and t.start_time_ms < retention_cutoff_ms else t.start_latitude),
+                   "start_longitude": (None if retention_cutoff_ms is not None and t.start_time_ms < retention_cutoff_ms else t.start_longitude),
+                   "end_latitude": (None if retention_cutoff_ms is not None and t.start_time_ms < retention_cutoff_ms else t.end_latitude),
+                   "end_longitude": (None if retention_cutoff_ms is not None and t.start_time_ms < retention_cutoff_ms else t.end_longitude),
                    "route_points": route_points_by_trip.get(t.client_trip_id, [])} for t in trips],
         "locations": [{"latitude": l.latitude, "longitude": l.longitude, "accuracy_m": l.accuracy_m,
                        "speed_kmh": l.speed_kmh, "activity": l.activity, "battery_pct": l.battery_pct,
@@ -925,10 +949,16 @@ def list_my_trip_route(client_trip_id: str, db: Session = Depends(get_db), user:
         raise HTTPException(404, "Viaje no encontrado")
     if settings.location_retention_days > 0 and trip.start_time_ms < int((datetime.now(timezone.utc) - timedelta(days=settings.location_retention_days)).timestamp() * 1000):
         return []
-    points = db.scalars(select(models.TripRoutePoint).where(
+    route_query = select(models.TripRoutePoint).where(
         models.TripRoutePoint.user_id == user.id,
-        models.TripRoutePoint.client_trip_id == client_trip_id
-    ).order_by(models.TripRoutePoint.sequence.asc())).all()
+        models.TripRoutePoint.client_trip_id == client_trip_id,
+    )
+    if settings.location_retention_days > 0:
+        cutoff_ms = int(
+            (datetime.now(timezone.utc) - timedelta(days=settings.location_retention_days)).timestamp() * 1000
+        )
+        route_query = route_query.where(models.TripRoutePoint.recorded_at_ms >= cutoff_ms)
+    points = db.scalars(route_query.order_by(models.TripRoutePoint.sequence.asc())).all()
     return [{
         "point_id": p.point_id, "sequence": p.sequence, "recorded_at_ms": p.recorded_at_ms,
         "latitude": p.latitude, "longitude": p.longitude, "accuracy_m": p.accuracy_m,
