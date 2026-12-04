@@ -59,6 +59,76 @@ def test_route_batches_are_stored_in_order_and_deduplicated(client, user_factory
     assert [p["sequence"] for p in route] == [0, 1, 2]
 
 
+def test_expired_trip_keeps_statistics_but_rejects_and_hides_gps(client, db_session, user_factory, auth_headers):
+    user = user_factory()
+    headers = auth_headers(user)
+    expired_start_ms = int((datetime.now(timezone.utc) - timedelta(days=120)).timestamp() * 1000)
+    expired_trip = {
+        **TRIP,
+        "client_trip_id": "expired-trip-retention",
+        "start_time_ms": expired_start_ms,
+        "end_time_ms": expired_start_ms + 600_000,
+        "start_latitude": 9.9, "start_longitude": -84.1,
+        "end_latitude": 9.8, "end_longitude": -84.2,
+    }
+    summary = client.post("/sync", json={"operations": [
+        op("expired-trip-summary-01", "trip_summary", expired_trip)
+    ]}, headers=headers)
+    assert summary.json()["rejected"] == []
+    stored = db_session.query(models.TripSummary).filter_by(
+        user_id=user.id, client_trip_id="expired-trip-retention"
+    ).one()
+    assert stored.distance_meters == TRIP["distance_meters"]
+    assert stored.start_latitude is None and stored.start_longitude is None
+    assert stored.end_latitude is None and stored.end_longitude is None
+
+    batch = {"client_trip_id": "expired-trip-retention", "points": [point(0)]}
+    route_sync = client.post("/sync", json={"operations": [
+        op("expired-trip-route-01", "route_points", batch)
+    ]}, headers=headers)
+    assert len(route_sync.json()["rejected"]) == 1
+    assert route_sync.json()["rejected"][0]["retryable"] is False
+    assert client.get("/trips/expired-trip-retention/route", headers=headers).json() == []
+
+
+def test_route_sync_rejects_individually_expired_points(client, user_factory, auth_headers):
+    user = user_factory()
+    headers = auth_headers(user)
+    client.post("/sync", json={"operations": [
+        op("recent-trip-summary-01", "trip_summary", TRIP)
+    ]}, headers=headers)
+    stale_point = {
+        **point(0),
+        "recorded_at_ms": int((datetime.now(timezone.utc) - timedelta(days=91)).timestamp() * 1000),
+    }
+    response = client.post("/sync", json={"operations": [
+        op("recent-trip-route-stale-01", "route_points", {
+            "client_trip_id": TRIP["client_trip_id"], "points": [stale_point]
+        })
+    ]}, headers=headers)
+    assert len(response.json()["rejected"]) == 1
+    assert response.json()["rejected"][0]["retryable"] is False
+    assert client.get(f"/trips/{TRIP['client_trip_id']}/route", headers=headers).json() == []
+
+
+def test_location_sync_rejects_expired_gps_even_with_sharing_enabled(
+    client, db_session, user_factory, circle_factory, membership_factory, auth_headers
+):
+    user = user_factory()
+    circle = circle_factory(owner_id=user.id)
+    membership_factory(circle_id=circle.id, user_id=user.id, role="owner", sharing_enabled=True)
+    stale_location = {
+        "latitude": 9.9, "longitude": -84.1, "activity": "A pie",
+        "recorded_at": (datetime.now(timezone.utc) - timedelta(days=91)).isoformat(),
+    }
+    response = client.post("/sync", json={"operations": [
+        op("expired-location-0001", "location", stale_location)
+    ]}, headers=auth_headers(user))
+    assert len(response.json()["rejected"]) == 1
+    assert "retención" in response.json()["rejected"][0]["reason"]
+    assert db_session.query(models.Location).filter_by(user_id=user.id).count() == 0
+
+
 def test_route_is_private_to_owner(client, user_factory, auth_headers):
     owner, other = user_factory(), user_factory()
     client.post("/sync", json={"operations": [op("trip-op-0001", "trip_summary", TRIP)]}, headers=auth_headers(owner))
