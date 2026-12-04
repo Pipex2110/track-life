@@ -215,3 +215,7 @@ CI #160 (47426137962) ejecutó compileall correctamente y completó migraciones/
 - fixture de exportación demasiado cercano al corte temporal (1 ms); se amplió el margen a dos días para evitar un test dependiente del tiempo de ejecución.
 
 Commit de corrección: 5c552aeb3f6ff6be16c0dac8691014dd2755a004. No se alteró la política ni se relajaron validaciones de producción. Revalidación de SQLite y PostgreSQL en este SHA pendiente.
+
+### Ajuste SQL final de H-05
+
+La purga correlacionada del viaje padre declara explícitamente correlate(TripRoutePoint), manteniendo el aislamiento por usuario en SQLite y PostgreSQL. Commit 1974393835c91a62e3c431ca2610ddeebea29c96. La prueba CI #160 falló en fixtures y estos se corrigieron en 5c552aeb3f6ff6be16c0dac8691014dd2755a004; no existe aún evidencia de una ejecución completa para el HEAD final. Validación sigue pendiente.
