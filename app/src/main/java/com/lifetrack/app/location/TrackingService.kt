@@ -525,9 +525,22 @@ class TrackingService : Service() {
         runCatching { activityClient.removeActivityUpdates(pendingIntent()) }
     }
 
+    /**
+     * Removes transition callbacks only while the runtime permission is available.
+     *
+     * Android may revoke Activity Recognition permission while this foreground
+     * service is running, so the Play Services call is also guarded against the
+     * resulting SecurityException.
+     */
+    @SuppressLint("MissingPermission")
     private fun removeActivityTransitionUpdatesSafely() {
-        if (!hasActivityRecognitionPermission() || !::activityClient.isInitialized) return
-        runCatching { activityClient.removeActivityTransitionUpdates(pendingIntent()) }
+        if (!::activityClient.isInitialized || !hasActivityRecognitionPermission()) return
+        try {
+            activityClient.removeActivityTransitionUpdates(pendingIntent())
+        } catch (_: SecurityException) {
+            // Permission can be revoked between the check and the asynchronous API call.
+            transitionApiAvailable = false
+        }
     }
 
     private suspend fun stopTracking() {
