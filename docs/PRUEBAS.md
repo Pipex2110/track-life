@@ -407,3 +407,7 @@ La subconsulta de purga de rutas ahora declara explícitamente su correlación c
 ### CI #183 — último fallo de aislamiento del fixture (2026-12-04)
 
 CI #183 (run 47426790237) ejecutó Android y Release guard con SUCCESS. Las suites backend SQLite y PostgreSQL reportaron 61 passed / 1 failed: la última aserción de la prueba de purga todavía contaba por client_trip_id sin incluir user_id, por lo que también contaba el punto válido del segundo propietario. Se corrigió la aserción para comprobar exclusivamente el propietario bajo prueba, sin alterar la purga ni el aislamiento de producción. Commit correctivo: 6c3dd15e59746b9f775c7ad11ff002d89325deed. Revalidación CI pendiente.
+
+### Estabilidad de ejecución CI por commit (2026-12-04)
+
+Las ejecuciones CI #185 y #191 quedaron canceladas antes de completar pruebas. Se detectó que el grupo de concurrencia se basaba únicamente en github.ref con cancel-in-progress=true, lo que permitía que una ejecución nueva del mismo ref cancelara evidencia en curso. Se cambió el grupo para incluir workflow, número de PR/ref y SHA del commit, y se desactivó la cancelación en curso. Así cada commit conserva su ejecución y evidencia independiente. Cambio: .github/workflows/ci.yml, commit 8163fc4a0c8590a209eb287d1b3ddf7a78be2141. La validación completa de este cambio está pendiente.
