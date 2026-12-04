@@ -55,10 +55,17 @@ def test_purge_removes_old_locations_and_expired_rows(db_session, user_factory):
         models.Location(user_id=user.id, latitude=2, longitude=2, recorded_at=datetime.now(timezone.utc)),
         models.RefreshSession(user_id=user.id, token_hash="a" * 64, expires_at=old),
     ])
+    old_sos = models.SosEvent(
+        user_id=user.id, circle_id=None, latitude=1.0, longitude=2.0,
+        message="SOS histórico", created_at=old,
+    )
+    db_session.add(old_sos)
     db_session.commit()
     counts = purge_expired(db_session)
     assert counts["locations"] == 1 and counts["refresh_sessions"] == 1
     assert db_session.query(models.Location).count() == 1
+    # H-05 GPS retention does not silently apply to SOS event history.
+    assert db_session.get(models.SosEvent, old_sos.id) is not None
 
 
 def test_purge_removes_expired_trip_gps_but_preserves_trip_statistics(db_session, user_factory, monkeypatch):
@@ -129,6 +136,28 @@ def test_delete_account_removes_personal_data(db_session, user_factory, circle_f
     membership_factory(circle_id=circle.id, user_id=owner.id, role="owner")
     membership_factory(circle_id=circle.id, user_id=member.id, role="member")
     db_session.add(models.Location(user_id=member.id, latitude=1, longitude=1))
+    trip = models.TripSummary(
+        user_id=member.id, client_trip_id="delete-trip-privacy",
+        start_time_ms=int(datetime.now(timezone.utc).timestamp() * 1000),
+        distance_meters=1250, duration_seconds=300,
+        start_latitude=9.9, start_longitude=-84.0,
+    )
+    db_session.add(trip)
+    db_session.flush()
+    db_session.add_all([
+        models.TripRoutePoint(
+            user_id=member.id, client_trip_id=trip.client_trip_id, point_id="delete-point",
+            sequence=0, recorded_at_ms=trip.start_time_ms, latitude=9.9, longitude=-84.0,
+        ),
+        models.SosEvent(
+            user_id=member.id, circle_id=circle.id, latitude=9.9, longitude=-84.0,
+            message="Eliminar con la cuenta",
+        ),
+        models.SyncOperation(
+            user_id=member.id, operation_id="delete-sync-operation",
+            operation_type="route_points",
+        ),
+    ])
     db_session.commit()
     monkeypatch.setattr(main.hub, "broadcast", AsyncMock())
 
@@ -141,6 +170,10 @@ def test_delete_account_removes_personal_data(db_session, user_factory, circle_f
     assert db_session.get(models.User, member.id) is None
     assert db_session.query(models.Location).filter_by(user_id=member.id).count() == 0
     assert db_session.query(models.Membership).filter_by(user_id=member.id).count() == 0
+    assert db_session.query(models.TripSummary).filter_by(user_id=member.id).count() == 0
+    assert db_session.query(models.TripRoutePoint).filter_by(user_id=member.id).count() == 0
+    assert db_session.query(models.SosEvent).filter_by(user_id=member.id).count() == 0
+    assert db_session.query(models.SyncOperation).filter_by(user_id=member.id).count() == 0
 
 
 def test_owner_cannot_delete_account_until_circle_is_removed(db_session, user_factory, circle_factory, membership_factory, monkeypatch):
@@ -191,6 +224,11 @@ def test_export_contains_only_own_and_non_expired_location_data(db_session, user
         models.TripRoutePoint(user_id=a.id, client_trip_id="current-export-trip",
             point_id="current-route-point", sequence=1, recorded_at_ms=recent_start, latitude=3, longitude=4),
     ])
+    old_sos = models.SosEvent(
+        user_id=a.id, circle_id=None, latitude=1.0, longitude=2.0,
+        message="SOS exportable", created_at=now - timedelta(days=400),
+    )
+    db_session.add(old_sos)
     db_session.commit()
 
     data = main.export_my_data(db_session, a)
@@ -199,6 +237,7 @@ def test_export_contains_only_own_and_non_expired_location_data(db_session, user
     trips = {trip["client_trip_id"]: trip for trip in data["trips"]}
     assert trips["expired-export-trip"]["start_latitude"] is None
     assert trips["expired-export-trip"]["route_points"] == []
+    assert [event["id"] for event in data["sos_events"]] == [old_sos.id]
     assert [p["point_id"] for p in trips["current-export-trip"]["route_points"]] == ["current-route-point"]
 
 
