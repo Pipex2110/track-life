@@ -39,6 +39,26 @@ def purge_expired(db: Session, now: datetime | None = None) -> dict[str, int]:
                 models.Location.recorded_at < now - timedelta(days=settings.location_retention_days))
         ).rowcount or 0
 
+    # Los puntos GPS de rutas tienen timestamp epoch en milisegundos.
+    # La política de ubicación también gobierna la retención de rutas detalladas.
+    if settings.location_retention_days > 0:
+        route_cutoff_ms = int((now - timedelta(days=settings.location_retention_days)).timestamp() * 1000)
+        counts["trip_route_points"] = db.execute(
+            delete(models.TripRoutePoint).where(models.TripRoutePoint.recorded_at_ms < route_cutoff_ms)
+        ).rowcount or 0
+
+        # Mantener métricas del viaje, eliminando únicamente coordenadas precisas.
+        trip_cutoff_ms = route_cutoff_ms
+        stale_trips = db.query(models.TripSummary).filter(
+            models.TripSummary.start_time_ms < trip_cutoff_ms
+        ).update({
+            models.TripSummary.start_latitude: None,
+            models.TripSummary.start_longitude: None,
+            models.TripSummary.end_latitude: None,
+            models.TripSummary.end_longitude: None,
+        }, synchronize_session=False)
+        counts["trip_coordinates_sanitized"] = stale_trips
+
     if settings.sync_operation_retention_days > 0:
         counts["sync_operations"] = db.execute(
             delete(models.SyncOperation).where(
