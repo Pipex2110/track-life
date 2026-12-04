@@ -994,3 +994,22 @@ Esta sección prevalece sobre las notas históricas anteriores cuando exista con
 2. Revisar configuración de Codespaces (Java 17 y wrapper 8.9) separadamente de CI; no afirmar que está validada hasta ejecutar `java -version` y `./gradlew --version` en una sesión real de Codespaces.
 3. Continuar auditoría H-02/H-03 y pruebas físicas solo donde siga pendiente evidencia concreta.
 4. Mantener PR #3 draft y `main` intacta. No fusionar ni publicar release sin autorización explícita.
+
+
+## Revisión H-01 y entorno de desarrollo — 2026-12-04
+
+### H-01 — resultado de inspección estática
+- Confirmado: `backend/app/ratelimit.py` mantiene contadores en memoria por proceso.
+- Confirmado: `LiveHub` en `backend/app/main.py` mantiene sockets WebSocket en memoria por proceso.
+- Mitigación presente en `backend/Dockerfile`: arranque explícito de Uvicorn con `--workers 1`; comentario prohíbe aumentar workers hasta incorporar rate limiting y broker compartidos.
+- Mitigación presente en `docker-compose.yml`: `container_name: lifetrack-api` evita escalar el servicio API con `docker compose --scale api=N`.
+- CI contiene el job `Enforce single-process API deployment guard`, que comprueba esas dos declaraciones.
+- Conclusión: H-01 está **MITIGADO OPERATIVAMENTE para el camino Docker Compose documentado**, no resuelto como arquitectura distribuida. No habilitar workers múltiples, réplicas ni despliegues manuales alternativos. El guard basado en comprobaciones de texto no demuestra que cualquier plataforma externa respete la restricción.
+- No se recomienda incorporar Redis/pub-sub en este bloque sin necesidad real de escalar; mantener la restricción explícita es la opción de menor riesgo/coste ahora.
+
+### Gradle / Codespaces — resultado de inspección
+- CI valida Java 17 y Gradle Wrapper 8.9 con checksum fijado; los jobs Android y Release guard completaron correctamente en CI #316/#317.
+- No se encontró configuración versionada `.devcontainer/devcontainer.json` ni `devcontainer.json` en las rutas revisadas.
+- No hay evidencia de ejecución de `java -version` ni `./gradlew --version` dentro de una sesión interactiva de Codespaces. Por tanto, Codespaces queda **PENDIENTE DE VERIFICACIÓN EN ENTORNO**, no es un fallo confirmado.
+- Próxima acción cuando se disponga de sesión Codespaces: ejecutar `java -version`, `./gradlew --version` y `./gradlew :app:tasks --all`; comparar con Java 17/Gradle 8.9 de CI. No cambiar configuración global ni instalar toolchains a ciegas.
+
