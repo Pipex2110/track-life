@@ -20,6 +20,25 @@ def test_production_requires_real_jwt_secret():
     Settings(environment="development")  # el valor por defecto solo se tolera en desarrollo
 
 
+def test_location_retention_is_fixed_to_the_approved_90_days():
+    assert Settings().location_retention_days == 90
+    for invalid_days in (0, 1, 89, 91, -1):
+        with pytest.raises(ValidationError):
+            Settings(location_retention_days=invalid_days)
+
+
+def test_production_requires_enabled_retention_maintenance():
+    with pytest.raises(ValidationError):
+        Settings(
+            environment="production",
+            jwt_secret="x" * 40,
+            maintenance_interval_minutes=0,
+        )
+
+    # The approved 90-day policy and an active maintenance schedule are valid.
+    Settings(environment="production", jwt_secret="x" * 40, maintenance_interval_minutes=60)
+
+
 def test_rate_limiter_blocks_after_limit_and_recovers():
     rl = RateLimiter()
     assert all(rl.allow("k", 3, 60) for _ in range(3))
