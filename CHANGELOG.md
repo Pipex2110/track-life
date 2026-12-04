@@ -1,5 +1,14 @@
 # CHANGELOG — Life Track
 
+Los cambios se agrupan por versión. Los elementos de Unreleased son documentación y mantenimiento del repositorio; no implican cambios funcionales de la app.
+
+## Unreleased — organización documental (2026-12-04)
+- Añadido portal de documentación con navegación, roadmap priorizado, arquitectura, seguridad/privacidad y registro de decisiones.
+- Añadida estructura de diseño para preservar decisiones visuales aprobadas y estructura de expedientes por versión.
+- Añadido expediente documental 0.32.19-dev con evidencia de CI, limitaciones y gates de publicación.
+- Actualizados README y plan de pruebas para reflejar el estado real: CI global roja por emulador no disponible; instrumentación no verificada.
+- No se modificó código de aplicación ni backend en esta actualización.
+
 ## 0.32.19-dev — aislamiento de hashes OTP por cuenta y propósito
 - El HMAC de códigos OTP incorpora user_id y purpose además del código, evitando hashes idénticos entre cuentas o flujos distintos bajo el índice único global.
 - Prueba unitaria para separación por secreto, cuenta y propósito.
