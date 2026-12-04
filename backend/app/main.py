@@ -601,8 +601,6 @@ def _process_sos_notification_outbox(limit: int = 100) -> int:
             if not still_owner:
                 db.rollback()
                 continue
-            if invalid_tokens:
-                db.execute(delete(models.DeviceToken).where(models.DeviceToken.token.in_(invalid_tokens)))
             current_ack = db.scalar(select(models.SosNotificationDelivery.acknowledged_at).where(
                 models.SosNotificationDelivery.id == delivery_id,
                 models.SosNotificationDelivery.claim_token == claim_token,
@@ -622,7 +620,6 @@ def _process_sos_notification_outbox(limit: int = 100) -> int:
                               "next_attempt_at": sent_at + timedelta(minutes=5),
                               "last_error": None, "attempts": attempts,
                               "claimed_at": None, "claim_token": None}
-                    accepted_count += 1
                 else:
                     delay_minutes = min(60, 2 ** min(attempts, 6))
                     values = {"status": "pending",
@@ -640,6 +637,10 @@ def _process_sos_notification_outbox(limit: int = 100) -> int:
             if result.rowcount != 1:
                 db.rollback()
                 continue
+            if invalid_tokens:
+                db.execute(delete(models.DeviceToken).where(models.DeviceToken.token.in_(invalid_tokens)))
+            if sent > 0 and values.get("status") == "sent":
+                accepted_count += 1
             db.commit()
     return accepted_count
 
