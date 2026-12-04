@@ -63,7 +63,8 @@ class SyncOperationDaoInstrumentedTest {
         dao.enqueue(SyncOperationEntity("location-current", "location", "{}", 4L, accountId = "user-B"))
 
         assertEquals(listOf("sos-current-01", "location-current"), dao.pending("user-B", 50).map { it.operationId })
-        assertEquals(1, dao.pendingCount("user-B"))
+        // Both the SOS event and the location event belong to user-B and remain pending.
+        assertEquals(2, dao.pendingCount("user-B"))
     }
 
     @Test fun failedSosRowsAreVisibleAndDeletableOnlyByTheirOwningAccount() = runBlocking {
