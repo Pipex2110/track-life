@@ -8,6 +8,7 @@ import com.lifetrack.app.account.LifeTrackApi
 import com.lifetrack.app.account.SessionStore
 import com.lifetrack.app.account.isUnauthorized
 import com.lifetrack.app.data.LifeTrackDatabase
+import com.lifetrack.app.data.LocalRetentionMaintenance
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -27,6 +28,8 @@ class OutboxSyncWorker(
         val db = LifeTrackDatabase.create(applicationContext)
 
         try {
+            // Re-apply retention immediately before upload; stale GPS must never leave the device.
+            LocalRetentionMaintenance.run(db)
             val dao = db.syncOperationDao()
             val batch = dao.pending(accountId, 50)
             if (batch.isEmpty()) {
