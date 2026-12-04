@@ -199,3 +199,24 @@ La configuración de Robolectric con el mirror alternativo queda validada en est
 4. Mantener las pruebas físicas como pendientes hasta disponer de los dispositivos.
 
 Los estados históricos de CI #78 y #79 se conservan; CI #79 es la evidencia más reciente confirmada para el commit indicado.
+
+ 
+---
+
+## 9. Validación requerida para cambios de configuración y privacidad — 2026-12-04
+
+Cambios implementados en la rama de trabajo:
+- Android Gradle: endpoint debug por defecto en emulador; release sobrescribe ese valor y exige URL HTTPS real, Maps API key y Firebase client configuration antes de empaquetar.
+- Recursos Android: exclusión del dominio `database` en cloud backup y device transfer; sesión cifrada continúa excluida.
+- Guía: [CONFIGURACION_ENTORNOS.md](CONFIGURACION_ENTORNOS.md).
+
+**Estado actual: PENDIENTE DE CI.** El build debug debe verificar compilación de Gradle, manifest y XML. La tarea `:app:validateReleaseConfiguration` debe comprobarse además con configuración ausente para demostrar que falla de forma segura. No se debe intentar crear release sin valores reales.
+
+Validaciones aún necesarias:
+1. Ejecutar unit tests Android, Lint y build debug sobre el commit de cambios.
+2. Invocar `:app:validateReleaseConfiguration` sin propiedades y confirmar que rechaza el release con mensaje claro.
+3. Probar la ruta positiva con valores de staging válidos y firma local fuera de Git antes de generar un release de prueba.
+4. Inspeccionar reglas de backup y realizar prueba de backup/restore/device-transfer en dispositivo físico.
+5. Confirmar que el historial sincronizado al backend sigue disponible por el flujo autorizado, aunque no se restaure mediante Android Backup.
+
+No contar la validación negativa de release como una prueba funcional de producto; es un control de configuración.
