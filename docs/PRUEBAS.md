@@ -534,3 +534,26 @@ El commit `b018f797970008019831821e854cc65eb8e57e40` amplía las pruebas de SOS/
 **Bloqueo actual:** faltan una cuenta/sandbox SMTP de pruebas, una bandeja allowlisted, un proyecto Firebase staging, service account de staging y token de un dispositivo Android de staging. Se requiere autorización expresa antes de ejecutar cada envío externo.
 
 H-04 permanece ABIERTO hasta confirmar recepción SMTP y visualización FCM, conservar evidencia saneada y revisar CI global. PR #3 permanece draft y sin fusionar.
+
+
+---
+
+## Evidencia consolidada — CI #316 / #317 (2026-12-04)
+
+HEAD probado: `a880b6cdd979454a5f47e55b5a1930844eaa468e`.
+
+- [CI #316 push](https://github.com/Pipex2110/track-life/actions/runs/47444191818): SUCCESS, 4/4 jobs.
+- [CI #317 pull_request](https://github.com/Pipex2110/track-life/actions/runs/47444200032): SUCCESS, 4/4 jobs.
+- Backend: SUCCESS (compileall, suite SQLite y guard single-process).
+- PostgreSQL + Alembic: SUCCESS (PostgreSQL 16, migración limpia, verificación de esquema, downgrade/re-upgrade de fencing y suite PostgreSQL).
+- Android: SUCCESS (Wrapper, unit tests, Lint, APK debug, APK AndroidTest y smoke instrumentado en emulador).
+- Release configuration guard: SUCCESS en casos negativo y positivo con valores sintéticos.
+- Java usado en CI: 17. Gradle Wrapper: 8.9 con checksum SHA-256 fijado.
+
+### Interpretación y límites
+Esta evidencia aprueba los jobs automatizados sobre el HEAD indicado. No acredita pruebas en teléfonos físicos, despliegue real, credenciales de producción, recepción de notificaciones reales ni configuración de una sesión interactiva de Codespaces.
+
+### Decisión SMTP — congelado
+Desde 2026-12-04, el propietario decidió congelar la prueba SMTP real. No configurar proveedor/servidor, no contratar servicio y no enviar correo. Se conserva el probe y su runbook; los tests SMTP con mocks siguen siendo pruebas de contrato y no equivalen a entrega real. No contabilizar SMTP como aprobado.
+
+FCM real permanece pendiente de proyecto Firebase de staging, token de dispositivo de pruebas y autorización expresa antes del envío.
