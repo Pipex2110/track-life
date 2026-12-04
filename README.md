@@ -1,39 +1,55 @@
-# Life Track — 0.32.19-dev
+# Life Track
 
-Aplicación Android nativa en Kotlin + Jetpack Compose con backend FastAPI/SQLAlchemy y PostgreSQL.
+**Aplicación Android nativa + backend API.**  
+**Versión de referencia:** 0.32.19-dev  
+**Estado:** desarrollo activo; no aprobada para producción.
 
-> **Estado:** desarrollo. No es una versión estable ni está certificada para producción. El código de las entregas 0.32.16–0.32.19 se conserva en paquetes versionados; esta rama sincroniza primero la documentación de esas entregas. El árbol completo de código fuente aún debe importarse al repositorio.
+Life Track busca ofrecer seguimiento y compartición voluntaria de ubicación, círculos, sincronización offline y flujos SOS. La privacidad y el consentimiento explícito son requisitos centrales.
 
-## Entregas documentadas
+## Estado del proyecto
 
-- **0.32.16-dev:** CI y Firebase Test Lab instalan Gradle 8.9 directamente; los workflows dejan de depender del gradle-wrapper.jar ausente. No se ha ejecutado CI remoto.
-- **0.32.17-dev:** códigos OTP de verificación/recuperación almacenados con HMAC-SHA256 y comparación constante.
-- **0.32.18-dev:** validación estricta de coordenadas SOS, pares latitud/longitud, círculo positivo y mensajes no vacíos.
-- **0.32.19-dev:** HMAC OTP separado por usuario y propósito para evitar colisiones del índice único global.
+- La rama de trabajo integra el árbol de código Android y backend y la documentación de entregas 0.32.16–0.32.19.
+- Backend compileall/pytest, Android unit tests y Android Lint aprobaron en ejecuciones CI documentadas.
+- La CI global continúa fallando por indisponibilidad del emulador durante el smoke test instrumentado. No se consideran aprobadas las pruebas instrumentadas.
+- PostgreSQL real, Firebase/FCM, SMTP, pruebas físicas y validación integral de privacidad/producción siguen pendientes.
+- No existe aprobación de release estable ni certificación de funcionamiento SOS para emergencias.
 
-Ver CHANGELOG.md y docs/RELEASES_0.32.16-0.32.19.md.
+Consulta el [estado maestro](docs/ESTADO_MAESTRO_PROYECTO_LIFE_TRACK.md) para el detalle vigente y la evidencia.
 
-## Estado de validación conocido de 0.32.19-dev
+## Navegación
 
-- Backend: 60 pruebas aprobadas en SQLite/TestClient con shim temporal externo para pwdlib. No equivale a validar la dependencia oficial ni Argon2 real.
-- Python compileall: PASS.
-- Workflows YAML: validación estática PASS.
-- Integridad de los ZIP: PASS.
-- Android Gradle build y pruebas Kotlin: pendientes.
-- PostgreSQL multi-instancia, Firebase real, SMTP, CI remoto y pruebas físicas: pendientes.
-- La cola SOS usa semántica at-least-once. FCM aceptado y ACK de la app no significan que una persona haya leído la alerta.
+- [Documentación principal](docs/README.md)
+- [Roadmap priorizado](docs/ROADMAP.md)
+- [Arquitectura](docs/ARQUITECTURA.md)
+- [Seguridad y privacidad](docs/SEGURIDAD_PRIVACIDAD.md)
+- [Plan y estado de pruebas](docs/PRUEBAS.md)
+- [Registro de decisiones](docs/DECISIONES.md)
+- [Auditoría técnica 0.32.19](docs/AUDITORIA_TECNICA_0.32.19.md)
+- [Historial de entregas](docs/RELEASES_0.32.16-0.32.19.md)
+- [Diseño de producto](design/README.md)
+- [Expedientes de versiones](releases/README.md)
+- [Changelog](CHANGELOG.md)
 
-## Limitaciones y seguridad
+## Tecnologías principales
 
-- El limitador de autenticación y el hub WebSocket son locales por proceso; requieren coordinación compartida antes de escalar a varias instancias.
-- La outbox SOS y FOR UPDATE SKIP LOCKED requieren validación en PostgreSQL real.
-- No incluir credenciales, archivos .env, claves privadas ni google-services.json en el repositorio.
-- No declarar SOS como listo para producción hasta completar pruebas Android, Firebase, PostgreSQL y dispositivos reales.
+### Android
+Kotlin, Jetpack Compose, Room, WorkManager, OkHttp, Google Maps Compose y Firebase Cloud Messaging.
 
-## Publicación Git
+### Backend
+FastAPI, SQLAlchemy, PostgreSQL, Alembic, Pydantic, autenticación JWT/refresh sessions, Argon2/pwdlib, Firebase Admin y SMTP.
 
-La rama develop contenía solamente documentación parcial y pruebas seleccionadas, no el proyecto completo. Esta rama de sincronización documenta las entregas 0.32.16–0.32.19; la importación del árbol completo de código y los artefactos ZIP como releases es un paso separado que todavía no se ha completado. No se modifica main.
+## Requisitos de seguridad y privacidad
+
+- La ubicación debe ser opt-in y nunca activarse automáticamente al abrir la app, iniciar sesión o navegar por un círculo/mapa.
+- No subir secretos, claves privadas, tokens, archivos `.env` ni credenciales Firebase.
+- Los placeholders de API, Maps y Firebase deben configurarse por entorno antes de una distribución funcional.
+- La política de backup y retención de datos de ubicación requiere cierre.
+- No declarar SOS listo para producción hasta completar pruebas de backend, integraciones, Android y dispositivos reales.
 
 ## Desarrollo
 
-Consulta docs/PRUEBAS.md, docs/ARQUITECTURA.md, docs/ANDROID.md, docs/DESPLIEGUE.md y docs/SEGURIDAD_PRIVACIDAD.md.
+Usa Java 17 y Gradle Wrapper del repositorio. Revisa los documentos de arquitectura y pruebas antes de ejecutar o modificar flujos sensibles. No ejecutar operaciones destructivas sobre el repositorio sin revisar primero los cambios locales.
+
+## Ramas y publicaciones
+
+La rama de integración actual es `import/0.32.19-dev-integrated`. La rama `main` se mantiene separada y no debe recibir cambios sin autorización expresa. Los expedientes en `releases/` documentan versiones; no equivalen a GitHub Releases ni a artefactos oficiales.
