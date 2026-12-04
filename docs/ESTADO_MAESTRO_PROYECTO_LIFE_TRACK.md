@@ -868,3 +868,14 @@ PR #3 sigue abierto y draft; main no se modifica, el PR no se fusiona y no se pu
 - Ajustado .github/workflows/ci.yml para agrupar por workflow + PR/ref + SHA y no cancelar ejecuciones en curso.
 - Commit: 8163fc4a0c8590a209eb287d1b3ddf7a78be2141.
 - Validación de la nueva política CI pendiente.
+
+## H-05 — actualización Android (2026-12-04)
+
+- CI #199, run [47428109592](https://github.com/Pipex2110/track-life/actions/runs/47428109592), terminó SUCCESS con 4/4 jobs: Android, backend SQLite, PostgreSQL + Alembic y Release configuration guard. Validó el HEAD anterior a los cambios Android descritos a continuación.
+- Backend H-05: validado por SQLite y PostgreSQL en CI #199.
+- Android H-05: implementación añadida, todavía pendiente de CI. Room elimina muestras GPS vencidas a 90 días, mantiene viajes y métricas, sanea coordenadas, limpia la outbox PENDING/FAILED, preserva SOS y bloquea reenvíos GPS vencidos antes de cada sync.
+- WorkManager programa limpieza local cada 24 horas sin depender de TrackingService activo ni sesión. La primera programación ocurre al inicializar la programación periódica desde la app.
+- Añadidas pruebas Robolectric para política y una prueba Room en memoria para conservación de estadísticas y SOS.
+- Política in-app actualizada a 90 días. SOS permanece fuera del alcance de esta decisión.
+- No repetir backend tests aprobados por CI #199 para este cambio Android-only. Ejecutar Android unit tests, Lint, builds debug/instrumentation y smoke instrumentado en el nuevo commit.
+- Estado: H-05 BACKEND VALIDADO / ANDROID IMPLEMENTADO, VALIDACIÓN PENDIENTE / H-05 GLOBAL ABIERTO.
