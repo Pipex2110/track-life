@@ -879,3 +879,18 @@ PR #3 sigue abierto y draft; main no se modifica, el PR no se fusiona y no se pu
 - Política in-app actualizada a 90 días. SOS permanece fuera del alcance de esta decisión.
 - No repetir backend tests aprobados por CI #199 para este cambio Android-only. Ejecutar Android unit tests, Lint, builds debug/instrumentation y smoke instrumentado en el nuevo commit.
 - Estado: H-05 BACKEND VALIDADO / ANDROID IMPLEMENTADO, VALIDACIÓN PENDIENTE / H-05 GLOBAL ABIERTO.
+
+
+## H-05 — cierre en rama de integración (2026-12-04)
+
+- **Estado:** CERRADO EN CÓDIGO Y VALIDACIÓN AUTOMATIZADA.
+- Política A aprobada: GPS detallado y coordenadas de inicio/fin se eliminan al superar 90 días; se conservan estadísticas y viajes históricos sin mapa.
+- Backend y Android alineados a 90 días. La configuración backend impide plazos distintos o retención indefinida; producción requiere mantenimiento periódico habilitado.
+- Outbox offline PENDING/FAILED se limpia y se vuelve a sanear justo antes del envío. El backend rechaza GPS vencido para impedir su reintroducción.
+- Exportación, consultas de ruta, aislamiento entre propietarios y borrado de cuenta cubiertos por pruebas.
+- SOS queda fuera de la retención GPS; las pruebas verifican que no se purga por esa política, se exporta y se elimina al borrar la cuenta.
+- CI #240: SUCCESS 4/4. CI #249: SUCCESS 4/4 en el commit con la implementación/configuración final. CI #252 revalidó backend SQLite y PostgreSQL (64 passed cada uno) y los tests Android/Lint en el commit que amplió las pruebas SOS y borrado.
+- Evidencia detallada: [Auditoría técnica](AUDITORIA_TECNICA_0.32.19.md) y [Plan de pruebas](PRUEBAS.md).
+- PR #3 sigue draft, no fusionado. No se modificó `main` ni se publicó release.
+
+Este cierre solo aplica a H-05. No declara Life Track listo para producción ni sustituye pruebas físicas, staging, Firebase/FCM o SMTP reales.

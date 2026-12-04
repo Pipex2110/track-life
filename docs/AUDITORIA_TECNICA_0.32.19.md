@@ -241,3 +241,35 @@ Se implementó en Android la misma política de 90 días aprobada para backend:
 - El texto de privacidad in-app fue actualizado. SOS queda fuera de esta política, sin cambios.
 
 Se añadieron pruebas Robolectric/Room para política, sincronización offline, estadísticas y preservación de SOS. **La implementación aún no está validada por CI** en este commit. Estado H-05: backend validado por CI #199; Android implementado / validación pendiente. No cerrar H-05 completo hasta CI Android verde y revisión posterior de privacidad/exportación/SOS.
+
+
+## H-05 — cierre técnico y validación automatizada (2026-12-04)
+
+**Estado: CERRADO EN CÓDIGO Y VALIDACIÓN AUTOMATIZADA en `import/0.32.19-dev-integrated`.** Este cierre no equivale a merge, release ni certificación de producción.
+
+### Política aprobada
+Se aplica la opción A aprobada por el propietario: después de 90 días se eliminan las coordenadas GPS detalladas y las coordenadas de inicio/fin del viaje. Se conservan el viaje y sus estadísticas agregadas (distancia, duración, velocidad media y máxima); el viaje permanece en el historial sin mapa detallado. La política cubre backend y almacenamiento local Android.
+
+Las alertas SOS permanecen fuera de esta retención GPS. No se cambió su tratamiento por esta decisión; siguen exportándose y se eliminan cuando el propietario elimina su cuenta.
+
+### Implementación verificada
+- Backend: purga de puntos por antigüedad individual y por viaje padre vencido, correlacionada por propietario; saneamiento de coordenadas de resúmenes sin borrar métricas.
+- API: rechazo no reintentable de GPS vencido, filtro de rutas y exportación aun cuando el job periódico no haya purgado todavía.
+- Configuración: el plazo queda fijado exactamente en 90 días para mantener coherencia con Android. En producción se rechaza desactivar el mantenimiento periódico; un valor 0 o distinto de 90 no puede convertir la retención en indefinida ni crear plazos divergentes.
+- Android: limpieza Room transaccional, incluida outbox PENDING y FAILED; saneamiento de resúmenes y lotes de ruta; limpieza justo antes de sincronizar; mantenimiento WorkManager cada 24 horas. Los viajes y estadísticas se conservan.
+- SOS: operaciones SOS no se alteran por la política GPS de 90 días.
+
+### Evidencia de pruebas
+- [CI #240 — run 47430711955](https://github.com/Pipex2110/track-life/actions/runs/47430711955), commit `52ed324c2402416a8224e65dca748ad8e50b7b0e`: 4/4 jobs SUCCESS; Android unit tests, Lint, APKs y smoke instrumentado en emulador completados.
+- [CI #249 — run 47433160711](https://github.com/Pipex2110/track-life/actions/runs/47433160711), commit `58fa945c939df783763b35c68df5749284d5f7d6`: 4/4 jobs SUCCESS. Backend SQLite 64 passed; PostgreSQL 64 passed; Android unit tests, Lint, APK debug, APK AndroidTest y 5 pruebas instrumentadas en emulador API 35 completadas; Release guard negativo y positivo aprobados.
+- [CI #252 — run 47433817110](https://github.com/Pipex2110/track-life/actions/runs/47433817110), commit de pruebas `b018f797970008019831821e854cc65eb8e57e40`: backend SQLite 64 passed y PostgreSQL 64 passed; Release guard aprobado. Este commit añade comprobaciones de que SOS no se purga por la retención GPS, permanece exportable y se elimina junto con viajes, rutas y cola al borrar la cuenta. No modifica código Android de producción; la validación Android completa del código sin cambios está en CI #249.
+
+### Criterios de aceptación H-05
+1. Corte de 90 días, datos vencidos y recientes: **APROBADO**.
+2. Estadísticas y viajes históricos sin coordenadas/ruta detallada: **APROBADO**.
+3. Prevención de reenvío offline desde Room/outbox y rechazo backend de GPS vencido: **APROBADO**.
+4. Exportación, lectura de rutas y aislamiento por propietario: **APROBADO**.
+5. SOS separado, exportación y eliminación de datos al borrar cuenta: **APROBADO**.
+6. Evidencia CI vinculada a commits concretos: **APROBADO**.
+
+**Límites:** no se ejecutó una purga sobre una base de producción ni se hicieron pruebas físicas de Android en esta validación. Estas limitaciones no invalidan el cierre automatizado de H-05, pero siguen siendo gates de staging/producción y de preparación general de Life Track. PR #3 permanece draft y sin fusionar; `main` no se modificó.

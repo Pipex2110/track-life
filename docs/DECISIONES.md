@@ -66,3 +66,16 @@ Este registro resume decisiones que afectan arquitectura, seguridad, producto o 
 - **Riesgos y mitigaciones:** controlar el alcance mediante fases y criterios de salida; no marcar tareas sin evidencia; separar generación de paquetes de publicación efectiva.
 - **Áreas/documentos afectados:** `docs/ROADMAP.md`, estado maestro, pruebas, changelog y expediente de versión.
 - **Evidencia:** [Roadmap Maestro 1.1](ROADMAP.md); aprobación del propietario del 2026-12-04.
+
+
+### DEC-007 — Retención de GPS de viajes por 90 días y SOS separado
+
+- **Fecha:** 2026-12-04.
+- **Estado:** aceptada e implementada.
+- **Contexto y problema:** definir un límite coherente de conservación de coordenadas precisas sin eliminar el valor histórico de los viajes ni alterar el comportamiento SOS.
+- **Alternativas consideradas:** eliminar el viaje completo; conservar indefinidamente la ruta; eliminar GPS detallado y coordenadas de inicio/fin después de 90 días conservando métricas.
+- **Decisión:** aplicar opción A. Al superar 90 días se eliminan puntos GPS detallados y coordenadas de inicio/fin tanto en backend como en Android. Se conservan distancia, duración, velocidad media, velocidad máxima y el registro del viaje sin mapa detallado. SOS permanece fuera de esta política y no se purga por la regla GPS.
+- **Consecuencias:** la aplicación mantiene estadísticas históricas sin conservar rutas precisas vencidas; las colas offline no pueden reintroducir coordenadas vencidas. La retención SOS sigue siendo una categoría separada.
+- **Riesgos y mitigaciones:** fijar el plazo a 90 días en backend, exigir mantenimiento activo en producción, sanear outbox antes de cada envío, filtrar lectura/exportación y probar aislamiento por propietario.
+- **Áreas/documentos afectados:** backend maintenance/API/config, Android Room/WorkManager/outbox, política in-app, pruebas, auditoría y changelog.
+- **Evidencia:** CI #249 [run 47433160711](https://github.com/Pipex2110/track-life/actions/runs/47433160711); CI #252 [run 47433817110](https://github.com/Pipex2110/track-life/actions/runs/47433817110); [Auditoría técnica H-05](AUDITORIA_TECNICA_0.32.19.md).

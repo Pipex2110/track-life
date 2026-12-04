@@ -172,3 +172,14 @@ Los cambios se agrupan por versión. Unreleased registra cambios funcionales y d
 - Añadido LocalRetentionWorker programado por WorkManager cada 24 horas, independiente de seguimiento activo y sesión.
 - Actualizada la política de privacidad in-app y añadidas pruebas Robolectric/Room.
 - Validación Android CI pendiente; no declarar H-05 global cerrado hasta aprobarla.
+
+
+## H-05 — cerrado en código y CI (2026-12-04)
+- Cerrada la política A de retención GPS a 90 días en backend y Android: se eliminan coordenadas/rutas detalladas vencidas y se conservan viajes y métricas.
+- La configuración backend fija 90 días y bloquea en producción la desactivación del mantenimiento periódico.
+- Limpieza Room/outbox PENDING y FAILED, saneamiento antes de sincronizar y rechazo backend de datos vencidos para evitar reintroducción offline.
+- Exportación, acceso a rutas, aislamiento entre propietarios y borrado de cuenta cubiertos por pruebas.
+- SOS permanece fuera de la retención GPS; pruebas verifican conservación/exportación y borrado al eliminar cuenta.
+- CI #240 y #249 SUCCESS 4/4; suites backend SQLite y PostgreSQL 64 passed en la validación más reciente del commit de pruebas.
+- Evidencia y límites registrados en `docs/AUDITORIA_TECNICA_0.32.19.md` y `docs/PRUEBAS.md`.
+- PR #3 permanece draft; no merge, release ni cambios a `main`.

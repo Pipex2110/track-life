@@ -433,3 +433,35 @@ Se implementó el bloque Android de retención local sobre la política A aproba
 **Estado:** IMPLEMENTADO EN CÓDIGO / VALIDACIÓN PENDIENTE. No declarar H-05 Android aprobado hasta ejecutar las pruebas Android afectadas, Lint y builds en CI sobre el commit que contiene estos cambios. La suite backend ya aprobada en CI #199 no se repite por este cambio Android-only.
 
 **Riesgo/alcance pendiente:** la política de retención de coordenadas SOS sigue separada y no se modificó. La limpieza periódica comienza a programarse cuando la app inicia y ejecuta SyncScheduler.schedulePeriodic; WorkManager persiste el trabajo después de esa primera programación.
+
+
+## H-05 — resultado final de validación (2026-12-04)
+
+**Estado H-05: APROBADO EN CÓDIGO Y CI en la rama de integración.**
+
+| Control | Resultado | Evidencia |
+|---|---|---|
+| CI #240, commit `52ed324c` | SUCCESS, 4/4 jobs | [Run 47430711955](https://github.com/Pipex2110/track-life/actions/runs/47430711955) |
+| CI #249, commit `58fa945c` | SUCCESS, 4/4 jobs | [Run 47433160711](https://github.com/Pipex2110/track-life/actions/runs/47433160711) |
+| Backend SQLite | 64 passed | CI #249 y revalidación del commit de pruebas #252 |
+| PostgreSQL + Alembic | 64 passed; migración desde base vacía hasta `0005_sos_delivery_claim_lease` | CI #249 y revalidación del commit de pruebas #252 |
+| Android unit tests | SUCCESS | CI #249; repetidos y SUCCESS en CI #252 |
+| Android Lint | SUCCESS | CI #249; repetido y SUCCESS en CI #252 |
+| APK debug / APK AndroidTest | Construidos | CI #249 |
+| Smoke instrumentado API 35 | 5 tests ejecutados, SUCCESS | CI #249 |
+| Release configuration guard | Negativo y positivo SUCCESS | CI #249 y #252 |
+
+### Cobertura H-05 añadida y aprobada
+- Política de 90 días, corte temporal, timestamps inválidos y puntos recientes/vencidos.
+- Purga por punto y por viaje padre, incluso si un punto tardío tiene timestamp reciente.
+- Conservación de estadísticas y del registro histórico sin mapa.
+- Limpieza local Room y outbox PENDING/FAILED; limpieza previa al envío para evitar reenvíos offline.
+- Rechazo backend de ubicaciones y rutas vencidas; consulta/exportación filtran datos vencidos aunque mantenimiento aún no haya corrido.
+- Aislamiento por propietario en purga y acceso a rutas.
+- Configuración fija a 90 días; producción no puede desactivar el mantenimiento periódico.
+- SOS no se purga por la regla GPS; se mantiene en exportación y se elimina en el flujo de borrado de cuenta.
+- Borrado de cuenta cubre viajes, rutas, SOS y operaciones de sincronización.
+
+El commit `b018f797970008019831821e854cc65eb8e57e40` amplía las pruebas de SOS/exportación/borrado; sus suites backend SQLite y PostgreSQL terminaron con 64 passed cada una. No cambió código Android de producción, cuya validación completa consta en CI #249.
+
+**No repetir** las suites aprobadas por H-05 sin un cambio relacionado o una incidencia concreta. Continúan pendientes, fuera del alcance de H-05, las pruebas físicas Android 10/14/16, servicios reales Firebase/SMTP, infraestructura y staging/producción.
