@@ -219,3 +219,7 @@ Commit de corrección: 5c552aeb3f6ff6be16c0dac8691014dd2755a004. No se alteró l
 ### Ajuste SQL final de H-05
 
 La purga correlacionada del viaje padre declara explícitamente correlate(TripRoutePoint), manteniendo el aislamiento por usuario en SQLite y PostgreSQL. Commit 1974393835c91a62e3c431ca2610ddeebea29c96. La prueba CI #160 falló en fixtures y estos se corrigieron en 5c552aeb3f6ff6be16c0dac8691014dd2755a004; no existe aún evidencia de una ejecución completa para el HEAD final. Validación sigue pendiente.
+
+### CI #183 — cierre del defecto de fixture
+
+CI #183 aprobó Android y Release guard. Backend SQLite y PostgreSQL/Alembic fallaron con el mismo test (61 passed / 1 failed): una aserción de la prueba de purga seguía usando solo client_trip_id y contaba deliberadamente el punto de otro propietario que la prueba verifica debe preservarse. La aserción ahora filtra también por user_id. No se modificó la lógica de producción. Commit: 6c3dd15e59746b9f775c7ad11ff002d89325deed. Validación del commit correctivo pendiente.
