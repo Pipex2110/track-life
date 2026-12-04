@@ -391,3 +391,11 @@ Esta sección sustituye el estado de validación de la nota anterior; conserva C
 
 ### Siguiente gate
 Ejecutar CI sobre el HEAD vigente y revisar por separado backend SQLite, PostgreSQL/Alembic, Android, Release guard y resultados globales. No avanzar a Room/outbox Android hasta que backend SQLite y PostgreSQL estén verdes en el commit que contiene estas correcciones.
+
+### Resultado de CI #160 y correcciones del fixture (2026-12-04)
+
+CI #160 (run 47426137962), commit 52903d9fa4e3c17cb25e21120b7060b505acdc71, detectó los mismos dos fallos en SQLite y PostgreSQL:
+- La prueba de purga consultaba TripSummary solo por client_trip_id, pero el caso de aislamiento crea ese mismo identificador para dos propietarios. Se corrigió la consulta de la prueba para incluir user_id.
+- La prueba de exportación colocaba el punto reciente a solo 1 ms del corte; el tiempo transcurrido entre el cálculo y la exportación podía hacerlo vencer legítimamente. Se amplió el margen temporal del fixture a dos días.
+
+Corrección de pruebas: commit 5c552aeb3f6ff6be16c0dac8691014dd2755a004. La lógica de producción no se relajó ni se cambió el umbral de retención. La nueva ejecución CI para este commit sigue pendiente de confirmación; no marcar PASS.
