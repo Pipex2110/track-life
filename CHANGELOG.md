@@ -131,3 +131,12 @@ Los cambios se agrupan por versión. Los elementos de Unreleased son documentaci
 - La exportación incorpora puntos de ruta aún retenidos y coordenadas de resumen disponibles.
 - Se añadió prueba de regresión para purga de ruta y preservación de estadísticas. CI #144 (`47425265385`) estaba queued; validación pendiente.
 - H-05 sigue abierto hasta completar Android Room/outbox, pruebas de integración y auditoría de SOS.
+
+## Unreleased — H-05: robustez de retención y exportación backend (2026-12-04)
+- La purga elimina puntos GPS vencidos tanto por fecha individual como por antigüedad del viaje padre, con aislamiento por propietario.
+- La exportación omite ubicaciones/rutas vencidas y no expone coordenadas de viajes expirados aunque la tarea de mantenimiento todavía no haya corrido.
+- El endpoint de rutas filtra puntos vencidos y no devuelve rutas de viajes fuera del periodo.
+- Añadidas pruebas API para rechazo de sincronización de GPS vencido y pruebas de privacidad/exportación/aislamiento.
+- Commits de código y pruebas registrados en el historial de import/0.32.19-dev-integrated.
+- CI #152/#153 aprobaron la versión anterior de backend tras corregir fixtures, pero no validan esta segunda ronda. CI #158 fue interrumpida por un commit posterior; validación de HEAD pendiente.
+- H-05 continúa abierto; Room/outbox Android y SOS siguen pendientes.
