@@ -1,6 +1,6 @@
 """Verify a clean PostgreSQL database after applying the Alembic head revision.
 
-This is an integration smoke check, not a substitute for the full backend test suite.
+This integration smoke check complements (but does not replace) the backend test suite.
 """
 from __future__ import annotations
 
@@ -17,7 +17,8 @@ from sqlalchemy import inspect, text
 from app.db import Base, engine
 from app import models  # noqa: F401 - register all ORM tables
 
-EXPECTED_REVISION = "0005_sos_delivery_claim_lease"
+EXPECTED_REVISION = "0006_sos_delivery_claim_token"
+EXPECTED_CLAIM_TOKEN_INDEX = "ix_sos_notification_deliveries_claim_token"
 
 
 def main() -> None:
@@ -46,8 +47,32 @@ def main() -> None:
         column["name"]
         for column in inspector.get_columns("sos_notification_deliveries")
     }
-    if "claimed_at" not in delivery_columns:
-        raise SystemExit("Migration head is missing sos_notification_deliveries.claimed_at")
+    required_delivery_columns = {"claimed_at", "claim_token"}
+    missing_delivery_columns = sorted(required_delivery_columns - delivery_columns)
+    if missing_delivery_columns:
+        raise SystemExit(
+            "Migration head is missing sos_notification_deliveries columns: "
+            f"{missing_delivery_columns}"
+        )
+
+    delivery_indexes = inspector.get_indexes("sos_notification_deliveries")
+    claim_token_index = next(
+        (index for index in delivery_indexes
+         if index["name"] == EXPECTED_CLAIM_TOKEN_INDEX),
+        None,
+    )
+    if claim_token_index is None:
+        raise SystemExit(
+            f"Migration head is missing index {EXPECTED_CLAIM_TOKEN_INDEX}"
+        )
+    if claim_token_index.get("unique"):
+        raise SystemExit(
+            f"Index {EXPECTED_CLAIM_TOKEN_INDEX} must be non-unique"
+        )
+    if claim_token_index.get("column_names") != ["claim_token"]:
+        raise SystemExit(
+            f"Index {EXPECTED_CLAIM_TOKEN_INDEX} must cover only claim_token"
+        )
 
     def has_unique_constraint(table: str, expected_columns: set[str]) -> bool:
         constraints = inspector.get_unique_constraints(table)
@@ -94,6 +119,10 @@ def main() -> None:
     print(f"PostgreSQL server: {server_version}")
     print(f"Alembic revision: {revision}")
     print(f"Verified ORM tables: {len(expected_tables)}")
+    print(
+        "Verified SOS delivery lease columns and fencing-token index: "
+        f"{EXPECTED_CLAIM_TOKEN_INDEX}"
+    )
     print("PostgreSQL schema, required constraints, and transaction probe: SUCCESS")
 
 
