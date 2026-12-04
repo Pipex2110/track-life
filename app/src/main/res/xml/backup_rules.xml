@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <full-backup-content>
-    <!-- Session ciphertext is device-bound to an Android Keystore key and must not be restored. -->
+    <!-- Session credentials and location history must never leave this device via Auto Backup. -->
     <exclude domain="sharedpref" path="lifetrack_secure_session.xml" />
+    <exclude domain="database" path="." />
 </full-backup-content>
