@@ -419,7 +419,7 @@ Se implementó el bloque Android de retención local sobre la política A aproba
 - Retención local alineada a 90 días para `location_samples`.
 - Los viajes completados ya no se eliminan por antigüedad: permanecen en Room y conservan distancia, duración, velocidad media y máxima; se ponen a NULL las coordenadas de inicio/fin al vencer.
 - Se añadió mantenimiento transaccional que limpia GPS de la outbox tanto en estado PENDING como FAILED. Las ubicaciones sin timestamp válido se descartan; los lotes de ruta filtran puntos vencidos y se eliminan si no queda ninguno.
-- Los lotes de ruta nuevos incluyen `start_time_ms`; además, el mantenimiento resuelve el viaje padre para proteger lotes antiguos que no incluyan ese campo.
+- Para no alterar el contrato API de los lotes, el mantenimiento resuelve el viaje padre local a partir de `client_trip_id`, protegiendo también las operaciones históricas.
 - Los resúmenes de viajes vencidos permanecen en la cola con métricas, pero sin coordenadas. Las operaciones SOS y las operaciones no GPS no se modifican.
 - El OutboxSyncWorker vuelve a ejecutar la limpieza justo antes de enviar, para que un reintento offline no reintroduzca coordenadas vencidas.
 - Se programó `LocalRetentionWorker` mediante WorkManager cada 24 horas. No requiere sesión, permiso de ubicación ni TrackingService activo. El mismo mantenimiento sigue disponible durante el seguimiento.
