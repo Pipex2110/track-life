@@ -894,3 +894,15 @@ PR #3 sigue abierto y draft; main no se modifica, el PR no se fusiona y no se pu
 - PR #3 sigue draft, no fusionado. No se modificó `main` ni se publicó release.
 
 Este cierre solo aplica a H-05. No declara Life Track listo para producción ni sustituye pruebas físicas, staging, Firebase/FCM o SMTP reales.
+
+
+
+## H-04 — protección de workers SOS obsoletos (2026-12-04)
+
+- **Implementado en rama de integración; CI pendiente.**
+- Migración nueva: `0006_sos_delivery_claim_token`.
+- Se añadió un token UUID de fencing por reclamación. La escritura final del worker exige que el token siga vigente; ACK y resolución/cancelación lo invalidan.
+- Pruebas nuevas: worker obsoleto después de takeover y concurrencia PostgreSQL con dos sesiones independientes.
+- Semántica FCM documentada como at-least-once; no se afirma entrega exactly-once.
+- Próxima evidencia requerida: compileall, backend SQLite, Alembic desde base vacía y backend PostgreSQL. Después continuar con las pruebas controladas de SMTP/FCM reales sin credenciales productivas.
+- **H-04 permanece ABIERTO** hasta revisar resultados CI y completar la validación de proveedores externos.
