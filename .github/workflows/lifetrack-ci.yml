@@ -1,4 +1,4 @@
-name: Life Track CI
+name: Life Track Full CI
 
 on:
   push:
@@ -8,17 +8,82 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: lifetrack-full-ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  validate:
-    name: Validate workflow execution
+  preflight:
+    name: Verify complete source is present
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    outputs:
+      backend_present: ${{ steps.layout.outputs.backend_present }}
+      android_present: ${{ steps.layout.outputs.android_present }}
     steps:
       - name: Checkout source
         uses: actions/checkout@v4
-      - name: Confirm runner and repository
+      - name: Verify required project files
+        id: layout
+        shell: bash
         run: |
-          echo "Life Track CI is running."
-          echo "Commit: ${GITHUB_SHA}"
-          echo "Branch: ${GITHUB_REF_NAME}"
-          test -d .git
+          backend=true
+          android=true
+          test -f backend/requirements-dev.txt || backend=false
+          test -f backend/app/main.py || test -f backend/app/__init__.py || backend=false
+          test -d backend/tests || backend=false
+          test -f settings.gradle.kts || android=false
+          test -f app/build.gradle.kts || android=false
+          echo "backend_present=$backend" >> "$GITHUB_OUTPUT"
+          echo "android_present=$android" >> "$GITHUB_OUTPUT"
+          echo "Backend source complete: $backend"
+          echo "Android source complete: $android"
+          if [ "$backend" != true ] || [ "$android" != true ]; then
+            echo "::error::Full CI blocked: complete backend and Android source trees are not present in this Git branch."
+            echo "::error::Import and push the complete 0.32.19-dev source before expecting full tests to run."
+            exit 1
+          fi
+
+  backend-tests:
+    name: Backend pytest
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/requirements-dev.txt
+      - name: Install backend dependencies
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+      - name: Run backend test suite
+        working-directory: backend
+        env:
+          APP_ENV: test
+          SECRET_KEY: ci-only-not-for-production
+          DATABASE_URL: sqlite:///./ci-test.db
+        run: python -m pytest tests -q
+
+  android-build-and-unit-tests:
+    name: Android assembleDebug and unit tests
+    needs: preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build debug APK and run unit tests
+        run: gradle assembleDebug testDebugUnitTest
