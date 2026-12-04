@@ -722,3 +722,11 @@ No se modificó `main`, no se fusionó PR #3 y no se publicó release ni APK/AAB
 - No se modificó `main`, no se fusionó PR #3 y no se generó release oficial.
 
 **Validación:** cambios de Gradle/XML pendientes de CI sobre el commit que los contiene. No declarar H-02/H-03 cerrados hasta revisar el resultado automatizado y, para backup, una prueba real de comportamiento en dispositivo.
+
+---
+
+## 21. Validación automatizada del guard de Release — 2026-12-04
+
+Se incorpora al workflow de CI un job dedicado para probar la protección de configuración Release en dos rutas: rechazo por configuración ausente y aceptación con valores sintéticos completos. Se ejecuta `:app:preReleaseBuild` para verificar también la dependencia del guard, sin generar paquetes ni usar secretos reales.
+
+**Estado inicial de esta mejora:** workflow y documentación actualizados; resultado CI pendiente. H-02 permanece **MITIGADO EN CÓDIGO / VALIDACIÓN ESPECÍFICA PENDIENTE** hasta que el job nuevo termine correctamente. Los endpoints y credenciales reales de producción siguen pendientes de provisionamiento.
