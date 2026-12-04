@@ -1,25 +1,39 @@
-# Life Track — 0.32.1-dev
+# Life Track — 0.32.19-dev
 
-Aplicación de seguimiento familiar y ubicación compartida. El artefacto de desarrollo completo 0.32.1-dev se genera fuera de GitHub; el repositorio GitHub aún no contiene el árbol completo de código fuente.
+Aplicación Android nativa en Kotlin + Jetpack Compose con backend FastAPI/SQLAlchemy y PostgreSQL.
 
-## Estado de validación 0.32.1-dev (2026-12-03)
+> **Estado:** desarrollo. No es una versión estable ni está certificada para producción. El código de las entregas 0.32.16–0.32.19 se conserva en paquetes versionados; esta rama sincroniza primero la documentación de esas entregas. El árbol completo de código fuente aún debe importarse al repositorio.
 
-- Backend: 44/44 pruebas PASS en SQLite + FastAPI TestClient.
-- Cinco pruebas nuevas cubren aislamiento de ubicaciones por círculo, revocación de compartir, idempotencia de sync por usuario, reintentos de ubicación y emisión de tickets WebSocket.
-- La suite usa un adaptador temporal Argon2 externo al proyecto porque `pwdlib` no se pudo instalar por un fallo DNS. No equivale a validar con la dependencia oficial.
-- Sintaxis Python y YAML: PASS.
-- PostgreSQL 16, Docker, Gradle/Android, Firebase, SMTP, Proxmox y dispositivos físicos: pendientes.
+## Entregas documentadas
 
-## Documentación de esta versión
+- **0.32.16-dev:** CI y Firebase Test Lab instalan Gradle 8.9 directamente; los workflows dejan de depender del gradle-wrapper.jar ausente. No se ha ejecutado CI remoto.
+- **0.32.17-dev:** códigos OTP de verificación/recuperación almacenados con HMAC-SHA256 y comparación constante.
+- **0.32.18-dev:** validación estricta de coordenadas SOS, pares latitud/longitud, círculo positivo y mensajes no vacíos.
+- **0.32.19-dev:** HMAC OTP separado por usuario y propósito para evitar colisiones del índice único global.
 
-- `docs/VALIDACION_TECNICA_0.32.1-dev.md`: alcance, resultados, limitaciones y próximos pasos.
-- `docs/PRUEBAS.md`: matriz de pruebas.
-- `backend/tests/test_security_isolation.py`: cinco pruebas nuevas.
+Ver CHANGELOG.md y docs/RELEASES_0.32.16-0.32.19.md.
 
-## Pendiente de publicación Git
+## Estado de validación conocido de 0.32.19-dev
 
-La rama `develop` todavía no tiene el código fuente completo ni el workflow CI. En esta actualización se sincronizan los documentos y pruebas nuevas; el ZIP completo debe importarse como árbol de archivos para que GitHub Actions pueda ejecutarse sobre el proyecto. No se afirma que el proyecto esté publicado ni que Actions haya corrido.
+- Backend: 60 pruebas aprobadas en SQLite/TestClient con shim temporal externo para pwdlib. No equivale a validar la dependencia oficial ni Argon2 real.
+- Python compileall: PASS.
+- Workflows YAML: validación estática PASS.
+- Integridad de los ZIP: PASS.
+- Android Gradle build y pruebas Kotlin: pendientes.
+- PostgreSQL multi-instancia, Firebase real, SMTP, CI remoto y pruebas físicas: pendientes.
+- La cola SOS usa semántica at-least-once. FCM aceptado y ACK de la app no significan que una persona haya leído la alerta.
+
+## Limitaciones y seguridad
+
+- El limitador de autenticación y el hub WebSocket son locales por proceso; requieren coordinación compartida antes de escalar a varias instancias.
+- La outbox SOS y FOR UPDATE SKIP LOCKED requieren validación en PostgreSQL real.
+- No incluir credenciales, archivos .env, claves privadas ni google-services.json en el repositorio.
+- No declarar SOS como listo para producción hasta completar pruebas Android, Firebase, PostgreSQL y dispositivos reales.
+
+## Publicación Git
+
+La rama develop contenía solamente documentación parcial y pruebas seleccionadas, no el proyecto completo. Esta rama de sincronización documenta las entregas 0.32.16–0.32.19; la importación del árbol completo de código y los artefactos ZIP como releases es un paso separado que todavía no se ha completado. No se modifica main.
 
 ## Desarrollo
 
-Consulta `docs/DESPLIEGUE.md`, `docs/ANDROID.md` y `docs/PRUEBAS.md`. Cada versión debe documentar cambios, validaciones reales y pendientes.
+Consulta docs/PRUEBAS.md, docs/ARQUITECTURA.md, docs/ANDROID.md, docs/DESPLIEGUE.md y docs/SEGURIDAD_PRIVACIDAD.md.

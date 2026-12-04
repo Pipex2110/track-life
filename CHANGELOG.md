@@ -1,8 +1,35 @@
 # CHANGELOG — Life Track
 
+## 0.32.19-dev — aislamiento de hashes OTP por cuenta y propósito
+- El HMAC de códigos OTP incorpora user_id y purpose además del código, evitando hashes idénticos entre cuentas o flujos distintos bajo el índice único global.
+- Prueba unitaria para separación por secreto, cuenta y propósito.
+- Android versionCode=339; backend VERSION=0.32.19-dev.
+
+## 0.32.18-dev — validación estricta de coordenadas SOS
+- El endpoint SOS directo valida rangos geográficos, exige ambas coordenadas juntas o ninguna, limita circle_id a valores positivos y rechaza mensajes vacíos.
+- Se alinea la validación del endpoint directo con el contrato SOS sincronizado desde la cola offline.
+- Pruebas de esquema para coordenadas fuera de rango, pares incompletos, círculo inválido y mensaje vacío.
+- Android versionCode=338; backend VERSION=0.32.18-dev.
+
+## 0.32.17-dev — protección de códigos de verificación y recuperación
+- Los códigos de seis dígitos se almacenan como HMAC-SHA256 con clave derivada del secreto privado del servidor y separación de dominio.
+- La comparación usa hmac.compare_digest. Refresh tokens y tickets WebSocket conservan SHA-256 por su alta entropía.
+- Android versionCode=337; backend VERSION=0.32.17-dev.
+
+## 0.32.16-dev — CI Android independiente del Gradle Wrapper
+- CI puede iniciarse manualmente mediante workflow_dispatch.
+- CI y Firebase Test Lab instalan Gradle 8.9 directamente con gradle/actions/setup-gradle@v4 y ejecutan gradle sin depender del gradle-wrapper.jar ausente.
+- El wrapper local sigue pendiente de restauración y validación.
+- No se ejecutaron workflows remotos ni build Android.
+- Android versionCode=336; backend VERSION=0.32.16-dev.
+
+## 0.32.15-dev — robustez de entrega SOS y permisos independientes
+- Outbox SOS con estado processing, lease claimed_at, recuperación de reclamaciones abandonadas y FOR UPDATE SKIP LOCKED para PostgreSQL.
+- Reintentos de FCM sin ACK, hasta cinco intentos; protección contra carreras con ACK y cancelación/resolución.
+- Permiso de notificaciones independiente del permiso de ubicación y ACK vinculado a la cuenta destinataria.
+- 58 pruebas backend con shim temporal de pwdlib; migración 0005 validada en SQLite. Build Android, PostgreSQL real, FCM y dispositivos pendientes.
+
 ## 0.32.1-dev — 2026-12-03
 - Añadidas cinco pruebas adversariales de aislamiento, privacidad de ubicación, idempotencia de sync y tickets WebSocket.
-- Suite backend: 44/44 PASS en SQLite/TestClient con adaptador temporal Argon2 externo para suplir pwdlib ausente.
-- No se modificó lógica de producción.
-- PostgreSQL, Android/Gradle, Docker, Firebase, SMTP, Proxmox y pruebas físicas siguen pendientes.
-- Informe: docs/VALIDACION_TECNICA_0.32.1-dev.md
+- Suite backend: 44/44 PASS en SQLite/TestClient con adaptador temporal externo para pwdlib.
+- PostgreSQL, Android/Gradle, Docker, Firebase, SMTP, Proxmox y pruebas físicas pendientes.
