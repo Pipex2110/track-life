@@ -66,6 +66,11 @@ class LocalRetentionMaintenanceTest {
                 createdAt = now, accountId = "owner"
             ))
             db.syncOperationDao().enqueue(SyncOperationEntity(
+                operationId = "failed-expired-location", type = "location",
+                payloadJson = JSONObject().put("recorded_at", java.time.Instant.ofEpochMilli(cutoff - 1).toString()).toString(),
+                createdAt = now, attempts = 1, status = SyncOperationEntity.STATUS_FAILED, accountId = "owner"
+            ))
+            db.syncOperationDao().enqueue(SyncOperationEntity(
                 operationId = "sos-kept", type = "sos",
                 payloadJson = JSONObject().put("latitude", 9.9).put("longitude", -84.0).put("message", "help").toString(),
                 createdAt = now, accountId = "owner"
@@ -94,6 +99,7 @@ class LocalRetentionMaintenanceTest {
             assertEquals(8250.0, summary.getDouble("distance_meters"), 0.0)
             assertFalse(summary.has("start_latitude"))
             assertTrue(JSONObject(pending.getValue("sos-kept").payloadJson).has("latitude"))
+            assertFalse(db.syncOperationDao().failed("owner", 20).any { it.operationId == "failed-expired-location" })
         } finally {
             db.close()
         }
