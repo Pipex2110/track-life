@@ -235,6 +235,11 @@ jobs:
               raise SystemExit(f"Downgrade stopped at unexpected revision: {revision}")
           if "claim_token" in columns:
               raise SystemExit("Downgrade left claim_token behind")
+          indexes = {index["name"] for index in inspect(engine).get_indexes(
+              "sos_notification_deliveries"
+          )}
+          if "ix_sos_notification_deliveries_claim_token" in indexes:
+              raise SystemExit("Downgrade left the claim_token index behind")
           engine.dispose()
           print("SOS fencing migration downgrade: SUCCESS")
           PY
