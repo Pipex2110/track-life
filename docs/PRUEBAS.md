@@ -482,3 +482,39 @@ El commit `b018f797970008019831821e854cc65eb8e57e40` amplía las pruebas de SOS/
 - La prueba concurrente se omite explícitamente en SQLite y solo se ejecuta en PostgreSQL real.
 
 **Validación pendiente:** compileall, suite backend SQLite, migración Alembic desde base vacía y suite backend sobre PostgreSQL. No declarar H-04 cerrado hasta CI verde y revisión de logs. Servicios SMTP/FCM reales en entorno aislado continúan pendientes.
+
+
+## H-04 — validación PostgreSQL, migraciones y concurrencia (2026-12-04)
+
+**Estado:** backend SQLite y PostgreSQL validados en CI; H-04 continúa abierto exclusivamente por la integración controlada con proveedores SMTP/FCM reales. La validación Android global de estos runs seguía en ejecución al documentar esta actualización.
+
+### Evidencia sobre el commit `2f7b4ab0140c821f08f096b6865923a6b05a8f2b`
+
+- [CI push #296](https://github.com/Pipex2110/track-life/actions/runs/47441912841): backend SQLite, PostgreSQL + Alembic y Release configuration guard terminaron SUCCESS.
+- [CI pull request #297](https://github.com/Pipex2110/track-life/actions/runs/47441921781): backend SQLite, PostgreSQL + Alembic y Release configuration guard terminaron SUCCESS.
+- Backend SQLite: **72 passed, 4 skipped, 1 warning**. Los cuatro skips son las pruebas de concurrencia/estado durante envío que requieren PostgreSQL real.
+- Backend PostgreSQL 16: **76 passed, 1 warning**. Las pruebas PostgreSQL específicas sí se ejecutaron.
+- Los dos jobs PostgreSQL validaron el esquema con Alembic `0006_sos_delivery_claim_token`, 14 tablas ORM, columnas de lease/fencing, índice de `claim_token`, constraints únicos y transacción real.
+- La migración `0006` se probó en ambos sentidos: downgrade a `0005`, comprobación de eliminación de columna e índice `claim_token`, upgrade a head y nueva verificación del esquema.
+- Release configuration guard: escenario negativo y positivo SUCCESS en ambos runs.
+
+### Correcciones y cobertura añadida
+
+- `backend/scripts/verify_postgres.py` actualizado para esperar `0006` y validar `claim_token` (VARCHAR(36), nullable) y su índice no único.
+- Migración `0006` reforzada: columna e índice se inspeccionan de forma independiente; downgrade comprueba existencia antes de eliminar.
+- CI añade prueba de downgrade/re-upgrade y comprueba que no quede el índice tras downgrade.
+- El worker ahora recupera filas antiguas `processing` cuyo `claimed_at` sea NULL. Antes, la comparación `NULL <= lease_expired` no era verdadera en SQL y esas filas podían quedar bloqueadas indefinidamente.
+- Prueba parametrizada para lease vencida y lease heredada sin timestamp.
+- Prueba PostgreSQL de takeover real: el segundo worker recupera una lease vencida mientras el primer proveedor sigue bloqueado; el worker obsoleto no altera el estado ni elimina tokens FCM inválidos.
+- Prueba PostgreSQL de dos workers que verifica que una lease activa no genera un segundo envío.
+- Pruebas PostgreSQL parametrizadas para ACK y resolución mientras el envío está en curso; el worker antiguo no puede revertir la transición ni ejecutar efectos secundarios sobre tokens.
+- Las pruebas de adaptadores SMTP/FCM con mocks permanecen como pruebas de contrato; no equivalen a un envío real a proveedores externos.
+- Se conserva la semántica FCM **at-least-once**. No se promete exactly-once; los clientes deben deduplicar por `event_id`.
+
+### Pendientes y límites
+
+- SMTP real: pendiente de prueba en un entorno aislado con servidor/cuenta de prueba.
+- FCM real: pendiente de proyecto Firebase de staging y credenciales de servicio de prueba. No se utilizaron credenciales productivas ni se simularon resultados reales.
+- Android CI en los runs #296/#297: seguía en ejecución al momento de esta actualización; consultar los jobs antes de declarar CI global SUCCESS.
+- Advertencia no bloqueante observada en backend: deprecación de `anyio.abc.BlockingPortal` referenciada por Starlette TestClient. No se ocultó ni se suprimió.
+- H-04 no se declara cerrado hasta ejecutar y revisar SMTP/FCM reales en staging y obtener CI global final sobre el commit de integración.

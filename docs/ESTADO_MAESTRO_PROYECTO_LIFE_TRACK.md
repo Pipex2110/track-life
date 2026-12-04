@@ -906,3 +906,39 @@ Este cierre solo aplica a H-05. No declara Life Track listo para producción ni 
 - Semántica FCM documentada como at-least-once; no se afirma entrega exactly-once.
 - Próxima evidencia requerida: compileall, backend SQLite, Alembic desde base vacía y backend PostgreSQL. Después continuar con las pruebas controladas de SMTP/FCM reales sin credenciales productivas.
 - **H-04 permanece ABIERTO** hasta revisar resultados CI y completar la validación de proveedores externos.
+
+
+## H-04 — actualización de auditoría y validación (2026-12-04)
+
+**Estado actual: VALIDADO EN CI PARA POSTGRESQL/ALEMBIC Y CONCURRENCIA; ABIERTO POR PROVEEDORES EXTERNOS.**
+
+HEAD de código validado: `2f7b4ab0140c821f08f096b6865923a6b05a8f2b`.
+
+### Evidencia
+
+- CI push #296: [run 47441912841](https://github.com/Pipex2110/track-life/actions/runs/47441912841).
+- CI pull request #297: [run 47441921781](https://github.com/Pipex2110/track-life/actions/runs/47441921781).
+- En ambos runs: backend SQLite SUCCESS (72 passed, 4 skipped, 1 warning), PostgreSQL + Alembic SUCCESS (76 passed, 1 warning), Release guard SUCCESS.
+- PostgreSQL 16 aplicó migraciones desde base vacía hasta `0006_sos_delivery_claim_token`; verificador confirmó 14 tablas, constraints únicos, columnas `claimed_at`/`claim_token`, índice de fencing y transacción.
+- El workflow ejecutó downgrade a `0005`, confirmó que desaparecieron la columna y el índice `claim_token`, volvió a aplicar `upgrade head` y verificó el esquema final.
+- Las pruebas específicas PostgreSQL cubren takeover de lease real, worker obsoleto, no duplicación durante lease activa, ACK y resolución concurrentes durante el envío y protección de efectos secundarios FCM.
+- Se detectó y corrigió un caso de recuperación heredada: filas `processing` con `claimed_at IS NULL` ahora se consideran recuperables. Se añadieron casos parametrizados para lease vencida y timestamp ausente.
+
+### Correcciones principales
+
+- `backend/scripts/verify_postgres.py`: actualizado al head Alembic `0006`, validando tipo, nulabilidad e índice de fencing.
+- `backend/alembic/versions/0006_sos_delivery_claim_token.py`: upgrade/downgrade tolerantes a columna/índice ya existentes o ausentes.
+- `.github/workflows/ci.yml`: verificación de ida y vuelta de la migración, incluida la ausencia del índice tras downgrade.
+- `backend/app/main.py`: recuperación de filas `processing` con lease vencida o timestamp NULL.
+- `backend/tests/test_circle_and_sos_api.py`: pruebas de takeover real, ACK/resolución en vuelo, protección de tokens inválidos y recuperación de filas heredadas.
+
+### Pendientes explícitos
+
+1. SMTP real en servidor/cuenta de pruebas aislada.
+2. FCM real en proyecto Firebase de staging con credenciales de servicio de pruebas.
+3. Revisar y registrar el resultado final del job Android de los runs #296/#297; no atribuir SUCCESS mientras siga ejecutándose.
+4. Registrar nueva evidencia después de las pruebas de proveedores externos.
+
+Los tests de adaptadores SMTP/FCM existentes usan mocks y validan contratos, errores y lotes; no constituyen evidencia de entrega real. No se utilizaron secretos de producción. La advertencia AnyIO/Starlette se mantiene visible como deuda de dependencia, no como fallo funcional.
+
+H-04 no habilita despliegue multiworker ni cambia la restricción operativa H-01. PR #3 sigue draft y sin fusionar; `main` no se modificó y no se publicó release.
