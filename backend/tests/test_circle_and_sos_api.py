@@ -279,7 +279,12 @@ def test_sos_outbox_stale_worker_cannot_overwrite_reclaimed_delivery(
 ):
     """A worker whose fencing token was replaced cannot persist its FCM result."""
     from datetime import datetime, timezone
+    import pytest
     from app import main, models
+    from app.db import engine
+
+    if engine.dialect.name != "postgresql":
+        pytest.skip("La prueba de takeover requiere sesiones PostgreSQL independientes")
 
     sender, recipient = user_factory(), user_factory()
     circle = circle_factory(owner_id=sender.id)
