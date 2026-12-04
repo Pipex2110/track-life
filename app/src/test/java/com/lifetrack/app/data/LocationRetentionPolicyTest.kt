@@ -76,4 +76,12 @@ class LocationRetentionPolicyTest {
         val route = operation("route_points", JSONObject().put("points", points))
         assertNull(LocationRetentionPolicy.sanitize(route, cutoff))
     }
+
+    @Test fun recentPointCannotReviveAnExpiredParentTrip() {
+        val points = JSONArray().put(JSONObject().put("recorded_at_ms", cutoff + 1).put("latitude", 9.9))
+        val route = operation("route_points", JSONObject()
+            .put("start_time_ms", cutoff - 1)
+            .put("points", points))
+        assertNull(LocationRetentionPolicy.sanitize(route, cutoff))
+    }
 }
