@@ -94,3 +94,11 @@ Los cambios se agrupan por versión. Los elementos de Unreleased son documentaci
 - Aclarado que los valores sintéticos no validan servicios reales ni habilitan una publicación Release.
 - Documentado el estado actualizado de H-02 (mitigado en código; staging real pendiente) y H-03 (reglas de backup implementadas; prueba física pendiente).
 - Continuidad de auditoría priorizada: H-01 (restricción de una instancia/proceso y estado en memoria), H-04 (PostgreSQL/Alembic/servicios externos) y H-05 (retención e historial).
+
+
+## Unreleased — contención operativa de H-01 (2026-12-04)
+
+- Fijado Uvicorn en un worker en el Dockerfile para mantener el estado local de rate limiting y WebSocket consistente.
+- Asignado nombre de contenedor fijo al servicio API de Compose para impedir el escalado del servicio mediante `docker compose --scale`.
+- Añadido un guard estático al job backend de CI para verificar ambas restricciones.
+- H-01 permanece abierto: esta medida no habilita múltiples réplicas ni sustituye Redis/broker compartido. Validación CI pendiente.
