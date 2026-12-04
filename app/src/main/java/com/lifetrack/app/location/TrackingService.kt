@@ -146,7 +146,7 @@ class TrackingService : Service() {
     override fun onCreate() {
         super.onCreate()
         locationClient = LocationServices.getFusedLocationProviderClient(this)
-        activityClient = ActivityRecognitionClient(this)
+        activityClient = LocationServices.getActivityRecognitionClient(this)
         db = LifeTrackDatabase.create(this)
         stateStore = ActivityStateStore(this)
         sessionStore = SessionStore(this)
