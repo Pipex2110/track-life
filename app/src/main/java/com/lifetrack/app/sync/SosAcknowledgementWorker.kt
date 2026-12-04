@@ -5,6 +5,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.lifetrack.app.BuildConfig
 import com.lifetrack.app.account.LifeTrackApi
+import com.lifetrack.app.account.AccessTokenClaims
 import com.lifetrack.app.account.SessionStore
 import com.lifetrack.app.account.isUnauthorized
 import kotlinx.coroutines.Dispatchers
