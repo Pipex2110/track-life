@@ -53,3 +53,16 @@ Este registro resume decisiones que afectan arquitectura, seguridad, producto o 
 - **Áreas/documentos afectados:**
 - **Evidencia o enlaces:**
 ```
+
+
+### DEC-006 — Alcance aprobado del Roadmap Maestro 1.1
+
+- **Fecha:** 2026-12-04.
+- **Estado:** aceptada.
+- **Contexto y problema:** fijar el alcance del trabajo restante y evitar ambigüedad sobre profundidad visual, cobertura funcional y formatos de distribución.
+- **Alternativas consideradas:** revisión visual limitada o completa; completar solo funciones existentes o todo el alcance previsto; APK, AAB o ambos.
+- **Decisión:** el propietario aprueba el Roadmap Maestro Life Track 1.1 con auditoría visual completa de todas las pantallas y flujos; alcance funcional completo para implementar, corregir y perfeccionar todas las funciones previstas; y distribución APK firmada para distribución directa más AAB para Google Play.
+- **Consecuencias:** establece un alcance integral y criterios claros; requiere más auditoría, pruebas y preparación. La aprobación del roadmap no significa que las funciones estén implementadas ni que Google Play haya aprobado la aplicación.
+- **Riesgos y mitigaciones:** controlar el alcance mediante fases y criterios de salida; no marcar tareas sin evidencia; separar generación de paquetes de publicación efectiva.
+- **Áreas/documentos afectados:** `docs/ROADMAP.md`, estado maestro, pruebas, changelog y expediente de versión.
+- **Evidencia:** [Roadmap Maestro 1.1](ROADMAP.md); aprobación del propietario del 2026-12-04.
