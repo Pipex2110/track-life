@@ -674,3 +674,35 @@ Se configura Robolectric para descargar sus artefactos runtime desde el mirror G
 Validar el job Android afectado en el nuevo commit. El job backend no necesita repetirse por un cambio exclusivo de configuración Android; sin embargo, si el workflow completo se dispara por el evento push/PR, registrar su resultado sin confundirlo con una necesidad técnica de repetir backend. Lint, APK y pruebas instrumentadas deben ejecutarse después de que las unitarias pasen.
 
 No se modifica main, no se fusiona PR #3 y no se publica release.
+
+
+---
+
+## 19. Cierre de estabilización automatizada — CI #79 (2026-12-04)
+
+**Run:** [47412765483](https://github.com/Pipex2110/track-life/actions/runs/47412765483)  
+**Commit probado:** `0c25d7865e3396b24d68fbbad19c4e3b420f4877`  
+**Rama:** `import/0.32.19-dev-integrated`  
+**Resultado global:** **SUCCESS**. Los jobs Android y backend finalizaron con `success`.
+
+### Evidencia confirmada
+- Backend: instalación de dependencias, `compileall` y `pytest` completados satisfactoriamente.
+- Android unit tests: SUCCESS.
+- Android Lint: SUCCESS.
+- `:app:assembleDebug`: SUCCESS; APK debug construido.
+- `:app:assembleDebugAndroidTest`: SUCCESS; APK instrumentado construido.
+- KVM/diagnóstico y arranque del emulador: SUCCESS.
+- Smoke test instrumentado mediante `:app:connectedDebugAndroidTest` en emulador API 35: SUCCESS.
+- Ambos jobs terminaron correctamente; el run global concluyó `completed / success`.
+
+**Incidencia Robolectric:** la mitigación de repositorio alternativo queda validada por esta ejecución: las pruebas unitarias Android pasaron en el commit indicado. No se modificaron tests, aserciones ni versiones para conseguirlo.
+
+### Estado del roadmap
+- **Fase 0 — Estabilización y calidad de compilación: APROBADA para el alcance automatizado de CI #79 y el commit probado.**
+- No equivale a completar fases 1–12 ni a certificar producción.
+- La auditoría integral de arquitectura/código y seguridad/privacidad continúa pendiente.
+- PostgreSQL real, migraciones reales, FCM, SMTP, pruebas físicas, backups, rendimiento e infraestructura siguen pendientes/no verificados según sus respectivas matrices.
+
+Los registros anteriores que indicaban CI pendiente o emulador bloqueado describen el estado histórico de sus commits; quedan superados para la validación automatizada actual por CI #79, sin borrar ese historial.
+
+No se modificó `main`, no se fusionó PR #3 y no se publicó release ni APK/AAB oficial.
