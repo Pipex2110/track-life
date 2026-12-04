@@ -279,3 +279,21 @@ Registrar el run ID, commit y conclusión del job antes de cambiar el estado de 
 4. Ejecutar pruebas físicas de backup/device transfer cuando haya dispositivos disponibles.
 5. Validar configuración real de staging sin incorporar secretos al repositorio.
 
+
+---
+
+## 12. Guard operativo H-01 — despliegue API de una instancia/proceso
+
+Cambio aplicado en la rama de trabajo:
+- `backend/Dockerfile` fija explícitamente Uvicorn en `--workers 1`.
+- `docker-compose.yml` asigna `container_name: lifetrack-api`, evitando escalar ese servicio con `docker compose --scale api=N`.
+- El job backend de CI comprueba ambas restricciones mediante un guard estático.
+
+**Estado de validación:** PENDIENTE de la ejecución CI disparada por este cambio. El guard solo se marca aprobado cuando el job backend correspondiente finalice correctamente.
+
+Límites:
+- Esto protege el camino de despliegue definido por Dockerfile + Docker Compose del repositorio.
+- No impide que un operador cree contenedores manuales, utilice otro orquestador o conecte varias instancias a bases distintas.
+- No habilita escalado horizontal. Rate limiter y WebSocket continúan usando memoria local.
+- Antes de escalar se requiere estado compartido para rate limiting y un broker/pub-sub para eventos WebSocket, con pruebas de integración entre instancias.
+
