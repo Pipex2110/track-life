@@ -1,7 +1,7 @@
 """Limpieza periódica de datos vencidos. Se ejecuta al arrancar y luego cada N minutos."""
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import delete
+from sqlalchemy import delete, exists, or_, select
 from sqlalchemy.orm import Session
 
 from . import models
@@ -43,8 +43,20 @@ def purge_expired(db: Session, now: datetime | None = None) -> dict[str, int]:
     # La política de ubicación también gobierna la retención de rutas detalladas.
     if settings.location_retention_days > 0:
         route_cutoff_ms = int((now - timedelta(days=settings.location_retention_days)).timestamp() * 1000)
+        # Purge by point timestamp AND by parent trip age. A route belonging to
+        # an expired trip must not survive merely because a malformed/late point
+        # carries a newer timestamp. Correlation includes user_id because
+        # client_trip_id is scoped to the owner, not globally unique.
+        expired_parent_trip = exists(select(1).where(
+            models.TripSummary.user_id == models.TripRoutePoint.user_id,
+            models.TripSummary.client_trip_id == models.TripRoutePoint.client_trip_id,
+            models.TripSummary.start_time_ms < route_cutoff_ms,
+        ))
         counts["trip_route_points"] = db.execute(
-            delete(models.TripRoutePoint).where(models.TripRoutePoint.recorded_at_ms < route_cutoff_ms)
+            delete(models.TripRoutePoint).where(or_(
+                models.TripRoutePoint.recorded_at_ms < route_cutoff_ms,
+                expired_parent_trip,
+            ))
         ).rowcount or 0
 
         # Mantener métricas del viaje, eliminando únicamente coordenadas precisas.
