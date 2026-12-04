@@ -128,3 +128,42 @@ jobs:
             app/build/reports/tests/**
             app/build/reports/lint-results-debug.html
           if-no-files-found: ignore
+
+  release-config-validation:
+    name: Release configuration guard (negative + positive)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - name: Configure Gradle and validate Wrapper
+        uses: gradle/actions/setup-gradle@v4
+      - name: Verify release is blocked when configuration is missing
+        shell: bash
+        run: |
+          set -euo pipefail
+          log_file="$(mktemp)"
+          if ./gradlew :app:preReleaseBuild --no-daemon --stacktrace >"$log_file" 2>&1; then
+            cat "$log_file"
+            echo "::error::Release guard unexpectedly accepted missing configuration."
+            exit 1
+          fi
+          if ! grep -F "Release blocked: define LIFETRACK_API_URL" "$log_file"; then
+            cat "$log_file"
+            echo "::error::Release failed, but not for the expected missing-API configuration guard."
+            exit 1
+          fi
+          echo "Confirmed: release build is blocked when production configuration is absent."
+      - name: Verify release configuration accepts complete synthetic values
+        run: >-
+          ./gradlew
+          -PLIFETRACK_API_URL=https://staging.example.test
+          -PMAPS_API_KEY=synthetic-maps-key-for-validation-only
+          -PFIREBASE_API_KEY=synthetic-firebase-api-key
+          -PFIREBASE_APP_ID=1:1234567890:android:synthetic
+          -PFIREBASE_PROJECT_ID=lifetrack-validation-only
+          -PFIREBASE_SENDER_ID=1234567890
+          :app:preReleaseBuild --no-daemon --stacktrace
