@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
 import secrets
 import sys
 import uuid
@@ -25,7 +24,7 @@ from app.config import settings  # noqa: E402
 def _require_opt_in(args: argparse.Namespace) -> str:
     if settings.environment.strip().lower() != "staging":
         raise SystemExit("BLOCKED: ENVIRONMENT must be exactly 'staging'.")
-    if os.getenv("LIFETRACK_ALLOW_REAL_PROVIDER_TESTS", "").strip().lower() != "yes":
+    if settings.lifetrack_allow_real_provider_tests.strip().lower() != "yes":
         raise SystemExit("BLOCKED: set LIFETRACK_ALLOW_REAL_PROVIDER_TESTS=yes in the local staging environment.")
     if not args.confirm_send:
         raise SystemExit("BLOCKED: pass --confirm-send to authorize this one provider test.")
@@ -33,10 +32,10 @@ def _require_opt_in(args: argparse.Namespace) -> str:
 
 
 def _run_smtp(test_id: str) -> None:
-    recipient = os.getenv("LIFETRACK_TEST_EMAIL_TO", "").strip()
+    recipient = (settings.lifetrack_test_email_to or "").strip()
     allowlist = {
         item.strip().lower()
-        for item in os.getenv("LIFETRACK_TEST_EMAIL_ALLOWLIST", "").split(",")
+        for item in settings.lifetrack_test_email_allowlist.split(",")
         if item.strip()
     }
     if not recipient or recipient.lower() not in allowlist:
@@ -59,8 +58,8 @@ def _run_smtp(test_id: str) -> None:
 
 
 def _run_fcm(test_id: str) -> None:
-    token = os.getenv("LIFETRACK_TEST_FCM_TOKEN", "").strip()
-    expected_project = os.getenv("LIFETRACK_TEST_FIREBASE_PROJECT_ID", "").strip()
+    token = (settings.lifetrack_test_fcm_token or "").strip()
+    expected_project = (settings.lifetrack_test_firebase_project_id or "").strip()
     credential_path = settings.firebase_service_account_path
     if not token:
         raise SystemExit("BLOCKED: LIFETRACK_TEST_FCM_TOKEN is required.")
