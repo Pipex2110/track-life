@@ -271,3 +271,113 @@ def test_sos_outbox_reclaims_expired_processing_lease(client, db_session, user_f
     assert main._process_sos_notification_outbox() == 1
     assert row.status == "sent"
     assert row.claimed_at is None
+
+
+def test_sos_outbox_stale_worker_cannot_overwrite_reclaimed_delivery(
+    client, db_session, user_factory, circle_factory, membership_factory,
+    auth_headers, monkeypatch,
+):
+    """A worker whose fencing token was replaced cannot persist its FCM result."""
+    from datetime import datetime, timezone
+    from app import main, models
+
+    sender, recipient = user_factory(), user_factory()
+    circle = circle_factory(owner_id=sender.id)
+    membership_factory(circle_id=circle.id, user_id=sender.id, role="owner")
+    membership_factory(circle_id=circle.id, user_id=recipient.id, role="member")
+    db_session.add(models.DeviceToken(
+        user_id=recipient.id, token="fcm-token-stale-worker", platform="android"
+    ))
+    db_session.commit()
+    monkeypatch.setattr("app.main.hub.broadcast", AsyncMock())
+    created = client.post(
+        "/sos", headers=auth_headers(sender),
+        json={"circle_id": circle.id, "message": "Prueba de fencing"},
+    )
+    assert created.status_code == 201
+
+    replacement_token = "replacement-worker-claim"
+
+    def provider_accepts_after_lease_takeover(*args, **kwargs):
+        # Simulate a second worker reclaiming the expired lease while the first
+        # worker is blocked inside the external provider call.
+        with main.SessionLocal() as takeover_db:
+            row = takeover_db.query(models.SosNotificationDelivery).filter_by(
+                event_id=created.json()["id"], recipient_user_id=recipient.id
+            ).one()
+            row.status = "processing"
+            row.claimed_at = datetime.now(timezone.utc)
+            row.claim_token = replacement_token
+            takeover_db.commit()
+        return 1, []
+
+    monkeypatch.setattr("app.main.send_fcm", provider_accepts_after_lease_takeover)
+    assert main._process_sos_notification_outbox() == 0
+
+    row = db_session.query(models.SosNotificationDelivery).filter_by(
+        event_id=created.json()["id"], recipient_user_id=recipient.id
+    ).one()
+    db_session.refresh(row)
+    assert row.status == "processing"
+    assert row.claim_token == replacement_token
+    assert row.sent_at is None
+    assert row.attempts == 0
+
+
+def test_sos_outbox_postgres_workers_do_not_send_same_active_claim(
+    client, db_session, user_factory, circle_factory, membership_factory,
+    auth_headers, monkeypatch,
+):
+    """Exercise SKIP LOCKED/lease behavior with independent PostgreSQL sessions."""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    import pytest
+    from app import main, models
+    from app.db import engine
+
+    if engine.dialect.name != "postgresql":
+        pytest.skip("La prueba concurrente requiere PostgreSQL real")
+
+    sender, recipient = user_factory(), user_factory()
+    circle = circle_factory(owner_id=sender.id)
+    membership_factory(circle_id=circle.id, user_id=sender.id, role="owner")
+    membership_factory(circle_id=circle.id, user_id=recipient.id, role="member")
+    db_session.add(models.DeviceToken(
+        user_id=recipient.id, token="fcm-token-concurrent", platform="android"
+    ))
+    db_session.commit()
+    monkeypatch.setattr("app.main.hub.broadcast", AsyncMock())
+    created = client.post(
+        "/sos", headers=auth_headers(sender),
+        json={"circle_id": circle.id, "message": "Prueba concurrente"},
+    )
+    assert created.status_code == 201
+
+    provider_entered = Event()
+    release_provider = Event()
+    provider_calls = []
+
+    def blocking_provider(*args, **kwargs):
+        provider_calls.append(1)
+        provider_entered.set()
+        assert release_provider.wait(timeout=10), "Timeout esperando liberar proveedor simulado"
+        return 1, []
+
+    monkeypatch.setattr("app.main.send_fcm", blocking_provider)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        first = pool.submit(main._process_sos_notification_outbox)
+        assert provider_entered.wait(timeout=10), "El primer worker no reclamó la entrega"
+        second = pool.submit(main._process_sos_notification_outbox)
+        second_result = second.result(timeout=10)
+        release_provider.set()
+        first_result = first.result(timeout=10)
+
+    assert second_result == 0
+    assert first_result == 1
+    assert len(provider_calls) == 1
+    row = db_session.query(models.SosNotificationDelivery).filter_by(
+        event_id=created.json()["id"], recipient_user_id=recipient.id
+    ).one()
+    db_session.refresh(row)
+    assert row.status == "sent"
+    assert row.claim_token is None
