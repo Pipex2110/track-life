@@ -234,3 +234,48 @@ El workflow incorpora el job **Release configuration guard (negative + positive)
 | Conectividad API/Maps/FCM | NO VERIFICADA | Los valores sintéticos no prueban servicios externos |
 
 Registrar el run ID, commit y conclusión del job antes de cambiar el estado de esta matriz. No marcar configuración real de producción como completa por aprobar con valores sintéticos.
+
+
+---
+
+## 11. Evidencia de validación Release y remediaciones H-02/H-03 — CI #106 (2026-12-04)
+
+- Run: [GitHub Actions #106 / 47417265627](https://github.com/Pipex2110/track-life/actions/runs/47417265627).
+- Commit probado: `cc2486e7bb8e18ddaed2cc93324f50ddafe58521`.
+- Rama: `import/0.32.19-dev-integrated`.
+- Estado global: **COMPLETED / SUCCESS**; 3 jobs de 3 completados correctamente.
+
+| Job / control | Resultado | Qué demuestra |
+|---|---|---|
+| Backend | SUCCESS | Instalación, compileall y pytest completados. |
+| Android | SUCCESS | Unit tests, Lint, build APK debug, build APK AndroidTest y smoke test instrumentado en emulador API 35 completados. |
+| Release guard — escenario negativo | SUCCESS | `:app:preReleaseBuild` se bloqueó al faltar configuración requerida, con el mensaje esperado para `LIFETRACK_API_URL`. |
+| Release guard — escenario positivo | SUCCESS | La validación aceptó un conjunto completo de valores sintéticos de prueba. |
+
+### Interpretación y límites
+
+- La validación negativa confirma el comportamiento fail-closed del guard para el requisito de API ausente.
+- La validación positiva usa exclusivamente valores sintéticos; **no** acredita credenciales, endpoints ni servicios reales de staging o producción.
+- No se generó ni publicó un APK/AAB Release firmado.
+- La ejecución automatizada valida la compilación debug y las reglas de recursos Android; no sustituye una prueba física de backup, restauración o transferencia de dispositivo.
+- No se publican nuevos conteos de pruebas porque el resumen de ejecución consultado no proporcionó un conteo verificable para este run.
+- Run #106 es evidencia del commit exacto indicado; los resultados históricos de otras ejecuciones se conservan y no se atribuyen a este commit.
+
+### Estado actualizado de remediaciones y pendientes
+
+| Hallazgo / control | Estado | Pendiente |
+|---|---|---|
+| H-02 — configuración Release incompleta | MITIGADO EN CÓDIGO; guard automatizado APROBADO | Configuración real y prueba segura con staging; secretos fuera de Git. |
+| H-03 — backup de base Room | REGLAS IMPLEMENTADAS; build Android CI APROBADO | Prueba física de backup/restore/device-transfer y comprobación del flujo de sincronización autorizada. |
+| H-01 — estado local de rate limiter y WebSocket | ABIERTO | Restringir formalmente a una instancia/proceso hasta incorporar almacenamiento y pub/sub compartidos. |
+| H-04 — PostgreSQL, migraciones y servicios externos | ABIERTO | CI con PostgreSQL real/Alembic; contratos y pruebas de integración de SMTP/FCM. |
+| H-05 — retención e historial | ABIERTO | Verificar purga de 90 días y documentar/validar semántica de sharing, exportación y borrado. |
+
+### Próxima secuencia
+
+1. Resolver H-01 como restricción de despliegue de una instancia/proceso y añadir un control que impida declarar soporte multiworker/multirréplica antes de Redis/broker compartido.
+2. Añadir validación PostgreSQL real y migraciones Alembic para H-04.
+3. Revisar job y pruebas de retención para H-05.
+4. Ejecutar pruebas físicas de backup/device transfer cuando haya dispositivos disponibles.
+5. Validar configuración real de staging sin incorporar secretos al repositorio.
+
