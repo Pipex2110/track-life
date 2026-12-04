@@ -1,0 +1,490 @@
+# Life Track — Estado maestro del proyecto y plan integral
+
+**Fecha de actualización:** 2026-12-04  
+**Repositorio:** https://github.com/Pipex2110/track-life  
+**Rama de trabajo:** `import/0.32.19-dev-integrated`  
+**Versión de código importada:** `0.32.19-dev`  
+**VersionCode:** `339`  
+**VersionName:** `0.32.19-dev`  
+**Estado global:** desarrollo activo; NO listo para producción ni para publicación oficial.
+
+> Este documento es el registro maestro de continuidad. Distingue hechos comprobados, trabajo realizado, validaciones pendientes, riesgos y decisiones de producto. Una tarea no se considera terminada por estar programada en CI: debe existir evidencia de ejecución satisfactoria.
+
+---
+
+## 1. Reglas de trabajo y protección del repositorio
+
+1. Todo el trabajo técnico actual se realiza en `import/0.32.19-dev-integrated`.
+2. La rama `main` debe permanecer intacta. No modificarla ni fusionar cambios sin autorización explícita del propietario.
+3. El PR #3 continúa como propuesta de integración; no fusionarlo hasta completar auditoría, CI y criterios de aceptación.
+4. No publicar APK oficial, versión etiquetada ni release de producción antes de completar los controles de este documento.
+5. Nunca declarar una prueba, compilación, despliegue o integración como exitosa sin evidencia verificable (GitHub Actions, logs, artefactos o pruebas reproducibles).
+6. No subir secretos, tokens, contraseñas, claves privadas, archivos `.env`, cuentas de servicio Firebase ni credenciales.
+7. Los cambios deben ser pequeños, revisables, documentados y acompañados de pruebas pertinentes.
+8. Priorizar corrección y calidad sobre velocidad o incorporación de nuevas funciones.
+9. Las decisiones que afectan privacidad, retención o comportamiento de seguimiento deben confirmarse con el propietario; no tomar decisiones silenciosas.
+10. Mantener la app en español y respetar la identidad visual aprobada.
+
+## 2. Resumen ejecutivo del estado
+
+### Comprobado en el repositorio / historial disponible
+
+- El código fuente de la versión `0.32.19-dev` se importó a la rama de trabajo.
+- La rama de trabajo incluye Android y backend, además de la configuración de CI.
+- Se añadió el Gradle Wrapper que faltaba y se fijó Gradle 8.9 con checksum de distribución.
+- La CI usa Java 17 y Android SDK 35 para Android; Python 3.12 para backend.
+- CI ejecuta compilación de sintaxis Python y pruebas backend.
+- CI está configurada para pruebas unitarias Android, Android Lint, APK debug, APK de instrumentación y prueba instrumentada en emulador API 35.
+- Las ejecuciones recientes de CI correspondientes al commit `a9492d65c512b89f3b1ecaa4d970cc9210178ec0` informaron backend exitoso y pruebas unitarias Android exitosas.
+- En esas mismas ejecuciones, Android Lint estaba todavía en ejecución al momento de esta actualización; por tanto no se puede declarar aprobado.
+- La compilación APK, el APK de instrumentación y el smoke test en emulador aún no habían comenzado en esas ejecuciones al momento de la última consulta.
+- No se han realizado pruebas en teléfonos físicos.
+- Existe una auditoría técnica inicial en `docs/AUDITORIA_TECNICA_0.32.19.md`.
+
+### No demostrado todavía
+
+- Que Lint esté completamente limpio.
+- Que el APK debug compile correctamente en el commit actual.
+- Que el APK de instrumentación compile.
+- Que la prueba instrumentada en emulador pase.
+- Que el backend funcione sobre PostgreSQL real con migraciones.
+- Que Firebase, FCM, SMTP, Maps y API real estén configurados y probados.
+- Que el seguimiento en segundo plano funcione de forma fiable en teléfonos reales.
+- Que el comportamiento de batería, permisos, reinicios, pérdida de red y revocación de permisos sea correcto.
+- Que la app esté lista para producción, publicación o uso crítico de SOS.
+
+## 3. Repositorio, ramas y Pull Requests
+
+- Repositorio: [Pipex2110/track-life](https://github.com/Pipex2110/track-life)
+- Rama activa: `import/0.32.19-dev-integrated`
+- PR #3: [Importar código completo 0.32.19-dev y validar CI](https://github.com/Pipex2110/track-life/pull/3)
+  - Base: `develop`
+  - Head: `import/0.32.19-dev-integrated`
+  - Se abrió como WIP/draft.
+  - Al crearse se reportaron 128 archivos modificados, +8970/-19.
+  - No fusionar hasta cerrar auditoría y validaciones.
+- PR #1: draft, base `develop`, head `sync/0.32.16-0.32.19-dev`, documentación.
+- PR #2: draft, base `develop`, head `automation/bootstrap-ci`.
+- `main`: protegida por regla de trabajo; no modificar ni fusionar sin permiso explícito.
+
+El ZIP de origen se transfirió por Codespaces y se sincronizó su contenido. No se debe versionar el ZIP dentro del repositorio. SHA-256 del ZIP de origen registrado: `9774a558a2c5fde03a89e3e01d706a613c4c18bd279d1c4f380eabc8dc985101`.
+
+## 4. Arquitectura y tecnología identificadas
+
+### Android
+
+- Kotlin.
+- Jetpack Compose.
+- Room para persistencia local.
+- WorkManager para trabajo diferido.
+- OkHttp para comunicación HTTP.
+- Google Maps Compose.
+- Firebase Cloud Messaging.
+- minSdk 26.
+- compileSdk / targetSdk 35.
+- Java/Kotlin bytecode 17.
+- Configuración Android Gradle Plugin 8.7.3 y Kotlin 2.0.21, según auditoría inicial.
+
+### Backend
+
+- FastAPI.
+- SQLAlchemy.
+- PostgreSQL como base prevista para producción.
+- Alembic para migraciones.
+- Pydantic.
+- Argon2 / pwdlib para hashing de contraseñas.
+- JWT y refresh sessions.
+- Firebase Admin para notificaciones.
+- SMTP para correo.
+
+### Infraestructura prevista
+
+- Backend desplegado en una VM separada de Proxmox.
+- Aún falta definir/configurar dominio y endpoint HTTPS de producción.
+- La publicación final debe usar configuración por entorno y secretos gestionados fuera del repositorio.
+
+## 5. Funcionalidad y decisiones de producto que deben respetarse
+
+### Privacidad y ubicación
+
+- Compartir ubicación siempre es voluntario y explícito.
+- Iniciar sesión, abrir la app, elegir un círculo o abrir el mapa NO debe activar seguimiento automáticamente.
+- La membresía se crea con `sharing_enabled=false`, según auditoría estática.
+- El backend debe rechazar publicaciones si el usuario no habilitó voluntariamente compartir.
+- La lectura de ubicaciones de un círculo debe respetar el consentimiento de cada miembro.
+- Desactivar compartir debe detener nuevas publicaciones/visibilidad conforme a la regla de producto; falta definir y documentar el tratamiento del historial ya almacenado.
+- La retención y eliminación de historial debe ser transparente y verificable.
+
+### Detección de actividad y viajes
+
+Objetivo funcional acordado:
+- Detectar viajes y cambios de actividad automáticamente, sin obligar al usuario a iniciar/detener manualmente cada viaje.
+- Distinguir caminar, correr y desplazamiento en vehículo (carro, motocicleta y otros).
+- Usar Activity Recognition, GPS, sensores, velocidad, desplazamiento y confirmación temporal.
+- No confundir caminar rápido con vehículo.
+- No cambiar a caminar por una parada corta, semáforo o tráfico.
+- Soportar almacenamiento local y sincronización posterior cuando vuelva la conectividad.
+- Deben probarse falsos positivos/negativos, cambios bruscos de señal, túneles, tráfico y ahorro de batería.
+
+### Diseño e identidad
+
+- Interfaz en español.
+- Estética oscura con morado y acento naranja.
+- Mascota aprobada: gato real del propietario, negro y blanco, conservando sus marcas, ojos verdosos, bigotes y patas blancas.
+- Expresiones aprobadas: bienvenida, cubriéndose los ojos al escribir contraseña y feliz al iniciar sesión.
+- No sustituir por un gato genérico, zorro u otra mascota.
+
+## 6. Historial técnico de cambios y correcciones conocidas
+
+Los siguientes commits constan en el historial de trabajo compartido y deben conservarse al revisar regresiones:
+
+| Commit | Cambio registrado |
+|---|---|
+| `32b07bfff95afd6091cd411d84afa48a03b064cd` | Correcciones de imports y referencias en MainActivity (AlertRuleEntity, recentSamples, MiniStat modifier). |
+| `15e157b543df9d95fcd7b73db979eac0e23b2923` | Intento inicial de corrección de ActivityRecognitionClient; posteriormente se corrigió la implementación. |
+| `94af69419df8946823349b348156648e8b7070` | Registro/eliminación de token FCM en LifeTrackApi. |
+| `a251ed762ee47bd2477493c2e67e3ef6ffdf0439` | Imports BuildConfig y AccountRepository. |
+| `0aca68bd11c28650fa0f87238441ece6d9895346` | Import de AccessTokenClaims. |
+| `42b3e9189fad81c4de573e183b1ef80b911c5fa0` | Import de R en AccountScreens. |
+| `04e87a368c50b865e36d619631206b16b1f97f9c` | Uso de `ActivityRecognition.getClient(this)`. |
+| `e4484debb39e8ff0371208b59a8b712b17a2773d` | Retiro de `setHasSpeed()` en tests porque Android Location JVM no está mockeado. |
+| `b4b53fe43c399aaada031a3f10b4db8024cd0f75` | Correcciones de tests/Robolectric/trip. |
+| `3aeb1571c73ae1dab9f022ad569c5e39df2ae181` | Primer intento de corrección Lint en TrackingService. |
+| `76ffe00cc368b101178f2ecde25f3c41a3de7fda` | Guardas de permiso, documentación y manejo de SecurityException al retirar Activity Transition updates. |
+| `db26ee053fd1e67c5b6ba6864d8a09a9294f66c8` | Ajustes Compose en MainActivity para argumentos nombrados de produceState y MarkerState estable. |
+| `c817a3e10059a6d01a2cce00c24dbeab43ff1780` | Añadió fragment-ktx 1.8.5; revisar si sigue siendo necesaria y compatible. |
+| `a9492d65c512b89f3b1ecaa4d970cc9210178ec0` | Sustituyó produceState problemático por estado remember + LaunchedEffect para cargar ruta remota local-first, preservando cancelación de coroutine. |
+
+### Detalles de la corrección Compose más reciente
+
+En `MainActivity.kt`, la carga de ruta remota se cambió a estado `remember(selectedTrip.id)` y `LaunchedEffect`, evitando el error Lint `ProduceStateDoesNotAssignValue`. Se vuelve a lanzar `CancellationException` y se evita convertir cancelación de coroutine en error de red. Revisar imports no usados, comportamiento cuando cambia el viaje y casos de ruta local vacía/no vacía.
+
+## 7. Configuración de Gradle y CI
+
+- Codespaces tenía Java 25 y Gradle global 9.8.2, mientras CI utiliza Java 17.
+- Se generó `gradle-wrapper.jar` usando Gradle 8.9, distribución bin.
+- El wrapper se fijó a Gradle 8.9.
+- SHA-256 fijado para la distribución Gradle 8.9: `d725d707bfabd4dfdc958c624003b3c80accc03f7037b5122c4b1d0ef15cecab`.
+- Commit del wrapper: `f750e957a3f62301ffb8fe4d5039897a0ce4b2f3`.
+- CI instala Android platform-tools, Android 35 y build-tools 35.0.0.
+- CI ejecuta backend y Android por separado.
+- CI sube resultados backend, APKs y reportes Android aun cuando una tarea posterior falle, si existen archivos.
+
+### Pipeline actual configurado
+
+Backend:
+1. Checkout.
+2. Python 3.12.
+3. Instalar `backend/requirements-dev.txt`.
+4. `python -m compileall -q app alembic tests`.
+5. `pytest -q --junitxml=../backend-test-results.xml`.
+6. Subir XML de resultados.
+
+Android:
+1. Checkout.
+2. Java Temurin 17.
+3. Instalar SDK platform-tools, platforms android-35 y build-tools 35.0.0.
+4. Configurar Gradle y validar wrapper.
+5. `./gradlew :app:testDebugUnitTest --no-daemon --stacktrace`.
+6. `./gradlew :app:lintDebug --no-daemon --stacktrace`.
+7. `./gradlew :app:assembleDebug --no-daemon --stacktrace`.
+8. `./gradlew :app:assembleDebugAndroidTest --no-daemon --stacktrace`.
+9. Emulador API 35, perfil Pixel 2, ejecuta `:app:connectedDebugAndroidTest`.
+10. Sube APK debug, APK AndroidTest y reportes.
+
+## 8. Estado de pruebas conocido a la hora de esta actualización
+
+### Backend
+
+- Una ejecución anterior reportó 60 pruebas exitosas con un shim temporal pwdlib.
+- Ejecuciones CI posteriores reportaron 58 pruebas exitosas con Python 3.12 y SQLite en memoria.
+- Las dos ejecuciones más recientes consultadas para commit `a9492d65c512b89f3b1ecaa4d970cc9210178ec0` tenían el job backend en estado `success`.
+- La suite actual de CI usa SQLite; esto NO demuestra compatibilidad PostgreSQL, migraciones reales, SMTP o FCM real.
+- Hubo una advertencia deprecada Starlette/AnyIO en una ejecución anterior; revisar y eliminarla cuando se aborde mantenimiento de dependencias.
+
+### Android
+
+- Una ejecución anterior reportó 45/45 pruebas unitarias exitosas.
+- En una ejecución previa, Lint falló por `TrackingService.kt` MissingPermission en retirada de Activity updates/transitions.
+- Después de correcciones, una ejecución falló con un único error Lint: `MainActivity.kt:275 ProduceStateDoesNotAssignValue`.
+- El commit `a9492d6` reemplazó ese patrón.
+- En las dos ejecuciones más recientes consultadas (run IDs `47397262493` y `47397274008`), el job Android terminó unit tests con éxito y estaba ejecutando `Android lint`.
+- En el momento de la consulta, `Build debug APK`, `Build instrumentation test APK` y `Run instrumentation smoke test on Android emulator` seguían pendientes.
+- Por lo tanto, Lint, APK, instrumentación y emulador quedan **PENDIENTES DE RESULTADO**; no declarar aprobados.
+
+### Dispositivos físicos
+
+No se ha realizado prueba física. Dispositivos disponibles cuando el propietario tenga acceso:
+- Huawei P20 Pro — Android 10.
+- Redmi 13X — Android 14.
+- Redmi Note 13 Pro+ 5G — Android 16 (versión reportada por el propietario).
+
+## 9. Auditoría técnica: hallazgos abiertos
+
+Los hallazgos proceden de `docs/AUDITORIA_TECNICA_0.32.19.md`. Deben revalidarse contra el HEAD antes de cambiar código.
+
+### H-01 — Rate limiting y WebSocket locales al proceso (ALTO para despliegue multiinstancia)
+
+- `backend/app/ratelimit.py` mantiene contadores en memoria.
+- `LiveHub` en `backend/app/main.py` mantiene conexiones WebSocket en memoria.
+- Con múltiples workers/réplicas los límites pueden fragmentarse y los eventos no se propagan a conexiones de otros procesos.
+- Mitigación temporal: un solo proceso/instancia y documentar la restricción.
+- Solución antes de escalar: rate limit compartido (p. ej. Redis) y pub/sub/broker para eventos.
+- Probar límites de autenticación y distribución de eventos entre instancias.
+
+### H-02 — Configuración real de producción (BLOQUEANTE)
+
+- URL API predeterminada detectada: `https://api.example.invalid`.
+- Google Maps key placeholder: `REPLACE_WITH_GOOGLE_MAPS_KEY`.
+- IDs/configuración Firebase pueden quedar vacíos si no se suministran propiedades Gradle.
+- Configurar endpoint HTTPS real, Maps key restringida por package/SHA y Firebase por entorno.
+- No incluir secretos de Firebase Admin o credenciales privadas en APK ni Git.
+- Añadir validación de configuración de release para fallar explícitamente ante placeholders.
+- Confirmar conectividad real con backend.
+
+### H-03 — Backup de datos sensibles locales (ALTO, decisión de privacidad pendiente)
+
+- Manifiesto detectado con `allowBackup=true`.
+- Reglas excluyen `sharedpref/lifetrack_secure_session.xml`, pero la base Room `lifetrack.db` podría incluir ubicación/rutas.
+- Decidir explícitamente si se permite backup/transferencia del historial local.
+- Si privacidad por defecto: excluir base de datos en backup y device-transfer.
+- Si se conserva: documentar consentimiento, cifrado, retención y restauración.
+- Probar reglas reales en Android 10/14/16 y flujos de backup/transferencia.
+- No modificar sin decisión del propietario.
+
+### H-04 — Backend sin pruebas reales PostgreSQL/servicios externos (MEDIO)
+
+- Fixture actual usa `DATABASE_URL=sqlite://`.
+- Tests desactivan rate limiting y mantenimiento.
+- Faltan integración PostgreSQL, migraciones desde base vacía y versión anterior, pruebas SMTP/FCM y pruebas de concurrencia.
+- Añadir servicio PostgreSQL a CI y ejecutar Alembic upgrade/downgrade donde corresponda.
+- Añadir tests de contrato con mocks para SMTP y Firebase; planificar prueba real en entorno aislado.
+
+### H-05 — Retención y privacidad de historial (MEDIO, decisión de producto pendiente)
+
+- Desactivar compartir revoca visibilidad/publicación nueva según auditoría, pero no elimina historial previo.
+- Retención configurable con valor predeterminado reportado de 90 días.
+- Definir claramente efecto de desactivar compartir, historial propio, datos de miembros, exportación y borrado de cuenta.
+- Validar job de purga en PostgreSQL.
+- Documentar consentimiento y política de privacidad comprensible.
+
+### Otros aspectos que deben auditarse
+
+- Gestión de refresh tokens, rotación, revocación, expiración y reutilización.
+- JWT: algoritmo permitido, issuer/audience si aplican, expiración y secretos.
+- Hashing de contraseñas y política de fuerza/brute force.
+- Rate limit de login/registro/reset.
+- Validación de autorización por propietario, miembro y círculo en cada endpoint.
+- Aislamiento entre círculos/usuarios (IDOR/BOLA).
+- WebSocket: autorización, tickets, expiración, replay, límites y desconexión.
+- SOS: entrega, confirmación, reintentos, cancelación, historial y falsas alarmas; no tratar como servicio crítico hasta probarlo.
+- FCM: token lifecycle, tokens inválidos, privacidad del payload.
+- Logs: no incluir tokens, contraseñas ni coordenadas innecesarias.
+- TLS, CORS, headers, configuración de proxy y secretos.
+- Dependencias vulnerables, licencias y actualizaciones.
+- Room: cifrado/retención/migraciones y manejo de datos corruptos.
+- Seguridad de backups y exportaciones.
+- Permisos Android, foreground service types, notificación persistente y restricciones por versión.
+- Revocación de permisos durante seguimiento y comportamiento tras reinicio.
+- Borrado de cuenta y derecho de eliminación en backend y dispositivos.
+
+## 10. Plan integral pendiente, en orden de prioridad
+
+### P0 — Cerrar CI Android actual
+
+1. Consultar runs `47397262493` y `47397274008` hasta estado terminal.
+2. Confirmar resultado exacto de Android Lint.
+3. Si falla, abrir logs y reportes, corregir el primer error real y repetir; no ocultar errores mediante supresiones globales.
+4. Revisar los warnings restantes por categoría y severidad; corregir causas reales, justificar únicamente excepciones inevitables.
+5. Confirmar que no quedaron imports muertos ni dependencias agregadas innecesariamente.
+6. Esperar a que continúe la secuencia de APK debug, APK de instrumentación y emulador.
+7. Descargar/revisar reportes XML/HTML y artefactos; verificar existencia, tamaño y SHA cuando sea posible.
+8. Registrar commit exacto, run ID, fecha, resultado y evidencia en este documento.
+
+### P1 — Calidad de compilación y pruebas Android
+
+9. Ejecutar build limpio y reproducible con wrapper, Java 17 y SDK 35.
+10. Revisar warnings de Kotlin, Gradle, AGP y dependencias.
+11. Validar configuración debug/release, minificación, recursos, manifiesto y permisos.
+12. Revisar el grafo de dependencias y eliminar dependencias innecesarias; confirmar necesidad de fragment-ktx 1.8.5.
+13. Ampliar tests unitarios de repositorios, casos de error, estados vacíos y reintentos.
+14. Añadir pruebas de ViewModel/Compose donde aporten cobertura.
+15. Añadir tests para cambio de viaje, carga local/remota de ruta, cancelación de coroutine y pérdida de conectividad.
+16. Revisar migraciones Room y compatibilidad con bases existentes.
+17. Revisar WorkManager: constraints, reintentos, idempotencia y ejecución tras reinicio.
+18. Confirmar que los tests no dependen de estado global o del orden de ejecución.
+
+### P2 — Instrumentación y comportamiento Android
+
+19. Mantener smoke test de emulador API 35 y ampliar cobertura de flujos principales.
+20. Probar registro, login, logout, recuperación/cambio de contraseña y sesión expirada.
+21. Probar crear/unirse/salir de círculos, invitaciones y roles.
+22. Probar compartir ubicación OFF por defecto y activación voluntaria.
+23. Probar revocación de compartir y permisos mientras el servicio está activo.
+24. Probar mapas, estados sin ubicación, permisos denegados y errores de red.
+25. Probar viajes, rutas, historial y sincronización.
+26. Probar notificaciones y navegación desde notificación.
+27. Probar accesibilidad, escalado de texto, contraste, rotación y estados de carga/error.
+28. Verificar consumo de batería y CPU en escenarios prolongados.
+
+### P3 — Seguridad y privacidad Android
+
+29. Resolver decisión H-03 sobre backup de Room.
+30. Revisar almacenamiento seguro de tokens y claves.
+31. Confirmar que datos sensibles no se escriben en logs.
+32. Revisar permisos mínimos, permisos en tiempo de ejecución y justificación visible al usuario.
+33. Revisar foreground service y restricciones de Android 10, 14 y 16.
+34. Revisar exposición de Activities/Services/Receivers y configuración exported.
+35. Revisar network security config y prohibir cleartext en producción.
+36. Revisar deep links, intents, PendingIntent y componentes IPC.
+37. Revisar captura de pantalla/recents para pantallas sensibles si procede.
+38. Definir retención, exportación y eliminación local.
+39. Validar reglas backup/device transfer según decisión aprobada.
+
+### P4 — Backend y base de datos
+
+40. Ejecutar tests actuales y registrar recuento exacto.
+41. Añadir PostgreSQL como servicio de CI.
+42. Probar Alembic desde base vacía.
+43. Probar actualización desde esquema/versiones previas.
+44. Verificar índices, constraints, foreign keys y cascadas.
+45. Probar concurrencia, transacciones y rollback.
+46. Probar rate limiting en entorno realista.
+47. Resolver H-01 con Redis/broker antes de múltiples workers; hasta entonces documentar y hacer cumplir despliegue single-process.
+48. Añadir pruebas de aislamiento multiusuario/multicírculo.
+49. Revisar autorización de todos los endpoints.
+50. Añadir tests de expiración/revocación de JWT y refresh tokens.
+51. Revisar WebSocket tickets, replay, expiración y eventos.
+52. Probar SMTP con servidor de pruebas.
+53. Probar Firebase Admin/FCM en proyecto aislado.
+54. Revisar retención/purga y H-05.
+55. Revisar paginación, límites de payload, validación y manejo de errores.
+56. Revisar observabilidad sin filtrar información sensible.
+
+### P5 — Configuración e infraestructura de producción
+
+57. Definir dominio y DNS.
+58. Preparar VM Proxmox, sistema operativo actualizado y hardening.
+59. Configurar HTTPS/TLS y renovación automática de certificados.
+60. Configurar PostgreSQL con usuario de mínimo privilegio, backups y restauración probada.
+61. Configurar variables/secretos fuera del repositorio.
+62. Configurar URL real de API y validación anti-placeholder.
+63. Configurar Firebase Android y Admin con credenciales seguras.
+64. Configurar Maps key restringida por app/firma.
+65. Definir proxy inverso, firewall, puertos y límites.
+66. Definir despliegue reproducible, rollback y migraciones.
+67. Definir monitoreo, alertas, logs y métricas.
+68. Documentar recuperación ante desastre y rotación de secretos.
+69. Ejecutar pruebas de carga moderadas y límites de recursos.
+70. Confirmar que la arquitectura soporta el número esperado de usuarios y conexiones.
+
+### P6 — Funcionalidad completa y pruebas de producto
+
+71. Auditar todos los flujos de autenticación y cuenta.
+72. Auditar círculos, miembros, invitaciones y permisos.
+73. Auditar compartir ubicación, visibilidad y privacidad.
+74. Auditar detección de actividad: caminar, correr, vehículo y transiciones.
+75. Auditar detección automática de viajes y segmentación de rutas.
+76. Auditar GPS: precisión, frecuencia, filtros, saltos y señal perdida.
+77. Auditar sincronización offline-first, conflictos y deduplicación.
+78. Auditar mapas y actualización de miembros en vivo.
+79. Auditar notificaciones FCM.
+80. Auditar SOS extremo a extremo antes de cualquier afirmación de fiabilidad crítica.
+81. Auditar historial, exportación y borrado.
+82. Auditar accesibilidad, localización y experiencia en español.
+83. Validar mascota y recursos gráficos aprobados en todas las pantallas aplicables.
+
+### P7 — Pruebas físicas obligatorias
+
+84. Huawei P20 Pro Android 10: permisos, ubicación en segundo plano, batería, reinicio, red y notificaciones.
+85. Redmi 13X Android 14: permisos, foreground service, restricciones de batería y notificaciones.
+86. Redmi Note 13 Pro+ Android 16: compatibilidad, permisos y ejecución en segundo plano.
+87. Repetir pruebas con ubicación compartida OFF/ON y revocación.
+88. Probar pérdida y recuperación de conectividad.
+89. Probar trayectos reales a pie, corriendo y en vehículo, incluyendo tráfico y paradas.
+90. Registrar modelo, versión Android, pasos, resultado, logs y defectos.
+91. No declarar validación física mientras el propietario no disponga de los teléfonos y se ejecuten estas pruebas.
+
+### P8 — Preparación de release
+
+92. Cerrar todos los P0/P1 y bloqueantes de seguridad/privacidad.
+93. Confirmar build release reproducible.
+94. Configurar firma segura; no subir keystore ni contraseñas.
+95. Verificar applicationId, versionCode/versionName, permisos y configuración de producción.
+96. Generar SBOM/inventario de dependencias si es viable.
+97. Revisar licencias y avisos legales.
+98. Completar política de privacidad, términos y divulgaciones de permisos.
+99. Preparar notas de versión y changelog.
+100. Generar APK/AAB firmado solo después de aprobación.
+101. Instalar y probar artefacto release, no solo debug.
+102. Publicar release y artefactos con checksums y trazabilidad.
+103. Fusionar PR únicamente con autorización explícita y todos los gates aprobados.
+
+## 11. Criterios mínimos para considerar lista la aplicación
+
+No se considera lista hasta cumplir todos:
+- CI verde en el commit candidato.
+- Lint sin errores y warnings revisados.
+- Unit tests e instrumentación aprobados.
+- APK/AAB release construido y probado.
+- PostgreSQL y migraciones verificados.
+- Configuración real HTTPS, Firebase y Maps probada.
+- Auditoría de autorización, sesiones, tokens, privacidad y backup cerrada.
+- Política de retención y borrado aprobada.
+- Seguimiento voluntario probado en Android 10/14/16.
+- Detección de actividad y viajes validada con trayectos reales.
+- Sincronización offline y notificaciones probadas.
+- SOS probado en condiciones controladas, sin prometer uso crítico antes de evidencias.
+- Firma, secretos, documentación y release revisados.
+
+## 12. Guía para retomar con IA local desde casa
+
+Al comenzar la sesión local:
+1. Abrir el repositorio correcto y cambiar a `import/0.32.19-dev-integrated`.
+2. Ejecutar `git status` y confirmar que no hay cambios inesperados.
+3. Consultar el HEAD remoto y actualizar la rama sin sobrescribir cambios locales.
+4. Leer este documento y `docs/AUDITORIA_TECNICA_0.32.19.md`.
+5. Consultar las últimas ejecuciones de GitHub Actions del HEAD antes de tocar código.
+6. Descargar y revisar reportes Lint/test de la ejecución más reciente.
+7. Continuar desde P0; no saltar a nuevas funciones mientras existan errores de CI.
+8. Antes de cada modificación: identificar causa, impacto, prueba de regresión y riesgo.
+9. Ejecutar tareas localmente con el wrapper del repositorio y Java 17, no con una versión global incompatible.
+10. Crear commits pequeños y descriptivos; push solo a la rama de trabajo.
+11. No exponer secretos a la IA local, ni añadir `.env`, keystore o credenciales al contexto.
+12. Tras cada push, esperar CI, leer logs y actualizar este documento con el resultado real.
+
+Comandos iniciales orientativos:
+
+```bash
+git fetch origin
+git switch import/0.32.19-dev-integrated
+git status --short
+git pull --ff-only origin import/0.32.19-dev-integrated
+git log -10 --oneline --decorate
+java -version
+./gradlew --version
+```
+
+Si el entorno local usa Java distinto de 17, seleccionar Java 17 para reproducir CI antes de ejecutar Gradle. No ejecutar comandos destructivos ni `git reset --hard` sin revisar previamente los cambios locales.
+
+## 13. Enlaces operativos
+
+- Repositorio: https://github.com/Pipex2110/track-life
+- Rama de trabajo: https://github.com/Pipex2110/track-life/tree/import/0.32.19-dev-integrated
+- PR #3: https://github.com/Pipex2110/track-life/pull/3
+- Auditoría técnica inicial: [docs/AUDITORIA_TECNICA_0.32.19.md](AUDITORIA_TECNICA_0.32.19.md)
+- CI: https://github.com/Pipex2110/track-life/actions
+
+---
+
+## 14. Registro de actualización y próxima acción inmediata
+
+**Último HEAD conocido al redactar este documento:** `a9492d65c512b89f3b1ecaa4d970cc9210178ec0`.
+
+**Ejecuciones CI consultadas:**
+- Run `47397262493` (push): backend success; Android unit tests success; Android Lint in progress; APK/instrumentation/emulator pending.
+- Run `47397274008` (pull_request): backend success; Android unit tests success; Android Lint in progress; APK/instrumentation/emulator pending.
+
+**Próxima acción obligatoria:** consultar ambas ejecuciones hasta estado final, capturar errores/warnings de Lint, corregirlos y dejar que CI continúe hasta APK e instrumentación. Después actualizar este documento con el run ID y la evidencia final. No declarar verde ni generar release basándose en estados intermedios.
+
+**Límite de esta actualización:** documento de continuidad basado en commits, configuración, resultados de CI y auditoría que estaban disponibles en la consulta. Los hallazgos históricos deben revalidarse contra el código actual antes de implementar cambios. No representa certificación de seguridad ni aceptación de producción.
