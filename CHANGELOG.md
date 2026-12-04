@@ -115,3 +115,10 @@ Los cambios se agrupan por versión. Los elementos de Unreleased son documentaci
 - H-01 sigue abierto hasta disponer de estado compartido y pub/sub para despliegue distribuido.
 - Se mantienen pendientes H-02 staging real, H-03 prueba física de backup/transferencia y H-05 retención/privacidad.
 - La validación CI no equivale a aceptación física ni autorización de producción.
+
+
+## Unreleased — CI #133 y decisión de retención H-05 (2026-12-04)
+- CI #133 (47422452301) finalizó COMPLETED / SUCCESS con 4/4 jobs aprobados: backend, Android, Release configuration guard y PostgreSQL + Alembic.
+- Aprobada por el propietario la opción A para retención de viajes: después de 90 días eliminar puntos GPS detallados y coordenadas de inicio/fin, conservando distancia, duración, velocidad media y máxima; mantener el viaje en historial sin mapa detallado.
+- La política está aprobada, pero su implementación sigue pendiente. La purga actual no incluye TripRoutePoint ni sanea coordenadas de TripSummary; se debe auditar también Room y sincronización offline.
+- La retención de coordenadas SOS queda fuera de esta decisión y requiere auditoría separada.
