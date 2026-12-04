@@ -4,6 +4,14 @@ This is an integration smoke check, not a substitute for the full backend test s
 """
 from __future__ import annotations
 
+import sys
+from pathlib import Path
+
+# Running this file directly sets sys.path to backend/scripts; add backend root.
+BACKEND_ROOT = Path(__file__).resolve().parents[1]
+if str(BACKEND_ROOT) not in sys.path:
+    sys.path.insert(0, str(BACKEND_ROOT))
+
 from sqlalchemy import inspect, text
 
 from app.db import Base, engine
