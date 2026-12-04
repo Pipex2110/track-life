@@ -57,6 +57,8 @@ android { namespace = "com.lifetrack.app"; compileSdk = 35
 dependencies {
     implementation(platform("androidx.compose:compose-bom:2024.12.01"))
     implementation("androidx.activity:activity-compose:1.10.0")
+    // Activity Result APIs are provided by Activity and require a modern Fragment runtime.
+    implementation("androidx.fragment:fragment-ktx:1.8.5")
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.animation:animation")
     implementation("androidx.compose.ui:ui-tooling-preview")
