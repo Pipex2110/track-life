@@ -411,3 +411,25 @@ CI #183 (run 47426790237) ejecutó Android y Release guard con SUCCESS. Las suit
 ### Estabilidad de ejecución CI por commit (2026-12-04)
 
 Las ejecuciones CI #185 y #191 quedaron canceladas antes de completar pruebas. Se detectó que el grupo de concurrencia se basaba únicamente en github.ref con cancel-in-progress=true, lo que permitía que una ejecución nueva del mismo ref cancelara evidencia en curso. Se cambió el grupo para incluir workflow, número de PR/ref y SHA del commit, y se desactivó la cancelación en curso. Así cada commit conserva su ejecución y evidencia independiente. Cambio: .github/workflows/ci.yml, commit 8163fc4a0c8590a209eb287d1b3ddf7a78be2141. La validación completa de este cambio está pendiente.
+
+## H-05 Android — implementación y validación pendiente (2026-12-04)
+
+Se implementó el bloque Android de retención local sobre la política A aprobada:
+
+- Retención local alineada a 90 días para `location_samples`.
+- Los viajes completados ya no se eliminan por antigüedad: permanecen en Room y conservan distancia, duración, velocidad media y máxima; se ponen a NULL las coordenadas de inicio/fin al vencer.
+- Se añadió mantenimiento transaccional que limpia GPS de la outbox tanto en estado PENDING como FAILED. Las ubicaciones sin timestamp válido se descartan; los lotes de ruta filtran puntos vencidos y se eliminan si no queda ninguno.
+- Los lotes de ruta nuevos incluyen `start_time_ms`; además, el mantenimiento resuelve el viaje padre para proteger lotes antiguos que no incluyan ese campo.
+- Los resúmenes de viajes vencidos permanecen en la cola con métricas, pero sin coordenadas. Las operaciones SOS y las operaciones no GPS no se modifican.
+- El OutboxSyncWorker vuelve a ejecutar la limpieza justo antes de enviar, para que un reintento offline no reintroduzca coordenadas vencidas.
+- Se programó `LocalRetentionWorker` mediante WorkManager cada 24 horas. No requiere sesión, permiso de ubicación ni TrackingService activo. El mismo mantenimiento sigue disponible durante el seguimiento.
+- Se actualizó el texto de política dentro de la app para reflejar 90 días y separar explícitamente la política SOS.
+
+### Pruebas Android añadidas (aún no ejecutadas en CI)
+
+- `LocationRetentionPolicyTest`: ubicación vencida/reciente, timestamp inválido, filtro de lotes, viaje padre vencido, resumen con métricas conservadas, y SOS no alterado.
+- `LocalRetentionMaintenanceTest`: base Room en memoria; elimina muestras y lotes GPS vencidos, conserva una muestra reciente, conserva estadísticas y el viaje, sanea coordenadas y mantiene la operación SOS.
+
+**Estado:** IMPLEMENTADO EN CÓDIGO / VALIDACIÓN PENDIENTE. No declarar H-05 Android aprobado hasta ejecutar las pruebas Android afectadas, Lint y builds en CI sobre el commit que contiene estos cambios. La suite backend ya aprobada en CI #199 no se repite por este cambio Android-only.
+
+**Riesgo/alcance pendiente:** la política de retención de coordenadas SOS sigue separada y no se modificó. La limpieza periódica comienza a programarse cuando la app inicia y ejecuta SyncScheduler.schedulePeriodic; WorkManager persiste el trabajo después de esa primera programación.
