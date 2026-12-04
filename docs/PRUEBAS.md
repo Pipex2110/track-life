@@ -366,3 +366,28 @@ CI #133 run 47422452301 terminó SUCCESS (4/4 jobs); no valida todavía los crit
 Se añadió prueba `test_purge_removes_expired_trip_gps_but_preserves_trip_statistics`: debe comprobar que el viaje antiguo pierde ruta y coordenadas, mantiene distancia/duración/velocidades, y que el viaje reciente conserva coordenadas y ruta. La implementación se encuentra en commits `117bd6925eb6e10ccc4a3c846745ede5393c988d`, `569d398ffa5dada48090e0d1daaecc9555b6c8db` y `1659e6aec06f9fcabe68355fd6ca2599b23e8b07`.
 
 **CI #144** (`47425265385`) estaba QUEUED al registrar esta nota. No marcar esta prueba como aprobada hasta revisar el resultado del job. Pendiente añadir pruebas API de rechazo de reintentos vencidos, exportación y ejecución PostgreSQL, y pruebas Android para Room/outbox.
+
+## H-05 — ampliación de pruebas y correcciones backend posteriores (2026-12-04)
+
+Esta sección sustituye el estado de validación de la nota anterior; conserva CI #144 como antecedente histórico, no como estado vigente.
+
+### Correcciones añadidas
+- backend/app/maintenance.py: la purga elimina puntos GPS si su marca temporal venció o si pertenecen a un viaje cuyo inicio superó 90 días. La correlación incluye user_id para impedir que un client_trip_id coincidente de otra cuenta sea afectado.
+- backend/app/main.py: la exportación filtra ubicaciones y puntos GPS vencidos incluso si el job periódico de mantenimiento aún no se ejecutó; excluye rutas de viajes vencidos y neutraliza las coordenadas de inicio/fin en la exportación. La consulta de ruta también filtra puntos individuales vencidos.
+- backend/tests/test_privacy_and_limits.py: cubre puntos tardíos asociados a viajes vencidos, aislamiento entre propietarios y exportación sin GPS vencido.
+- backend/tests/test_sync_api.py: añade regresiones para resumen de viaje vencido sin coordenadas, rechazo no reintentable de rutas vencidas, rechazo de puntos individuales vencidos y rechazo de ubicaciones antiguas aunque el usuario tenga sharing activado.
+
+### Commits
+- 87770fc6d828c8ddf9bb570a5677721bc14c3471 — filtros de retención en exportación y rutas.
+- 83479d650dbf5c10cd2f617dc7ac37f2252315e8 — purga de todos los puntos GPS de viajes vencidos.
+- 5b93056dbe85eb0b3f7c0702ab442779db6c779f — pruebas de purga y exportación.
+- 5cc0a7d405c305430231cf7e0fd8bc96ca542df6 — pruebas API de sincronización y rutas vencidas.
+- 52903d9fa4e3c17cb25e21120b7060b505acdc71 — aislamiento de purga por propietario.
+
+### Evidencia CI
+- CI #152 (47425426224) y CI #153 (47425437657) ejecutaron backend SQLite y PostgreSQL/Alembic con SUCCESS después de corregir los fixtures temporales; estos runs no incluyen las correcciones adicionales enumeradas arriba.
+- CI #158 (47426059528) fue iniciada sobre el commit 5cc0a7d y quedó interrumpida/cancelada en jobs no completados al entrar un commit posterior.
+- El HEAD actual documentado aquí es 52903d9fa4e3c17cb25e21120b7060b505acdc71. No hay todavía evidencia CI final asociada a este SHA. Las correcciones nuevas permanecen PENDIENTES DE VALIDACIÓN.
+
+### Siguiente gate
+Ejecutar CI sobre el HEAD vigente y revisar por separado backend SQLite, PostgreSQL/Alembic, Android, Release guard y resultados globales. No avanzar a Room/outbox Android hasta que backend SQLite y PostgreSQL estén verdes en el commit que contiene estas correcciones.
