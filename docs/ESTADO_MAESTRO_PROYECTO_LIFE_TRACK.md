@@ -815,3 +815,12 @@ No se fusionó PR #3, no se modificó `main`, no se publicó release ni APK/AAB 
 - Estado H-05: **política aprobada; implementación pendiente**. La auditoría confirmó que la purga backend actual no incluye TripRoutePoint ni sanea coordenadas de TripSummary. Debe auditarse Room y la sincronización offline antes de implementar.
 - SOS con coordenadas queda como categoría separada pendiente de decisión/auditoría; no se amplía automáticamente la decisión de retención de viajes.
 - No se modificó main, no se fusionó PR #3 y no se publicó release ni APK/AAB oficial.
+
+
+## H-05 — avance backend (2026-12-04)
+
+- Política A aprobada: 90 días para GPS detallado; conservar métricas del viaje.
+- Backend modificado en `117bd6925eb6e10ccc4a3c846745ede5393c988d` y `569d398ffa5dada48090e0d1daaecc9555b6c8db`: purga de TripRoutePoint, saneamiento de coordenadas TripSummary, rechazo de re-sincronización de ubicaciones/rutas vencidas, resumen antiguo sin coordenadas y exportación de puntos de ruta retenidos.
+- Prueba focalizada añadida en `1659e6aec06f9fcabe68355fd6ca2599b23e8b07`.
+- CI #144 run `47425265385` estaba QUEUED al documentar. Código aún NO APROBADO por CI.
+- Pendiente: Room/outbox Android, pruebas de endpoint/sync y PostgreSQL, exportación completa y política SOS; H-05 permanece ABIERTO.
