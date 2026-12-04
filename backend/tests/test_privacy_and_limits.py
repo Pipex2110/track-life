@@ -97,7 +97,7 @@ def test_purge_removes_expired_trip_gps_but_preserves_trip_statistics(db_session
     assert old_trip.start_latitude is None and old_trip.start_longitude is None
     assert old_trip.end_latitude is None and old_trip.end_longitude is None
     assert recent_trip.start_latitude == 12 and recent_trip.end_longitude == 23
-    assert db_session.query(models.TripRoutePoint).filter_by(client_trip_id="old-trip").count() == 0
+    assert db_session.query(models.TripRoutePoint).filter_by(user_id=user.id, client_trip_id="old-trip").count() == 0
     assert db_session.query(models.TripRoutePoint).filter_by(user_id=user.id, client_trip_id="recent-trip").count() == 1
     assert db_session.query(models.TripRoutePoint).filter_by(user_id=other_user.id, client_trip_id="old-trip").count() == 1
     assert counts["trip_route_points"] == 2
