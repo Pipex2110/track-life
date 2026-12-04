@@ -341,3 +341,21 @@ PostgreSQL usado: `PostgreSQL 16.16`. Los dos avisos reportados por pytest corre
 
 La sección 12 de este documento queda actualizada: el guard H-01 descrito allí terminó **SUCCESS** en CI #131.
 
+
+
+## H-05 — política aprobada; pruebas aún no implementadas (2026-12-04)
+
+El propietario aprobó opción A para la retención de viajes: al superar 90 días se eliminan los puntos GPS detallados y las coordenadas de inicio/fin de TripSummary, conservando distancia, duración, velocidad media y máxima. El viaje permanece visible en el historial sin ruta detallada.
+
+**No marcar como PASS ni como implementado:** la purga backend actual aún no elimina TripRoutePoint ni sanea coordenadas de TripSummary. Falta inspeccionar almacenamiento Room y sincronización offline para evitar reintroducción de datos vencidos.
+
+Pruebas de regresión requeridas antes de cerrar H-05:
+- Corte temporal exacto: antes/en/después de 90 días, usando UTC y timestamps coherentes.
+- Viajes vencidos: borrar todos los puntos de ruta y coordenadas de inicio/fin; conservar estadísticas.
+- Viajes recientes: conservar ruta y coordenadas.
+- Reintentos/colas offline: no reinsertar puntos vencidos tras purga.
+- Exportación y endpoints de viajes: coherencia con datos purgados y aislamiento entre usuarios.
+- Ejecutar pruebas backend focalizadas; PostgreSQL si se alteran consultas/migraciones; Android focalizado si cambia Room/sync.
+- Añadir pruebas de SOS por separado cuando se defina su política.
+
+CI #133 run 47422452301 terminó SUCCESS (4/4 jobs); no valida todavía los criterios H-05 anteriores.
