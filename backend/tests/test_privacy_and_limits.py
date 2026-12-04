@@ -16,7 +16,7 @@ def test_production_requires_real_jwt_secret():
         Settings(environment="production", jwt_secret=DEFAULT_JWT_SECRET)
     with pytest.raises(ValidationError):
         Settings(environment="production", jwt_secret="corto")
-    Settings(environment="production", jwt_secret="x" * 40)
+    Settings(environment="production", jwt_secret="x" * 40, maintenance_interval_minutes=60)
     Settings(environment="development")  # el valor por defecto solo se tolera en desarrollo
 
 
