@@ -146,3 +146,8 @@ Los cambios se agrupan por versión. Los elementos de Unreleased son documentaci
 - Corregidos ambos fixtures sin modificar la política de 90 días ni relajar la lógica de producción.
 - Commit: 5c552aeb3f6ff6be16c0dac8691014dd2755a004.
 - Revalidación backend SQLite/PostgreSQL pendiente; H-05 sigue abierto.
+
+## Unreleased — H-05: correlación SQL explícita de purga (2026-12-04)
+- Se declaró explícitamente la correlación de la subconsulta de viaje padre con TripRoutePoint, preservando el aislamiento por propietario en la purga.
+- Commit: 1974393835c91a62e3c431ca2610ddeebea29c96.
+- CI de validación del HEAD pendiente.
