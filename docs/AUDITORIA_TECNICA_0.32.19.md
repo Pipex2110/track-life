@@ -159,3 +159,29 @@ La ejecución [CI #131 / run 47420541778](https://github.com/Pipex2110/track-lif
 
 La evidencia de CI no sustituye pruebas físicas ni valida servicios reales de producción. H-02, H-03 y H-05 conservan los pendientes ya descritos.
 
+
+
+## H-05 — decisión de retención aprobada y auditoría en curso (2026-12-04)
+
+**Decisión del propietario: opción A.** Para los viajes, al superar 90 días se eliminarán los puntos GPS detallados y las coordenadas de inicio/fin que permitan reconstruir o identificar el recorrido. Se conservarán las estadísticas agregadas del viaje: distancia, duración, velocidad media y velocidad máxima. El viaje seguirá apareciendo en el historial, sin mapa detallado. La política debe cubrir backend y almacenamiento local Android, con sincronización diseñada para impedir que datos vencidos reaparezcan.
+
+**Estado: POLÍTICA APROBADA; IMPLEMENTACIÓN PENDIENTE.** No se han borrado ni modificado datos en esta fase.
+
+### Evidencia de auditoría actual
+- backend/app/maintenance.py purga Location y SyncOperation, pero no purga TripRoutePoint ni anonimiza las coordenadas start_latitude, start_longitude, end_latitude y end_longitude de TripSummary.
+- TripSummary contiene estadísticas agregadas y coordenadas de inicio/fin; TripRoutePoint contiene latitud/longitud detalladas con marca temporal.
+- GET /trips/me expone actualmente coordenadas de inicio/fin; GET /trips/{client_trip_id}/route expone la ruta detallada. Ambos contratos deberán seguir siendo coherentes después de la purga.
+- La exportación personal incluye estadísticas y conteo de puntos, pero no los puntos de ruta; debe revisarse para que el usuario pueda exportar sus datos completos antes de la purga, sin exponer datos de terceros.
+- El borrado de cuenta elimina explícitamente TripRoutePoint y TripSummary, pero aún faltan pruebas de cobertura integral de los datos personales relacionados.
+- La retención de coordenadas SOS es una categoría distinta y queda pendiente de evaluación; no se cambia su política por esta decisión sobre viajes.
+- La retención local Room y el comportamiento de sincronización/reintentos todavía deben inspeccionarse antes de afirmar que la política está aplicada en ambos lados.
+
+### Criterios para cerrar H-05
+1. Purga de puntos GPS y saneamiento de coordenadas de resumen tras el umbral exacto de 90 días; estadísticas conservadas.
+2. Configuración segura y explícita para el plazo; evitar que 0 o una configuración inválida provoque borrado inesperado.
+3. Prevención de re-sincronización de puntos vencidos desde Room o colas offline.
+4. Pruebas de límites temporales, viajes recientes/antiguos, exportación, acceso a rutas y aislamiento entre usuarios, en SQLite y PostgreSQL cuando corresponda.
+5. Política documentada para datos SOS y validación de eliminación/exportación de cuenta.
+6. Evidencia CI vinculada al commit exacto. No declarar H-05 cerrado antes de completar estos criterios.
+
+**CI #133:** run https://github.com/Pipex2110/track-life/actions/runs/47422452301, rama import/0.32.19-dev-integrated, terminó COMPLETED / SUCCESS, 4/4 jobs aprobados: backend, Android, Release configuration guard y PostgreSQL + Alembic. Es una validación del código/documentación de ese commit, no evidencia de implementación H-05.
