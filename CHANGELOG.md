@@ -161,3 +161,14 @@ Los cambios se agrupan por versión. Los elementos de Unreleased son documentaci
 - Ajustada la concurrencia de GitHub Actions para que cada commit tenga una ejecución independiente y una nueva actualización no cancele una validación en curso.
 - Commit: 8163fc4a0c8590a209eb287d1b3ddf7a78be2141.
 - Validación pendiente.
+
+## Unreleased — H-05 Android: retención local y protección de outbox (2026-12-04)
+
+- Alineada la retención Android con la política aprobada de 90 días.
+- Las muestras GPS locales vencidas se eliminan; los viajes y estadísticas se conservan y sus coordenadas se sanean al vencer.
+- Añadido saneamiento transaccional de outbox GPS PENDING/FAILED, incluido filtrado de puntos de ruta y eliminación de ubicaciones vencidas.
+- Los resúmenes vencidos se mantienen con métricas y sin coordenadas; SOS y operaciones no GPS no se modifican.
+- OutboxSyncWorker vuelve a aplicar retención justo antes del envío para impedir reenvíos offline vencidos.
+- Añadido LocalRetentionWorker programado por WorkManager cada 24 horas, independiente de seguimiento activo y sesión.
+- Actualizada la política de privacidad in-app y añadidas pruebas Robolectric/Room.
+- Validación Android CI pendiente; no declarar H-05 global cerrado hasta aprobarla.
