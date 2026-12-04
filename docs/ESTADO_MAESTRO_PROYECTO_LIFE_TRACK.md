@@ -568,3 +568,51 @@ A partir de la instrucción explícita del propietario del proyecto, se establec
 - Los cambios pequeños y rutinarios pueden quedar descritos en el mensaje del commit/PR; los cambios de importancia requieren documentación persistente en el repositorio.
 - No afirmar que algo está documentado/subido hasta verificar el archivo y el commit en GitHub.
 - Actualizar la documentación en el mismo PR/serie de commits del cambio siempre que sea viable; si el cambio altera resultados de CI, actualizar el estado maestro después de obtener los resultados.
+
+
+---
+
+## 17. Reorganización documental y expediente de versión — 2026-12-04
+
+**Rama:** `import/0.32.19-dev-integrated`  
+**Alcance:** documentación, navegación y presentación de versiones.  
+**Referencia visual/documental:** `github/spec-kit`, exclusivamente para organización documental y presentación de releases. No se copió código, plantillas ejecutables, comandos, dependencias ni procesos de implementación.  
+**Código funcional:** no modificado en esta actualización.
+
+### Estructura añadida
+
+- `docs/README.md`: portal e índice documental.
+- `docs/ROADMAP.md`: prioridades P0–P8 con criterios de salida.
+- `docs/ARQUITECTURA.md`: componentes, responsabilidades, flujos y límites conocidos.
+- `docs/SEGURIDAD_PRIVACIDAD.md`: controles registrados, riesgos y gates de producción.
+- `docs/DECISIONES.md`: decisiones vigentes de producto/arquitectura y registro futuro.
+- `design/README.md`: dirección visual aprobada y registro de decisiones UX.
+- `releases/README.md`: política de versionado documental y publicación.
+- `releases/0.32.19-dev/README.md`: expediente de la versión y evidencia CI disponible.
+- Actualizados `README.md`, `CHANGELOG.md` y `docs/PRUEBAS.md` para reflejar el estado vigente.
+
+### Estado de validación conservado
+
+- Backend compileall y pytest: aprobados en los runs documentados.
+- Android unit tests: aprobados en los runs documentados.
+- Android Lint: aprobado en los runs documentados.
+- APK debug y AndroidTest: construidos.
+- Smoke test instrumentado: fallido/bloqueado por emulador no disponible; pruebas instrumentadas no verificadas.
+- CI global: roja en los runs documentados.
+- PostgreSQL real, Firebase/FCM, SMTP y pruebas físicas: pendientes.
+
+Runs de evidencia:
+- https://github.com/Pipex2110/track-life/actions/runs/47398835098
+- https://github.com/Pipex2110/track-life/actions/runs/47398846629
+
+### Decisiones y límites
+
+- Se mantiene la rama de integración; no se modifica `main` ni se fusiona PR.
+- La reorganización es documental y no cambia el comportamiento de la app.
+- No se crea una GitHub Release ni se publica APK/AAB oficial.
+- La nueva estructura no reemplaza los documentos históricos ni certifica los hallazgos; los riesgos deben revalidarse al modificar el código.
+- Los siguientes trabajos técnicos siguen priorizados en P0 del roadmap: resolver el emulador y obtener ejecución instrumentada verificable.
+
+### Regla de mantenimiento
+
+Cada versión futura debe tener expediente en `releases/`; cada cambio visual significativo debe quedar en `design/`; cada decisión técnica relevante debe quedar en `docs/DECISIONES.md`; el estado maestro debe enlazar la evidencia y mantener el estado real de CI.
