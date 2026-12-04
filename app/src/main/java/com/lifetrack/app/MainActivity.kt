@@ -273,11 +273,20 @@ private fun LifeTrackApp(
                         .collectAsState<List<LocationSample>, List<LocationSample>?>(initial = null).value
                     val clientTripId = selectedTrip.clientTripId
                     val remoteRoute = produceState(
-                        initialValue = emptyList<LocationSample>(), selectedTrip.id, localRoute?.isEmpty()
+                        initialValue = emptyList<LocationSample>(),
+                        key1 = selectedTrip.id,
+                        key2 = localRoute?.isEmpty()
                     ) {
-                        value = if (localRoute != null && localRoute.isEmpty() && clientTripId != null) {
-                            runCatching { loadRemoteRoute(clientTripId) }.getOrDefault(emptyList())
-                        } else emptyList()
+                        // Assign exactly once per producer run so Compose observes every result.
+                        val resolvedRoute = if (
+                            localRoute != null && localRoute.isEmpty() && clientTripId != null
+                        ) {
+                            runCatching { loadRemoteRoute(clientTripId) }
+                                .getOrDefault(emptyList())
+                        } else {
+                            emptyList()
+                        }
+                        value = resolvedRoute
                     }.value
                     TripDetailScreen(
                         trip = selectedTrip,
@@ -463,7 +472,11 @@ private fun MapHome(
                 Polyline(points = activeRoute.map { LatLng(it.latitude, it.longitude) }, color = orange, width = 4f)
             }
             if (latest != null) {
-                Marker(MarkerState(mapLocation), title = if (activity == "En vehículo") "🚗 Mi ubicación" else "🚶 Mi ubicación", snippet = "Actualizado ${formatTime(latest.timestamp)}")
+                Marker(
+                    state = remember(mapLocation) { MarkerState(position = mapLocation) },
+                    title = if (activity == "En vehículo") "🚗 Mi ubicación" else "🚶 Mi ubicación",
+                    snippet = "Actualizado ${formatTime(latest.timestamp)}"
+                )
             }
             familyMembers.forEach { member ->
                 val memberLocation = LatLng(member.latitude, member.longitude)
