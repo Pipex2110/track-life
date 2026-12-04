@@ -293,9 +293,14 @@ def test_sos_outbox_stale_worker_cannot_overwrite_reclaimed_delivery(
     circle = circle_factory(owner_id=sender.id)
     membership_factory(circle_id=circle.id, user_id=sender.id, role="owner")
     membership_factory(circle_id=circle.id, user_id=recipient.id, role="member")
-    db_session.add(models.DeviceToken(
-        user_id=recipient.id, token="fcm-token-stale-worker", platform="android"
-    ))
+    db_session.add_all([
+        models.DeviceToken(
+            user_id=recipient.id, token="fcm-token-stale-worker", platform="android"
+        ),
+        models.DeviceToken(
+            user_id=recipient.id, token="invalid-token-stale-worker", platform="android"
+        ),
+    ])
     db_session.commit()
     monkeypatch.setattr("app.main.hub.broadcast", AsyncMock())
     created = client.post(
@@ -319,8 +324,8 @@ def test_sos_outbox_stale_worker_cannot_overwrite_reclaimed_delivery(
             assert release_first_provider.wait(timeout=15), (
                 "Timeout esperando liberar la primera llamada FCM"
             )
-            # This stale failure must not overwrite the newer worker's success.
-            return 0, []
+            # A stale worker must not overwrite state or delete invalid tokens.
+            return 0, ["invalid-token-stale-worker"]
         second_provider_started.set()
         return 1, []
 
@@ -360,6 +365,10 @@ def test_sos_outbox_stale_worker_cannot_overwrite_reclaimed_delivery(
     assert row.attempts == 1
     assert row.claimed_at is None
     assert row.claim_token is None
+    assert db_session.query(models.DeviceToken).filter_by(
+        token="invalid-token-stale-worker", user_id=recipient.id
+    ).one_or_none() is not None
+
 
 def test_sos_outbox_postgres_workers_do_not_send_same_active_claim(
     client, db_session, user_factory, circle_factory, membership_factory,
