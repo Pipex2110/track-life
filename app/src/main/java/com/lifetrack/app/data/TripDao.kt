@@ -32,6 +32,10 @@ interface TripDao {
     @Query("SELECT * FROM trips WHERE clientTripId = :clientTripId LIMIT 1")
     suspend fun findByClientTripId(clientTripId: String): TripEntity?
 
+    /** Preserve the trip and all aggregate metrics while removing expired route coordinates. */
+    @Query("UPDATE trips SET startLatitude = NULL, startLongitude = NULL, endLatitude = NULL, endLongitude = NULL WHERE startTime < :cutoff")
+    suspend fun clearCoordinatesForTripsStartedBefore(cutoff: Long)
+
     @Query("DELETE FROM trips WHERE status = 'COMPLETED' AND endTime < :cutoff")
     suspend fun deleteCompletedOlderThan(cutoff: Long)
 }
