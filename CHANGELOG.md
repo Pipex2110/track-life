@@ -151,3 +151,8 @@ Los cambios se agrupan por versión. Los elementos de Unreleased son documentaci
 - Se declaró explícitamente la correlación de la subconsulta de viaje padre con TripRoutePoint, preservando el aislamiento por propietario en la purga.
 - Commit: 1974393835c91a62e3c431ca2610ddeebea29c96.
 - CI de validación del HEAD pendiente.
+
+## Unreleased — H-05: corrección final de aserción de privacidad (2026-12-04)
+- CI #183 identificó una aserción de test que contaba un punto perteneciente a otro usuario; se limitó la consulta al propietario bajo prueba.
+- Código de producción sin cambios; commit 6c3dd15e59746b9f775c7ad11ff002d89325deed.
+- Revalidación backend SQLite/PostgreSQL pendiente.
