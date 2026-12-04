@@ -824,3 +824,16 @@ No se fusionó PR #3, no se modificó `main`, no se publicó release ni APK/AAB 
 - Prueba focalizada añadida en `1659e6aec06f9fcabe68355fd6ca2599b23e8b07`.
 - CI #144 run `47425265385` estaba QUEUED al documentar. Código aún NO APROBADO por CI.
 - Pendiente: Room/outbox Android, pruebas de endpoint/sync y PostgreSQL, exportación completa y política SOS; H-05 permanece ABIERTO.
+
+## H-05 — estado backend tras revisión adicional (2026-12-04)
+
+- Política aprobada: 90 días para GPS detallado; mantener métricas e historial del viaje sin mapa.
+- Correcciones implementadas: purga de puntos GPS por timestamp o por antigüedad del viaje padre; saneamiento de coordenadas; filtros de retención en exportación y endpoints de ruta; rechazo de sincronización GPS vencida; aislamiento de la purga por propietario.
+- Pruebas añadidas: purga con punto tardío, exportación sin GPS vencido, aislamiento por usuario, rechazo de ubicación antigua, rechazo de ruta/point vencido y viaje histórico sin coordenadas.
+- Commits: 87770fc6d828c8ddf9bb570a5677721bc14c3471, 83479d650dbf5c10cd2f617dc7ac37f2252315e8, 5b93056dbe85eb0b3f7c0702ab442779db6c779f, 5cc0a7d405c305430231cf7e0fd8bc96ca542df6, 52903d9fa4e3c17cb25e21120b7060b505acdc71.
+- CI: #152/#153 aprobaron backend SQLite y PostgreSQL/Alembic sobre el arreglo de fixtures anterior, no esta segunda ronda. CI #158 quedó interrumpida tras un commit posterior. El HEAD actual carece de CI completa confirmada.
+- Estado: H-05 backend IMPLEMENTADO / VALIDACIÓN PENDIENTE. No declarar cerrado.
+- Bloqueo para siguiente subbloque: no comenzar Room/outbox Android hasta obtener backend SQLite y PostgreSQL verdes en el HEAD actual.
+- Pendiente posterior: Room/outbox, worker periódico con tracking detenido, bloqueo de reenvíos vencidos, auditoría SOS, política in-app y pruebas físicas.
+
+PR #3 sigue abierto y draft; main no se modifica, el PR no se fusiona y no se publica APK/AAB ni release oficial.
