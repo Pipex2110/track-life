@@ -16,6 +16,16 @@ interface SyncOperationDao {
     @Query("DELETE FROM sync_operations WHERE operationId IN (:operationIds)")
     suspend fun deleteAccepted(operationIds: List<String>)
 
+    /** All GPS-bearing outbox rows, including FAILED rows, for privacy cleanup. */
+    @Query("SELECT * FROM sync_operations WHERE type IN ('location', 'route_points', 'trip_summary')")
+    suspend fun gpsOperations(): List<SyncOperationEntity>
+
+    @Query("UPDATE sync_operations SET payloadJson = :payloadJson WHERE operationId = :operationId")
+    suspend fun updatePayload(operationId: String, payloadJson: String)
+
+    @Query("DELETE FROM sync_operations WHERE operationId IN (:operationIds)")
+    suspend fun deleteOperations(operationIds: List<String>)
+
     @Query("UPDATE sync_operations SET attempts = attempts + 1, lastError = :error WHERE operationId = :operationId")
     suspend fun recordFailure(operationId: String, error: String)
 
