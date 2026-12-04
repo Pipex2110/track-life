@@ -4,7 +4,8 @@ import hmac
 import logging
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
-from secrets import token_urlsafe, randbelow\nfrom uuid import uuid4
+from secrets import token_urlsafe, randbelow
+from uuid import uuid4
 
 import jwt
 from fastapi import FastAPI, Depends, HTTPException, WebSocket, WebSocketDisconnect
@@ -670,7 +671,7 @@ async def resolve_sos(event_id: int, data: schemas.SosResolveIn, db: Session = D
         db.execute(update(models.SosNotificationDelivery).where(
             models.SosNotificationDelivery.event_id == event.id,
             models.SosNotificationDelivery.status.in_(("pending", "processing"))
-        ).values(status="cancelled", claimed_at=None))
+        ).values(status="cancelled", claimed_at=None, claim_token=None))
     db.commit()
     payload = {"type":"sos_update","id":event.id,"status":event.status,"updated_by":user.id}
     if event.circle_id is not None:
@@ -815,6 +816,7 @@ def acknowledge_sos(event_id: int, db: Session = Depends(get_db), user: models.U
         delivery.acknowledged_at = datetime.now(timezone.utc)
         delivery.status = "acknowledged"
         delivery.claimed_at = None
+        delivery.claim_token = None
         db.commit()
     return {"event_id":event_id,"status":"acknowledged","acknowledged_at":delivery.acknowledged_at}
 
