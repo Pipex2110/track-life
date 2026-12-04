@@ -47,11 +47,13 @@ def purge_expired(db: Session, now: datetime | None = None) -> dict[str, int]:
         # an expired trip must not survive merely because a malformed/late point
         # carries a newer timestamp. Correlation includes user_id because
         # client_trip_id is scoped to the owner, not globally unique.
-        expired_parent_trip = exists(select(1).where(
-            models.TripSummary.user_id == models.TripRoutePoint.user_id,
-            models.TripSummary.client_trip_id == models.TripRoutePoint.client_trip_id,
-            models.TripSummary.start_time_ms < route_cutoff_ms,
-        ))
+        expired_parent_trip = exists(
+            select(1).select_from(models.TripSummary).where(
+                models.TripSummary.user_id == models.TripRoutePoint.user_id,
+                models.TripSummary.client_trip_id == models.TripRoutePoint.client_trip_id,
+                models.TripSummary.start_time_ms < route_cutoff_ms,
+            ).correlate(models.TripRoutePoint)
+        )
         counts["trip_route_points"] = db.execute(
             delete(models.TripRoutePoint).where(or_(
                 models.TripRoutePoint.recorded_at_ms < route_cutoff_ms,
