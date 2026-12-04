@@ -194,3 +194,16 @@ Commits de implementación: `117bd6925eb6e10ccc4a3c846745ede5393c988d` (purga) y
 Se añadió `test_purge_removes_expired_trip_gps_but_preserves_trip_statistics` para comprobar viaje antiguo/reciente y conservación de métricas. Commit de prueba: `1659e6aec06f9fcabe68355fd6ca2599b23e8b07`.
 
 **Estado:** corrección backend implementada, pendiente de validación CI #144 (run `47425265385`, queued al documentar). No declarar aprobada hasta SUCCESS. Aún falta Android Room/outbox, coherencia de exportación y pruebas API/sync de regresión, revisión SOS separada y actualización final de política de privacidad. No se ha modificado main ni fusionado PR #3.
+
+### H-05 — revisión adicional de consistencia backend (2026-12-04)
+
+La primera implementación dejó dos ventanas de exposición que se corrigen en los commits posteriores:
+
+1. Purga por viaje y no solo por timestamp de punto: un punto con timestamp anómalo reciente podía sobrevivir aunque su viaje padre ya hubiera superado 90 días. La purga ahora elimina también por antigüedad del viaje, con correlación por propietario (user_id + client_trip_id) para evitar borrar datos de otra cuenta.
+2. Lectura/exportación antes del mantenimiento periódico: la exportación y el endpoint de ruta no deben depender de que el job periódico ya haya purgado físicamente los registros. Ahora filtran ubicaciones y puntos vencidos al consultar, y la exportación omite coordenadas de viajes vencidos incluso si aún permanecen en la base.
+
+Se agregaron pruebas de regresión para el caso de punto tardío, aislamiento entre propietarios, exportación y rechazo de sincronización vencida. Commits: 87770fc6d828c8ddf9bb570a5677721bc14c3471, 83479d650dbf5c10cd2f617dc7ac37f2252315e8, 5b93056dbe85eb0b3f7c0702ab442779db6c779f, 5cc0a7d405c305430231cf7e0fd8bc96ca542df6 y 52903d9fa4e3c17cb25e21120b7060b505acdc71.
+
+Validación: CI #152/#153 aprobaron SQLite y PostgreSQL/Alembic para el arreglo del fixture previo, pero no incluyen esta segunda ronda de cambios. CI #158 fue interrumpida por un commit posterior. El HEAD actual 52903d9fa4e3c17cb25e21120b7060b505acdc71 aún no tiene una ejecución completa confirmada. Por tanto, H-05 backend está IMPLEMENTADO EN CÓDIGO / VALIDACIÓN PENDIENTE, no cerrado.
+
+Riesgo residual: el alcance de retención local Android Room, outbox offline y prevención de reenvío tras 90 días sigue pendiente. La retención de coordenadas SOS continúa separada y no queda cubierta por esta decisión.
