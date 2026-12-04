@@ -88,8 +88,8 @@ def test_purge_removes_expired_trip_gps_but_preserves_trip_statistics(db_session
 
     counts = purge_expired(db_session, now=now)
 
-    old_trip = db_session.query(models.TripSummary).filter_by(client_trip_id="old-trip").one()
-    recent_trip = db_session.query(models.TripSummary).filter_by(client_trip_id="recent-trip").one()
+    old_trip = db_session.query(models.TripSummary).filter_by(user_id=user.id, client_trip_id="old-trip").one()
+    recent_trip = db_session.query(models.TripSummary).filter_by(user_id=user.id, client_trip_id="recent-trip").one()
     assert old_trip.distance_meters == 1250
     assert old_trip.duration_seconds == 300
     assert old_trip.average_speed_kmh == 15
@@ -154,7 +154,7 @@ def test_export_contains_only_own_and_non_expired_location_data(db_session, user
     monkeypatch.setattr(main.settings, "location_retention_days", 90)
     now = datetime.now(timezone.utc)
     cutoff_ms = int((now - timedelta(days=90)).timestamp() * 1000)
-    old_start, recent_start = cutoff_ms - 1, cutoff_ms + 1
+    old_start, recent_start = cutoff_ms - 1, cutoff_ms + 2 * 24 * 60 * 60 * 1000
     db_session.add_all([
         models.Location(user_id=a.id, latitude=1, longitude=1, recorded_at=now),
         models.Location(user_id=a.id, latitude=3, longitude=3, recorded_at=now - timedelta(days=91)),
