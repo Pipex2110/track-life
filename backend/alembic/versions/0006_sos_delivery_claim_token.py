@@ -12,26 +12,35 @@ down_revision = "0005_sos_delivery_claim_lease"
 branch_labels = None
 depends_on = None
 
+TABLE_NAME = "sos_notification_deliveries"
+COLUMN_NAME = "claim_token"
+INDEX_NAME = "ix_sos_notification_deliveries_claim_token"
+
 
 def upgrade():
-    columns = {column["name"] for column in inspect(op.get_bind()).get_columns(
-        "sos_notification_deliveries"
-    )}
-    if "claim_token" not in columns:
+    bind = op.get_bind()
+    inspector = inspect(bind)
+    columns = {column["name"] for column in inspector.get_columns(TABLE_NAME)}
+
+    if COLUMN_NAME not in columns:
         op.add_column(
-            "sos_notification_deliveries",
-            sa.Column("claim_token", sa.String(length=36), nullable=True),
+            TABLE_NAME,
+            sa.Column(COLUMN_NAME, sa.String(length=36), nullable=True),
         )
-        op.create_index(
-            "ix_sos_notification_deliveries_claim_token",
-            "sos_notification_deliveries",
-            ["claim_token"],
-        )
+
+    # Check the index independently from the column. This also repairs a
+    # partially provisioned schema where the nullable column already exists.
+    indexes = {index["name"] for index in inspect(bind).get_indexes(TABLE_NAME)}
+    if INDEX_NAME not in indexes:
+        op.create_index(INDEX_NAME, TABLE_NAME, [COLUMN_NAME], unique=False)
 
 
 def downgrade():
-    op.drop_index(
-        "ix_sos_notification_deliveries_claim_token",
-        table_name="sos_notification_deliveries",
-    )
-    op.drop_column("sos_notification_deliveries", "claim_token")
+    bind = op.get_bind()
+    indexes = {index["name"] for index in inspect(bind).get_indexes(TABLE_NAME)}
+    if INDEX_NAME in indexes:
+        op.drop_index(INDEX_NAME, table_name=TABLE_NAME)
+
+    columns = {column["name"] for column in inspect(bind).get_columns(TABLE_NAME)}
+    if COLUMN_NAME in columns:
+        op.drop_column(TABLE_NAME, COLUMN_NAME)
