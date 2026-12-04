@@ -764,3 +764,17 @@ Se incorpora al workflow de CI un job dedicado para probar la protección de con
 
 No se fusionó PR #3, no se modificó `main`, no se publicó release ni APK/AAB oficial. La app continúa **NO LISTA PARA PRODUCCIÓN**.
 
+
+---
+
+## 22. Mitigación operativa H-01 — pendiente de CI
+
+Se reforzó el camino de despliegue Docker documentado:
+- Uvicorn queda fijado explícitamente en un worker (`--workers 1`) en `backend/Dockerfile`.
+- El servicio API de `docker-compose.yml` utiliza un nombre de contenedor fijo (`lifetrack-api`) para impedir el escalado del servicio mediante `docker compose --scale`.
+- CI incorpora un guard estático que verifica ambas restricciones.
+
+**Estado:** cambio implementado; CI pendiente de confirmar. H-01 no se cierra como arquitectura distribuida: el rate limiter y LiveHub siguen siendo locales al proceso. No habilitar múltiples workers ni réplicas. El guard no cubre despliegues manuales, otros orquestadores ni instancias conectadas a bases de datos distintas.
+
+La solución distribuida requerirá rate limiting compartido y broker/pub-sub para WebSocket, además de pruebas multiinstancia antes de habilitar escalado.
+
