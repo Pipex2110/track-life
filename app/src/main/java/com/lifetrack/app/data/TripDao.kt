@@ -36,6 +36,4 @@ interface TripDao {
     @Query("UPDATE trips SET startLatitude = NULL, startLongitude = NULL, endLatitude = NULL, endLongitude = NULL WHERE startTime < :cutoff")
     suspend fun clearCoordinatesForTripsStartedBefore(cutoff: Long)
 
-    @Query("DELETE FROM trips WHERE status = 'COMPLETED' AND endTime < :cutoff")
-    suspend fun deleteCompletedOlderThan(cutoff: Long)
 }
