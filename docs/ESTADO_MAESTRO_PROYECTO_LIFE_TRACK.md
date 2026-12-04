@@ -730,3 +730,37 @@ No se modificó `main`, no se fusionó PR #3 y no se publicó release ni APK/AAB
 Se incorpora al workflow de CI un job dedicado para probar la protección de configuración Release en dos rutas: rechazo por configuración ausente y aceptación con valores sintéticos completos. Se ejecuta `:app:preReleaseBuild` para verificar también la dependencia del guard, sin generar paquetes ni usar secretos reales.
 
 **Estado inicial de esta mejora:** workflow y documentación actualizados; resultado CI pendiente. H-02 permanece **MITIGADO EN CÓDIGO / VALIDACIÓN ESPECÍFICA PENDIENTE** hasta que el job nuevo termine correctamente. Los endpoints y credenciales reales de producción siguen pendientes de provisionamiento.
+
+
+---
+
+## 21. Evidencia CI #106 y estado de remediaciones — 2026-12-04
+
+**Ejecución:** [GitHub Actions #106 / run 47417265627](https://github.com/Pipex2110/track-life/actions/runs/47417265627)  
+**Commit probado:** `cc2486e7bb8e18ddaed2cc93324f50ddafe58521`  
+**Rama:** `import/0.32.19-dev-integrated`  
+**Resultado:** `completed / success`; los tres jobs (Android, backend y Release configuration guard) finalizaron correctamente.
+
+### Evidencia
+
+- Backend: instalación de dependencias, `compileall` y `pytest` correctos.
+- Android: pruebas unitarias, Lint, build APK debug, build APK AndroidTest, KVM y smoke test instrumentado en emulador API 35 correctos.
+- Guard Release negativo: rechazó la configuración incompleta por ausencia de `LIFETRACK_API_URL`, como se esperaba.
+- Guard Release positivo: aceptó valores sintéticos completos.
+- No se obtuvo un conteo de tests verificable para este run; no se atribuyen conteos de otras ejecuciones.
+- Los valores sintéticos no son credenciales ni configuración real. No se ha demostrado conectividad con staging/producción ni se generó un paquete Release firmado.
+
+### Estado de H-02 y H-03
+
+- **H-02:** mitigado en código y guard automatizado validado. Continúa pendiente la configuración real de API, Maps y Firebase y una validación de staging segura.
+- **H-03:** reglas de Android Backup/device transfer excluyen la base Room y la sesión. El build y los controles Android de CI pasan; falta la prueba física de backup/restore/transferencia. El historial Room local no se restaura automáticamente por Android Backup; la sincronización autorizada con backend es independiente.
+
+### Siguiente prioridad técnica
+
+1. **H-01:** hacer explícita y verificable la restricción de una instancia/proceso para el backend mientras rate limiter y WebSocket dependan de memoria local. No habilitar workers múltiples ni réplicas hasta implementar y probar almacenamiento/pub-sub compartidos.
+2. **H-04:** incorporar PostgreSQL real a CI, ejecutar migraciones Alembic desde una base vacía y validar la suite de integración.
+3. **H-05:** inspeccionar la tarea de purga/retención, validar el plazo configurable y probar la semántica de revocación, exportación y eliminación.
+4. Completar pruebas físicas y configuración real de staging cuando existan los recursos necesarios.
+
+No se fusionó PR #3, no se modificó `main`, no se publicó release ni APK/AAB oficial. La app continúa **NO LISTA PARA PRODUCCIÓN**.
+
