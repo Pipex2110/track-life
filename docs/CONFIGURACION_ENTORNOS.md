@@ -38,3 +38,13 @@ Copia `.env.example` a `.env` en la raíz y define una contraseña PostgreSQL y 
 ## Privacidad local
 
 La base Room `lifetrack.db` contiene historial y muestras de ubicación. Está excluida de Android Auto Backup y de device transfer en las reglas actuales. Esto protege la privacidad, pero implica que el historial local no se restaura automáticamente en un dispositivo nuevo. La sincronización autorizada con backend es independiente de Android Backup.
+
+
+## Validación automatizada del guard de Release
+
+El workflow de CI ejecuta dos escenarios sobre `:app:preReleaseBuild`:
+
+1. **Negativo:** sin propiedades, la tarea debe fallar específicamente por faltar `LIFETRACK_API_URL`. Si falla por otra causa, el job también falla y conserva el log.
+2. **Positivo:** se proporcionan valores sintéticos completos para API HTTPS, Maps y Firebase; la tarea debe superar el guard.
+
+Los valores positivos son exclusivamente ficticios y se usan para comprobar la lógica de validación. No representan un entorno staging real, no permiten probar conectividad con proveedores y no generan ni publican APK/AAB. La configuración real sigue siendo responsabilidad del entorno seguro de build.
