@@ -58,3 +58,15 @@ Los cambios se agrupan por versión. Los elementos de Unreleased son documentaci
 - Documentada la incidencia CI #78: backend SUCCESS; Android unit tests fallaron por HTTP 429 al descargar una dependencia de Robolectric; etapas posteriores Android fueron omitidas.
 - Configurado Robolectric para utilizar el mirror GCS público de Maven Central mediante sus propiedades oficiales de repositorio runtime.
 - No se modificaron pruebas, aserciones, versiones ni cobertura. La mitigación queda pendiente de validación en CI.
+
+
+## Unreleased — CI #79 aprobado y estabilización automatizada (2026-12-04)
+- CI run [47412765483](https://github.com/Pipex2110/track-life/actions/runs/47412765483), commit `0c25d7865e3396b24d68fbbad19c4e3b420f4877`: jobs Android y backend finalizaron SUCCESS.
+- Backend install, compileall y pytest: SUCCESS.
+- Android unit tests y Lint: SUCCESS.
+- APK debug y APK AndroidTest: construidos correctamente.
+- KVM y emulador API 35 iniciaron correctamente; smoke test instrumentado `connectedDebugAndroidTest`: SUCCESS.
+- Mitigación Robolectric con mirror alternativo validada; no se modificaron pruebas, aserciones ni versiones.
+- Fase 0 del Roadmap Maestro 1.1 aprobada para el alcance automatizado de este commit.
+- Continúan pendientes las fases de auditoría integral, seguridad/privacidad, PostgreSQL y servicios reales, pruebas físicas e infraestructura de producción.
+- Sin cambios en `main`; PR #3 no fusionado; no se publicó release ni APK/AAB oficial.
