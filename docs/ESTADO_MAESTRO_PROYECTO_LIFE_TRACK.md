@@ -837,3 +837,11 @@ No se fusionó PR #3, no se modificó `main`, no se publicó release ni APK/AAB 
 - Pendiente posterior: Room/outbox, worker periódico con tracking detenido, bloqueo de reenvíos vencidos, auditoría SOS, política in-app y pruebas físicas.
 
 PR #3 sigue abierto y draft; main no se modifica, el PR no se fusiona y no se publica APK/AAB ni release oficial.
+
+### CI #160 — resultado y corrección de pruebas (2026-12-04)
+
+- CI #160 / run 47426137962: guard Release SUCCESS; compileall y migraciones/verificador PostgreSQL SUCCESS; backend SQLite y PostgreSQL fallaron por dos defectos en fixtures de pruebas, no por error de la lógica productiva.
+- Primer fallo: el test consultaba un viaje por client_trip_id sin filtrar user_id, y el caso de aislamiento había creado correctamente el mismo ID para dos propietarios. Corregido con consulta owner-scoped.
+- Segundo fallo: el fixture de exportación ponía el timestamp “reciente” a 1 ms del corte; se amplió el margen a dos días para eliminar la condición de carrera temporal.
+- Commit correctivo: 5c552aeb3f6ff6be16c0dac8691014dd2755a004.
+- Estado actual: **validación pendiente** hasta obtener una CI verde sobre este commit o un descendiente que contenga exactamente el mismo código.
