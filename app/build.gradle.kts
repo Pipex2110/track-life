@@ -13,10 +13,11 @@ android { namespace = "com.lifetrack.app"; compileSdk = 35
         versionCode = 339
         versionName = "0.32.19-dev"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        manifestPlaceholders["MAPS_API_KEY"] = project.findProperty("MAPS_API_KEY") ?: "REPLACE_WITH_GOOGLE_MAPS_KEY"
-        val apiBase = (project.findProperty("LIFETRACK_API_URL") as String?) ?: "https://api.example.invalid"
-        buildConfigField("String", "API_BASE_URL", "\"$apiBase\"")
-        fun configValue(key: String) = (project.findProperty(key) as String?) ?: ""
+        // Debug builds can target the Android emulator. Release builds are validated below.
+        val configuredApiUrl = providers.gradleProperty("LIFETRACK_API_URL").orNull?.trim().orEmpty()
+        manifestPlaceholders["MAPS_API_KEY"] = providers.gradleProperty("MAPS_API_KEY").orNull?.trim().orEmpty()
+        buildConfigField("String", "API_BASE_URL", "\"${configuredApiUrl.ifBlank { "http://10.0.2.2:8000" }}\"")
+        fun configValue(key: String) = providers.gradleProperty(key).orNull?.trim().orEmpty()
         buildConfigField("String", "FIREBASE_API_KEY", "\"${configValue("FIREBASE_API_KEY")}\"")
         buildConfigField("String", "FIREBASE_APP_ID", "\"${configValue("FIREBASE_APP_ID")}\"")
         buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${configValue("FIREBASE_PROJECT_ID")}\"")
@@ -37,6 +38,11 @@ android { namespace = "com.lifetrack.app"; compileSdk = 35
     }
     buildTypes {
         release {
+            // Release variants must never inherit emulator URLs or empty Maps configuration.
+            val releaseApiUrl = providers.gradleProperty("LIFETRACK_API_URL").orNull?.trim().orEmpty()
+            buildConfigField("String", "API_BASE_URL", "\"$releaseApiUrl\"")
+            manifestPlaceholders["MAPS_API_KEY"] =
+                providers.gradleProperty("MAPS_API_KEY").orNull?.trim().orEmpty()
             // R8 sigue desactivado hasta probar un APK release en un teléfono (ver docs/PUBLICACION.md).
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -101,4 +107,29 @@ dependencies {
     androidTestImplementation("androidx.test:rules:1.6.1")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:core-ktx:1.6.1")
+}
+
+// Fail closed: do not create a release package with placeholder endpoints or incomplete services.
+val validateReleaseConfiguration = tasks.register("validateReleaseConfiguration") {
+    doLast {
+        val apiUrl = providers.gradleProperty("LIFETRACK_API_URL").orNull?.trim().orEmpty()
+        require(apiUrl.startsWith("https://") && !apiUrl.contains("example.invalid")) {
+            "Release blocked: define LIFETRACK_API_URL as the real HTTPS API endpoint."
+        }
+        val mapsKey = providers.gradleProperty("MAPS_API_KEY").orNull?.trim().orEmpty()
+        require(mapsKey.isNotBlank() && !mapsKey.startsWith("REPLACE_")) {
+            "Release blocked: define MAPS_API_KEY with a restricted Google Maps key."
+        }
+        val firebaseKeys = listOf("FIREBASE_API_KEY", "FIREBASE_APP_ID", "FIREBASE_PROJECT_ID", "FIREBASE_SENDER_ID")
+        val missingFirebase = firebaseKeys.filter { providers.gradleProperty(it).orNull?.isBlank() != false }
+        require(missingFirebase.isEmpty()) {
+            "Release blocked: missing Firebase client configuration: " + missingFirebase.joinToString()
+        }
+    }
+}
+
+tasks.configureEach {
+    if (name == "preReleaseBuild") {
+        dependsOn(validateReleaseConfiguration)
+    }
 }
