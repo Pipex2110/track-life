@@ -98,6 +98,7 @@ import com.lifetrack.app.data.ActivityStateStore
 import com.lifetrack.app.data.LifeTrackDatabase
 import com.lifetrack.app.data.LocationSample
 import com.lifetrack.app.data.FrequentPlaceEntity
+import com.lifetrack.app.data.AlertRuleEntity
 import com.lifetrack.app.data.TripEntity
 import com.lifetrack.app.domain.SpeedAnalyzer
 import com.lifetrack.app.domain.SpeedSegment
@@ -125,6 +126,7 @@ class MainActivity : ComponentActivity() {
     private var trips by mutableStateOf<List<TripEntity>>(emptyList())
     private var totalDistance by mutableStateOf(0.0)
     private var completedTrips by mutableStateOf(0)
+    private var recentSamples by mutableStateOf<List<LocationSample>>(emptyList())
     private lateinit var db: LifeTrackDatabase
     private lateinit var stateStore: ActivityStateStore
     private lateinit var accountRepository: AccountRepository
@@ -557,9 +559,9 @@ private fun MapHome(
                         if (activeTrip != null) Text("Viaje en curso", color = orange, fontWeight = FontWeight.Bold)
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        MiniStat("Viajes", completedTrips.toString())
-                        MiniStat("Distancia", formatDistance(totalDistance))
-                        MiniStat("Estado", if (tracking) "Activo" else "Pausado")
+                        MiniStat("Viajes", completedTrips.toString(), Modifier.weight(1f))
+                        MiniStat("Distancia", formatDistance(totalDistance), Modifier.weight(1f))
+                        MiniStat("Estado", if (tracking) "Activo" else "Pausado", Modifier.weight(1f))
                     }
                 }
             }
@@ -576,8 +578,8 @@ private fun isFamilyLocationStale(recordedAt: String?): Boolean {
     }.getOrDefault(true)
 }
 
-@Composable private fun MiniStat(label: String, value: String) {
-    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) { Text(label, color = Color(0xFF8F8897)); Text(value, color = Color.White, fontWeight = FontWeight.Bold) }
+@Composable private fun MiniStat(label: String, value: String, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) { Text(label, color = Color(0xFF8F8897)); Text(value, color = Color.White, fontWeight = FontWeight.Bold) }
 }
 
 @Composable
