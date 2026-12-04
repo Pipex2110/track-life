@@ -1013,3 +1013,21 @@ Esta sección prevalece sobre las notas históricas anteriores cuando exista con
 - No hay evidencia de ejecución de `java -version` ni `./gradlew --version` dentro de una sesión interactiva de Codespaces. Por tanto, Codespaces queda **PENDIENTE DE VERIFICACIÓN EN ENTORNO**, no es un fallo confirmado.
 - Próxima acción cuando se disponga de sesión Codespaces: ejecutar `java -version`, `./gradlew --version` y `./gradlew :app:tasks --all`; comparar con Java 17/Gradle 8.9 de CI. No cambiar configuración global ni instalar toolchains a ciegas.
 
+
+
+## Revisión estática H-02 / H-03 — 2026-12-04
+
+### H-02 — configuración de release
+- `app/build.gradle.kts` exige URL HTTPS real, Maps API key no placeholder y los cuatro valores cliente Firebase para variantes release.
+- La tarea `validateReleaseConfiguration` se conecta a `preReleaseBuild`; configuración incompleta debe bloquear empaquetado release.
+- CI #316/#317 ejecutó el guard negativo y positivo con valores sintéticos: demuestra el comportamiento fail-closed, no que exista infraestructura real.
+- Estado: **MITIGADO EN CÓDIGO / CONFIGURACIÓN REAL PENDIENTE**. Antes de candidato de publicación se requiere endpoint HTTPS, Maps key restringida y Firebase cliente por entorno; verificar conectividad en staging. No poner secretos en Git ni APK.
+
+### H-03 — Android Backup / transferencia
+- El manifiesto conserva `allowBackup=true`, pero referencia `backup_rules.xml` y `data_extraction_rules.xml`.
+- Las reglas excluyen la base de datos Room completa y `lifetrack_secure_session.xml` tanto para backup como para transferencia/device-to-device.
+- La configuración está implementada y Android CI pasa; no existe evidencia aquí de prueba física de backup/restore o migración entre dispositivos Android 10/14/16.
+- Estado: **REGLAS IMPLEMENTADAS / VALIDACIÓN FÍSICA PENDIENTE**. No afirmar que la prueba de comportamiento real está aprobada. Antes de publicación, ejecutar un ciclo controlado de backup/transferencia y comprobar que el historial local y la sesión no se restauran automáticamente.
+
+### Decisión de avance
+No se encontraron razones para repetir H-05 ni las suites H-04 ya aprobadas. La siguiente validación que requiere intervención del entorno es Codespaces (Java 17 + Gradle 8.9); las pruebas físicas H-03 se reservan para cuando haya dispositivos disponibles. H-01 continúa mitigado operativamente y no se debe escalar a múltiples workers.
