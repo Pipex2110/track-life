@@ -465,3 +465,20 @@ Se implementó el bloque Android de retención local sobre la política A aproba
 El commit `b018f797970008019831821e854cc65eb8e57e40` amplía las pruebas de SOS/exportación/borrado; sus suites backend SQLite y PostgreSQL terminaron con 64 passed cada una. No cambió código Android de producción, cuya validación completa consta en CI #249.
 
 **No repetir** las suites aprobadas por H-05 sin un cambio relacionado o una incidencia concreta. Continúan pendientes, fuera del alcance de H-05, las pruebas físicas Android 10/14/16, servicios reales Firebase/SMTP, infraestructura y staging/producción.
+
+
+
+## H-04 — fencing de leases y concurrencia de outbox SOS (2026-12-04)
+
+**Implementación añadida; validación CI pendiente.**
+
+- Se incorpora `claim_token` UUID por entrega, persistido en `sos_notification_deliveries` mediante Alembic `0006_sos_delivery_claim_token`.
+- Cada reclamación genera un token nuevo. La recuperación de un lease vencido reemplaza el token anterior.
+- El worker solo procesa y finaliza una entrega si conserva el token vigente. La actualización final es condicional por ID, estado `processing` y token; un worker obsoleto no puede sobrescribir al nuevo propietario.
+- Los flujos de ACK y resolución/cancelación limpian el token para invalidar cualquier worker que continúe en vuelo.
+- Los fallos/reintentos y la aceptación FCM conservan la semántica at-least-once. No se promete entrega exactamente una vez: si FCM acepta y el proceso cae antes del commit, puede existir reenvío; el consumidor debe deduplicar por `event_id`.
+- Prueba añadida: simula el reemplazo de token durante la llamada al proveedor y verifica que el worker antiguo no marque la entrega como enviada ni incremente intentos.
+- Prueba PostgreSQL añadida: dos workers en hilos y sesiones independientes, con proveedor bloqueado; el segundo worker no debe reclamar ni enviar la misma entrega mientras el primer lease siga vigente.
+- La prueba concurrente se omite explícitamente en SQLite y solo se ejecuta en PostgreSQL real.
+
+**Validación pendiente:** compileall, suite backend SQLite, migración Alembic desde base vacía y suite backend sobre PostgreSQL. No declarar H-04 cerrado hasta CI verde y revisión de logs. Servicios SMTP/FCM reales en entorno aislado continúan pendientes.
