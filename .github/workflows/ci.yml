@@ -214,6 +214,32 @@ jobs:
       - name: Verify PostgreSQL schema and migration revision
         working-directory: backend
         run: python scripts/verify_postgres.py
+      - name: Verify SOS fencing migration downgrade and re-upgrade
+        working-directory: backend
+        run: |
+          set -euo pipefail
+          alembic downgrade 0005_sos_delivery_claim_lease
+          python - <<'PY'
+          import os
+          from sqlalchemy import create_engine, inspect, text
+
+          engine = create_engine(os.environ["DATABASE_URL"])
+          with engine.connect() as connection:
+              revision = connection.execute(
+                  text("SELECT version_num FROM alembic_version")
+              ).scalar_one()
+          columns = {column["name"] for column in inspect(engine).get_columns(
+              "sos_notification_deliveries"
+          )}
+          if revision != "0005_sos_delivery_claim_lease":
+              raise SystemExit(f"Downgrade stopped at unexpected revision: {revision}")
+          if "claim_token" in columns:
+              raise SystemExit("Downgrade left claim_token behind")
+          engine.dispose()
+          print("SOS fencing migration downgrade: SUCCESS")
+          PY
+          alembic upgrade head
+          python scripts/verify_postgres.py
       - name: Run backend suite against PostgreSQL
         working-directory: backend
         run: pytest -q --junitxml=../backend-postgres-test-results.xml
