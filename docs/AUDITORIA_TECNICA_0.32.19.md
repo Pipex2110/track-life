@@ -136,3 +136,10 @@ Mientras `backend/app/ratelimit.py` mantenga contadores en memoria y `LiveHub` m
 4. Auditar el job de purga y la retención configurable para H-05.
 5. Mantener las pruebas físicas de H-03 pendientes hasta disponer de dispositivos.
 
+
+### H-01 — mitigación operativa añadida (pendiente de CI)
+
+Se fijó `--workers 1` en el comando Uvicorn del Dockerfile y se agregó `container_name: lifetrack-api` al servicio API de Compose para impedir su escalado mediante `docker compose --scale`. El workflow CI ahora verifica ambas condiciones con un guard estático.
+
+Esto reduce el riesgo en el camino de despliegue documentado, pero no convierte el backend en distribuido ni bloquea despliegues manuales/externos. El estado de rate limiter y LiveHub sigue siendo local. H-01 permanece **ABIERTO / MITIGADO OPERATIVAMENTE**, a la espera de CI y de una futura solución compartida (rate limiting + pub/sub).
+
