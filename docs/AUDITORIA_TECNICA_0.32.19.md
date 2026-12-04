@@ -75,3 +75,21 @@ Acción: definir claramente en producto que desactivar compartir detiene nuevas 
 ## Límites de esta auditoría
 
 No se han probado teléfonos físicos, Firebase real, SMTP real, un servidor PostgreSQL de producción, restauración de backups Android ni escenarios de red móvil. No declarar la app lista para producción ni SOS crítico hasta completar esas validaciones.
+
+ 
+## Revisión de remediaciones — 2026-12-04
+
+### H-02 — Configuración de producción: MITIGADO EN CÓDIGO; configuración real pendiente
+- Se eliminó el fallback de release a `https://api.example.invalid` y a `REPLACE_WITH_GOOGLE_MAPS_KEY`.
+- Los builds debug usan por defecto el endpoint del emulador `http://10.0.2.2:8000`; se puede sobrescribir con `LIFETRACK_API_URL`.
+- Los builds release sustituyen la URL debug por el valor configurado y quedan bloqueados por `:app:validateReleaseConfiguration` si falta una URL HTTPS real, una clave Maps o cualquiera de los cuatro identificadores Firebase cliente.
+- Se documentó la configuración externa en [CONFIGURACION_ENTORNOS.md](CONFIGURACION_ENTORNOS.md).
+- No se inventaron ni añadieron endpoints, claves o credenciales reales. El backend real, Firebase, Maps y SMTP siguen sin estar configurados/verificados; por tanto, H-02 no se considera cerrado para producción.
+
+### H-03 — Backups de ubicación: CORREGIDO EN CONFIGURACIÓN; VALIDACIÓN EN CI PENDIENTE
+- `backup_rules.xml` y `data_extraction_rules.xml` excluyen ahora el dominio completo `database` tanto de cloud backup como de device transfer.
+- Se mantiene la exclusión de las preferencias que contienen la sesión ligada al Keystore.
+- Consecuencia intencional: el historial Room local no se restaura desde Android Backup ni se transfiere al cambiar de teléfono. La sincronización explícita/autorizada con backend es independiente.
+- La corrección debe validarse con build Android y revisión de reglas; no se ha ejecutado aún una restauración real en un dispositivo.
+
+**Alcance de esta remediación:** solo H-02 (protección contra configuración release incompleta) y H-03 (exclusión de backup). H-01, H-04 y H-05 continúan abiertos y requieren trabajo específico.
