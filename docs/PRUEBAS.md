@@ -297,3 +297,47 @@ Límites:
 - No habilita escalado horizontal. Rate limiter y WebSocket continúan usando memoria local.
 - Antes de escalar se requiere estado compartido para rate limiting y un broker/pub-sub para eventos WebSocket, con pruebas de integración entre instancias.
 
+
+---
+
+## 13. Resultado final CI #131 — H-01 y PostgreSQL/Alembic (2026-12-04)
+
+- Ejecución: [CI #131](https://github.com/Pipex2110/track-life/actions/runs/47420541778) — run ID `47420541778`.
+- Commit probado: `9b24ca93f2eda62d7136e792cf6ff370224bfdf8`.
+- Rama: `import/0.32.19-dev-integrated`.
+- Evento: pull request.
+- Estado global GitHub Actions: **COMPLETED / SUCCESS**; 4 jobs de 4 aprobados.
+
+### Resultados comprobados
+
+| Job / prueba | Resultado | Evidencia |
+|---|---|---|
+| Backend (SQLite) | SUCCESS | `58 passed, 1 warning`; compileall y guard H-01 aprobados. |
+| Backend PostgreSQL + Alembic | SUCCESS | Migraciones desde DB vacía hasta `0005_sos_delivery_claim_lease`; 14 tablas ORM verificadas; restricciones únicas requeridas y transacción PostgreSQL comprobadas; `58 passed, 1 warning`. |
+| Android | SUCCESS | Unit tests, Lint, build APK debug, build APK AndroidTest, KVM y smoke test instrumentado en emulador completados. |
+| Release configuration guard | SUCCESS | Escenario negativo bloquea configuración incompleta; escenario positivo acepta valores sintéticos completos. |
+
+PostgreSQL usado: `PostgreSQL 16.16`. Los dos avisos reportados por pytest corresponden a cada suite backend (SQLite y PostgreSQL); no se reportaron fallos de pruebas.
+
+### Interpretación y límites
+
+- El pipeline completo de CI #131 está aprobado.
+- H-01: el guard de CI verificó el worker único en Dockerfile y el nombre fijo del servicio Compose. La mitigación operativa está validada para el camino de despliegue del repositorio, pero no impide despliegues manuales/externos y no reemplaza Redis/broker compartido. H-01 queda **ABIERTO / MITIGADO OPERATIVAMENTE**.
+- H-04: PostgreSQL real en CI, migraciones Alembic desde base vacía y suite backend quedan validados. H-04 queda **PARCIALMENTE CERRADO**: faltan pruebas de integración de SMTP/FCM reales o controladas y pruebas de concurrencia/servicios externos.
+- H-02: el guard Release sigue probado con valores sintéticos; configuración real de staging continúa pendiente.
+- H-03: reglas de exclusión de backup aprobadas por build/CI; faltan pruebas físicas de backup/restore/device transfer.
+- H-05: retención, revocación, exportación y eliminación aún requieren auditoría/pruebas específicas.
+- No se declara validación en dispositivos físicos ni preparación para producción. No se generó ni publicó un Release firmado.
+
+### Estado actualizado de la matriz
+
+| Hallazgo | Estado tras CI #131 |
+|---|---|
+| H-01 | ABIERTO / MITIGADO OPERATIVAMENTE; guard CI aprobado |
+| H-02 | MITIGADO EN CÓDIGO; staging real pendiente |
+| H-03 | REGLAS IMPLEMENTADAS; prueba física pendiente |
+| H-04 | PARCIALMENTE CERRADO; PostgreSQL/Alembic/suite aprobados; SMTP/FCM/concurrencia pendientes |
+| H-05 | ABIERTO; siguiente prioridad de auditoría |
+
+La sección 12 de este documento queda actualizada: el guard H-01 descrito allí terminó **SUCCESS** en CI #131.
+

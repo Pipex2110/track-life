@@ -102,3 +102,16 @@ Los cambios se agrupan por versión. Los elementos de Unreleased son documentaci
 - Asignado nombre de contenedor fijo al servicio API de Compose para impedir el escalado del servicio mediante `docker compose --scale`.
 - Añadido un guard estático al job backend de CI para verificar ambas restricciones.
 - H-01 permanece abierto: esta medida no habilita múltiples réplicas ni sustituye Redis/broker compartido. Validación CI pendiente.
+
+
+## Unreleased — CI #131 aprobada: PostgreSQL, Android y guard H-01 (2026-12-04)
+
+- CI #131 (`47420541778`, commit `9b24ca93f2eda62d7136e792cf6ff370224bfdf8`) finalizó SUCCESS con 4/4 jobs aprobados.
+- Backend SQLite: 58 passed, 1 warning.
+- PostgreSQL 16.16: Alembic desde base vacía hasta `0005_sos_delivery_claim_lease`; 14 tablas verificadas y 58 pruebas backend aprobadas, 1 warning.
+- Android unit tests, Lint, builds debug/instrumentation y smoke test en emulador API 35 aprobados.
+- Guard H-01 de un worker y servicio Compose no escalable aprobado.
+- H-04 pasa a PARCIALMENTE CERRADO: PostgreSQL/Alembic/suite aprobados; SMTP/FCM/concurrencia pendientes.
+- H-01 sigue abierto hasta disponer de estado compartido y pub/sub para despliegue distribuido.
+- Se mantienen pendientes H-02 staging real, H-03 prueba física de backup/transferencia y H-05 retención/privacidad.
+- La validación CI no equivale a aceptación física ni autorización de producción.

@@ -143,3 +143,19 @@ Se fijó `--workers 1` en el comando Uvicorn del Dockerfile y se agregó `contai
 
 Esto reduce el riesgo en el camino de despliegue documentado, pero no convierte el backend en distribuido ni bloquea despliegues manuales/externos. El estado de rate limiter y LiveHub sigue siendo local. H-01 permanece **ABIERTO / MITIGADO OPERATIVAMENTE**, a la espera de CI y de una futura solución compartida (rate limiting + pub/sub).
 
+
+### Resultado de CI #131 — guard H-01 y H-04 PostgreSQL/Alembic (2026-12-04)
+
+La ejecución [CI #131 / run 47420541778](https://github.com/Pipex2110/track-life/actions/runs/47420541778), sobre `9b24ca93f2eda62d7136e792cf6ff370224bfdf8`, terminó **COMPLETED / SUCCESS** con los cuatro jobs aprobados.
+
+- Backend SQLite: 58 passed, 1 warning.
+- Backend PostgreSQL 16.16: migraciones Alembic desde DB vacía hasta `0005_sos_delivery_claim_lease`, 14 tablas ORM verificadas, restricciones únicas requeridas y prueba transaccional; 58 passed, 1 warning.
+- Android: unit tests, Lint, APK debug, APK de instrumentación y smoke test instrumentado en emulador API 35 aprobados.
+- Release guard negativo y positivo con valores sintéticos: aprobados.
+
+**H-01:** el guard estático que exige `--workers 1` y `container_name: lifetrack-api` pasó. Estado: ABIERTO / MITIGADO OPERATIVAMENTE; no hay soporte multiworker/multirréplica ni protección frente a configuraciones externas. Redis o equivalente y pub/sub siguen siendo necesarios para escalado.
+
+**H-04:** PostgreSQL, migraciones y suite backend quedan validados en CI. Estado: PARCIALMENTE CERRADO. Permanecen pendientes integración SMTP/FCM y concurrencia/servicios externos.
+
+La evidencia de CI no sustituye pruebas físicas ni valida servicios reales de producción. H-02, H-03 y H-05 conservan los pendientes ya descritos.
+

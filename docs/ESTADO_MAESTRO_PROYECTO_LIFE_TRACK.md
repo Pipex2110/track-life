@@ -778,3 +778,31 @@ Se reforzó el camino de despliegue Docker documentado:
 
 La solución distribuida requerirá rate limiting compartido y broker/pub-sub para WebSocket, además de pruebas multiinstancia antes de habilitar escalado.
 
+
+---
+
+## 23. Cierre de validación automatizada CI #131 — 2026-12-04
+
+**Ejecución:** [GitHub Actions CI #131 / run 47420541778](https://github.com/Pipex2110/track-life/actions/runs/47420541778)  
+**Commit probado:** `9b24ca93f2eda62d7136e792cf6ff370224bfdf8`  
+**Resultado global:** `completed / success`; 4/4 jobs aprobados.
+
+### Evidencia por área
+
+- **Backend SQLite:** 58 passed, 1 warning; compileall y guard de despliegue H-01 aprobados.
+- **PostgreSQL 16.16:** Alembic ejecutó desde una base vacía hasta `0005_sos_delivery_claim_lease`; se verificaron 14 tablas ORM, restricciones únicas requeridas y una transacción; suite backend: 58 passed, 1 warning.
+- **Android:** unit tests, Lint, build debug APK, build APK de instrumentación y smoke test instrumentado en emulador API 35 aprobados.
+- **Release guard:** ruta negativa y positiva con valores sintéticos aprobadas.
+
+### Estado de hallazgos
+
+- **H-01:** mitigación operativa validada por guard CI: un worker y Compose no escalable por `--scale`. Continúa abierto hasta implementar estado compartido para rate limiting y broker/pub-sub; el guard no cubre despliegues externos/manuales.
+- **H-02:** guard Release probado, pero los valores positivos son sintéticos; falta staging real.
+- **H-03:** exclusiones de Room/sesión implementadas y build validado; falta prueba física de backup/restore/device transfer.
+- **H-04:** PostgreSQL real, migraciones Alembic y las 58 pruebas backend aprobadas sobre PostgreSQL; se considera **parcialmente cerrado**. SMTP/FCM y concurrencia quedan pendientes.
+- **H-05:** sigue abierto y es la siguiente prioridad: purga/retención, revocación de sharing, exportación y borrado de cuenta.
+
+**Conclusión:** validación automatizada CI #131 finalizada correctamente. Esto no equivale a aceptación integral, pruebas físicas ni autorización de producción. La app sigue **NO LISTA PARA PRODUCCIÓN**.
+
+No se fusionó PR #3, no se modificó `main`, no se publicó release ni APK/AAB oficial.
+
