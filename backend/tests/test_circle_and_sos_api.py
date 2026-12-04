@@ -370,6 +370,93 @@ def test_sos_outbox_stale_worker_cannot_overwrite_reclaimed_delivery(
     ).one_or_none() is not None
 
 
+@pytest.mark.parametrize("transition", ["acknowledge", "resolve"])
+def test_sos_outbox_inflight_delivery_respects_ack_and_resolution(
+    transition, client, db_session, user_factory, circle_factory,
+    membership_factory, auth_headers, monkeypatch,
+):
+    """ACK/resolution committed during FCM I/O fences the in-flight worker."""
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+    import pytest
+    from app import main, models
+    from app.db import engine
+
+    if engine.dialect.name != "postgresql":
+        pytest.skip("La transición durante envío requiere PostgreSQL real")
+
+    sender, recipient = user_factory(), user_factory()
+    circle = circle_factory(owner_id=sender.id)
+    membership_factory(circle_id=circle.id, user_id=sender.id, role="owner")
+    membership_factory(circle_id=circle.id, user_id=recipient.id, role="member")
+    db_session.add_all([
+        models.DeviceToken(
+            user_id=recipient.id, token=f"fcm-inflight-{transition}", platform="android"
+        ),
+        models.DeviceToken(
+            user_id=recipient.id, token=f"invalid-inflight-{transition}", platform="android"
+        ),
+    ])
+    db_session.commit()
+    monkeypatch.setattr("app.main.hub.broadcast", AsyncMock())
+    created = client.post(
+        "/sos", headers=auth_headers(sender),
+        json={"circle_id": circle.id, "message": "Cambio de estado en vuelo"},
+    )
+    assert created.status_code == 201
+
+    provider_started = Event()
+    release_provider = Event()
+
+    def blocked_provider(*args, **kwargs):
+        provider_started.set()
+        assert release_provider.wait(timeout=15), (
+            "Timeout esperando liberar llamada FCM en vuelo"
+        )
+        return 1, [f"invalid-inflight-{transition}"]
+
+    monkeypatch.setattr("app.main.send_fcm", blocked_provider)
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        worker = pool.submit(main._process_sos_notification_outbox)
+        assert provider_started.wait(timeout=10), "El worker no llegó al proveedor"
+
+        if transition == "acknowledge":
+            response = client.post(
+                f"/sos/{created.json()['id']}/ack",
+                headers=auth_headers(recipient),
+            )
+            assert response.status_code == 200
+        else:
+            response = client.patch(
+                f"/sos/{created.json()['id']}",
+                headers=auth_headers(sender),
+                json={"status": "resolved"},
+            )
+            assert response.status_code == 200
+            assert response.json()["status"] == "resolved"
+
+        release_provider.set()
+        assert worker.result(timeout=10) == 0
+
+    row = db_session.query(models.SosNotificationDelivery).filter_by(
+        event_id=created.json()["id"], recipient_user_id=recipient.id
+    ).one()
+    db_session.refresh(row)
+    if transition == "acknowledge":
+        assert row.status == "acknowledged"
+        assert row.acknowledged_at is not None
+    else:
+        assert row.status == "cancelled"
+        event = db_session.get(models.SosEvent, created.json()["id"])
+        assert event.status == "resolved"
+    assert row.attempts == 0
+    assert row.claimed_at is None
+    assert row.claim_token is None
+    assert db_session.query(models.DeviceToken).filter_by(
+        token=f"invalid-inflight-{transition}", user_id=recipient.id
+    ).one_or_none() is not None
+
+
 def test_sos_outbox_postgres_workers_do_not_send_same_active_claim(
     client, db_session, user_factory, circle_factory, membership_factory,
     auth_headers, monkeypatch,
