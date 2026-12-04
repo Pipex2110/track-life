@@ -488,3 +488,83 @@ Si el entorno local usa Java distinto de 17, seleccionar Java 17 para reproducir
 **Próxima acción obligatoria:** consultar ambas ejecuciones hasta estado final, capturar errores/warnings de Lint, corregirlos y dejar que CI continúe hasta APK e instrumentación. Después actualizar este documento con el run ID y la evidencia final. No declarar verde ni generar release basándose en estados intermedios.
 
 **Límite de esta actualización:** documento de continuidad basado en commits, configuración, resultados de CI y auditoría que estaban disponibles en la consulta. Los hallazgos históricos deben revalidarse contra el código actual antes de implementar cambios. No representa certificación de seguridad ni aceptación de producción.
+
+
+---
+## 15. Actualización de CI — 2026-12-04 (consulta posterior)
+
+Este apartado es más reciente y prevalece sobre los estados provisionales descritos en las secciones 2, 8, 10 y 14 cuando exista contradicción. Se consultaron directamente los runs y los jobs de GitHub Actions.
+
+### Commits y ejecuciones
+
+Commit de código evaluado: a9492d65c512b89f3b1ecaa4d970cc9210178ec0.
+
+- Run push 47397262493: terminó como cancelled.
+- Run pull_request 47397274008: terminó como cancelled.
+
+Commit documental evaluado: ab9739cf9418296a41f2acea776a54ccb1f83437.
+
+- [Run push 47398835098](https://github.com/Pipex2110/track-life/actions/runs/47398835098): failure.
+- [Run pull_request 47398846629](https://github.com/Pipex2110/track-life/actions/runs/47398846629): failure.
+
+Los dos runs del commit documental reportan los mismos resultados:
+
+| Componente/paso | Resultado observado |
+|---|---|
+| Backend: instalación, compileall y pytest | Correcto |
+| Android: configuración Java/SDK/Gradle Wrapper | Correcto |
+| Android: pruebas unitarias | Correcto |
+| Android: Lint | Correcto |
+| Android: build APK debug | Correcto |
+| Android: build APK instrumentación | Correcto |
+| Android: smoke test instrumentado en emulador | Fallido por arranque del emulador |
+| Subida de artefactos Android | Correcto |
+
+### Diagnóstico exacto del bloqueo del emulador
+
+El log del job Android 145271548743 del run 47398835098 muestra repetidamente:
+- adb: device 'emulator-5554' not found.
+- Timeout waiting for emulator to boot.
+- El paso de terminación tampoco pudo conectar al puerto TCP 5554.
+
+El fallo corresponde a la inicialización/disponibilidad del emulador en el runner de CI. No hay evidencia de que el test instrumentado haya llegado a ejecutarse dentro de Android; no se debe clasificar como fallo funcional de una pantalla o flujo de la app. Tampoco se debe marcar como prueba instrumentada aprobada.
+
+### Artefactos generados y subidos
+
+En run 47398835098:
+- Artefacto lifetrack-android-debug, ID 15877506593, contiene dos archivos: APK debug y APK de AndroidTest. [Ver artefacto](https://github.com/Pipex2110/track-life/actions/runs/47398835098/artifacts/15877506593).
+- Artefacto android-test-reports, ID 15877476671, contiene reportes de pruebas y Lint. [Ver reportes](https://github.com/Pipex2110/track-life/actions/runs/47398835098/artifacts/15877476671).
+
+Los artefactos se generaron y subieron correctamente. Esto no equivale a validar la instalación/ejecución de la app en dispositivo.
+
+### Estado real consolidado
+
+- Backend compileall + pytest: APROBADO en CI.
+- Android unit tests: APROBADO en CI.
+- Android Lint: APROBADO en CI.
+- APK debug: CONSTRUIDO.
+- APK de instrumentación: CONSTRUIDO.
+- Instrumentación en emulador: BLOQUEADA/FALLIDA por emulador no disponible; test funcional no verificado.
+- Pruebas en teléfonos físicos Android 10/14/16: PENDIENTES.
+- CI global: ROJO, porque el job Android termina en fallo por el smoke test del emulador.
+
+### Próximas acciones P0 actualizadas
+
+1. Corregir la inicialización del emulador en el workflow: revisar configuración de KVM/virtualización, imagen/API/ABI, opciones de arranque y compatibilidad del runner/acción utilizada.
+2. Añadir diagnóstico explícito antes de los tests: listar AVDs, adb devices -l, estado del proceso/emulador y logs de arranque; asegurar que el serial esperado coincide con el que crea la acción.
+3. Evitar reintentos ciegos o tiempos de espera sin diagnóstico; capturar logs útiles y terminar de forma determinista.
+4. Reejecutar CI y confirmar que el emulador queda en estado device y que :app:connectedDebugAndroidTest realmente ejecuta los tests.
+5. Revisar XML de instrumentación para confirmar número de tests ejecutados y resultados, no solo que el APK se compiló.
+6. Registrar en este documento el nuevo commit, run ID, resultado de cada job y artefactos.
+7. Mantener main intacta y no fusionar PR #3 hasta que CI esté verde y se hayan completado las demás puertas de calidad.
+
+## 16. Política permanente de documentación de cambios importantes
+
+A partir de la instrucción explícita del propietario del proyecto, se establece como regla operativa:
+
+- Documentar en GitHub cada cambio de arquitectura, funcionalidad relevante, corrección crítica/importante, cambio de seguridad/privacidad, dependencia significativa, modificación de CI/CD, decisión de producto, migración, release o artefacto importante.
+- Mantener este documento maestro como índice y estado vigente; usar documentos específicos en docs/ para auditorías, planes de prueba, decisiones, changelog y procedimientos cuando el detalle lo amerite.
+- Cada entrada debe incluir: fecha, rama, commit, motivo, descripción del cambio, áreas afectadas, pruebas ejecutadas, resultados verificables, enlaces a CI/artefactos y riesgos o tareas pendientes.
+- Los cambios pequeños y rutinarios pueden quedar descritos en el mensaje del commit/PR; los cambios de importancia requieren documentación persistente en el repositorio.
+- No afirmar que algo está documentado/subido hasta verificar el archivo y el commit en GitHub.
+- Actualizar la documentación en el mismo PR/serie de commits del cambio siempre que sea viable; si el cambio altera resultados de CI, actualizar el estado maestro después de obtener los resultados.
