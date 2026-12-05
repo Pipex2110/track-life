@@ -3,6 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("com.google.devtools.ksp")
+    id("androidx.room")
 }
 
 android { namespace = "com.lifetrack.app"; compileSdk = 35
@@ -74,9 +75,9 @@ android { namespace = "com.lifetrack.app"; compileSdk = 35
     testBuildType = "debug"
 }
 
-ksp {
-    // Versioned Room schemas are required before any account-isolation migration.
-    arg("room.schemaLocation", "$projectDir/schemas")
+room {
+    // Room Gradle Plugin configures schema output as a tracked, cache-safe task output.
+    schemaDirectory("$projectDir/schemas")
 }
 
 dependencies {
