@@ -9,9 +9,12 @@ Life Track busca ofrecer seguimiento y compartición voluntaria de ubicación, c
 ## Estado del proyecto
 
 - La rama de trabajo integra el árbol de código Android y backend y la documentación de entregas 0.32.16–0.32.19.
-- Backend compileall/pytest, Android unit tests y Android Lint aprobaron en ejecuciones CI documentadas.
-- La CI global continúa fallando por indisponibilidad del emulador durante el smoke test instrumentado. No se consideran aprobadas las pruebas instrumentadas.
-- PostgreSQL real, Firebase/FCM, SMTP, pruebas físicas y validación integral de privacidad/producción siguen pendientes.
+- Los runs CI #323 (47446127070) y #324 (47446134224), sobre el commit probado `46df04c8942e0168822ba77af028bfc66e9d6d93`, finalizaron SUCCESS con 4/4 jobs: Android, backend, PostgreSQL + Alembic y Release configuration guard.
+- El smoke test instrumentado API 35 sí se ejecutó correctamente en esos runs; no confundirlo con pruebas en teléfonos físicos.
+- H-05 (retención de GPS durante 90 días) está cerrado y validado en CI; no implica verificación de purga real en producción.
+- H-04 tiene PostgreSQL, migraciones, concurrencia y pruebas de adaptadores con mocks validados; FCM real sigue pendiente. SMTP real está congelado por decisión del propietario y no se ejecutará por ahora.
+- H-01 está mitigado solo para despliegue de un proceso; H-02 está mitigado en configuración de código, con infraestructura real pendiente; H-03 tiene reglas de exclusión de backup implementadas, pendientes de prueba física.
+- El guard de Release se está endureciendo para exigir un keystore existente y credenciales explícitas. Esta modificación está pendiente de CI y no autoriza publicar.
 - No existe aprobación de release estable ni certificación de funcionamiento SOS para emergencias.
 
 Consulta el [estado maestro](docs/ESTADO_MAESTRO_PROYECTO_LIFE_TRACK.md) para el detalle vigente y la evidencia.
