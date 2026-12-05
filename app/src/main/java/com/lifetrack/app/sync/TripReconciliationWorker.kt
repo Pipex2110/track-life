@@ -30,13 +30,22 @@ class TripReconciliationWorker(appContext: Context, params: WorkerParameters) : 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val sessions = SessionStore(applicationContext)
         val session = sessions.read() ?: return@withContext Result.success()
+        val accountId = com.lifetrack.app.account.AccessTokenClaims.userId(session.first)
+            ?: return@withContext Result.success()
         val db = LifeTrackDatabase.create(applicationContext)
         try {
-            val api = LifeTrackApi(BuildConfig.API_BASE_URL) { sessions.read()?.first }
-            TripSyncRepository(db, api).reconcile()
+            // Keep the server request bound to the account snapshot that started this worker.
+            val api = LifeTrackApi(BuildConfig.API_BASE_URL) { session.first }
+            TripSyncRepository(db, api) {
+                SessionStore.matchesSession(sessions.read(), session.first, session.second) &&
+                    com.lifetrack.app.account.AccessTokenClaims.userId(session.first) == accountId
+            }.reconcile()
             Result.success()
         } catch (e: Exception) {
-            if (e.isUnauthorized()) Result.success() else Result.retry()
+            if (e.isUnauthorized()) {
+                sessions.clearIfCurrent(session.first, session.second)
+                Result.success()
+            } else Result.retry()
         } finally {
             db.close()
         }
