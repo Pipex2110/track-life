@@ -464,7 +464,17 @@ async def set_sharing(circle_id:int, enabled:bool, db:Session=Depends(get_db), u
 
 @app.post("/locations")
 async def publish_location(data:schemas.LocationIn, db:Session=Depends(get_db), user:models.User=Depends(current_user)):
-    loc=models.Location(user_id=user.id, **data.model_dump(exclude={"recorded_at"}), recorded_at=data.recorded_at or datetime.now(timezone.utc))
+    now = datetime.now(timezone.utc)
+    recorded_at = _as_utc(data.recorded_at) if data.recorded_at else now
+    retention_cutoff = now - timedelta(days=settings.location_retention_days)
+    if recorded_at < retention_cutoff:
+        # Enforce H-05 on every ingestion path, not only the offline /sync queue.
+        # Old queued GPS must never be reintroduced through the direct endpoint.
+        raise HTTPException(
+            status_code=422,
+            detail="Ubicación rechazada: excede la política de retención GPS de 90 días",
+        )
+    loc=models.Location(user_id=user.id, **data.model_dump(exclude={"recorded_at"}), recorded_at=recorded_at)
     memberships=db.scalars(select(models.Membership).where(models.Membership.user_id==user.id,models.Membership.sharing_enabled==True)).all()
     if not memberships:
         raise HTTPException(403, "Activa voluntariamente la ubicación compartida en al menos un círculo")
