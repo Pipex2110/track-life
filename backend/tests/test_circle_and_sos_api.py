@@ -737,3 +737,67 @@ def test_offline_location_sync_waits_for_sharing_revocation(
         ).count() == 0
 
     asyncio.run(scenario())
+
+
+def test_concurrent_invite_consumption_is_single_use_postgresql(
+    db_session, user_factory, circle_factory, membership_factory,
+):
+    """Two concurrent join attempts cannot consume one invite twice on PostgreSQL."""
+    import threading
+    from datetime import datetime, timedelta, timezone
+
+    import pytest
+    from fastapi import HTTPException
+
+    from app import main
+    from app.db import SessionLocal, engine
+
+    if engine.dialect.name != "postgresql":
+        pytest.skip("La prueba de bloqueo FOR UPDATE requiere PostgreSQL real")
+
+    owner = user_factory()
+    first_user, second_user = user_factory(), user_factory()
+    circle = circle_factory(owner_id=owner.id)
+    membership_factory(circle_id=circle.id, user_id=owner.id, role="owner")
+
+    raw_code = "concurrent-single-use-invite-code"
+    invite = models.Invite(
+        circle_id=circle.id,
+        code=__import__("hashlib").sha256(raw_code.encode("utf-8")).hexdigest(),
+        expires_at=datetime.now(timezone.utc) + timedelta(days=1),
+        used=False,
+    )
+    db_session.add(invite)
+    db_session.commit()
+
+    start = threading.Barrier(2)
+
+    def attempt_join(user_id):
+        session = SessionLocal()
+        try:
+            joining_user = session.get(models.User, user_id)
+            start.wait(timeout=5)
+            try:
+                result = main.join_circle(raw_code, session, joining_user)
+                return ("joined", result["circle_id"])
+            except HTTPException as exc:
+                return ("rejected", exc.status_code)
+        finally:
+            session.close()
+
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(attempt_join, (first_user.id, second_user.id)))
+
+    assert sorted(result[0] for result in results) == ["joined", "rejected"]
+    assert next(result[1] for result in results if result[0] == "rejected") == 404
+
+    db_session.expire_all()
+    stored_invite = db_session.query(models.Invite).filter_by(code=invite.code).one()
+    assert stored_invite.used is True
+    joined_members = db_session.query(models.Membership).filter(
+        models.Membership.circle_id == circle.id,
+        models.Membership.role == "member",
+    ).all()
+    assert len(joined_members) == 1
