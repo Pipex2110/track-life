@@ -41,6 +41,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Validate Gradle retry helper syntax
+        run: bash -n .github/scripts/gradle-with-network-retry.sh
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
