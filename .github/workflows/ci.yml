@@ -60,13 +60,13 @@ jobs:
       - name: Configure Gradle and validate Wrapper
         uses: gradle/actions/setup-gradle@v4
       - name: Android unit tests
-        run: ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace --info
+        run: bash .github/scripts/gradle-with-network-retry.sh :app:testDebugUnitTest --stacktrace --info
       - name: Android lint
-        run: ./gradlew :app:lintDebug --no-daemon --stacktrace
+        run: bash .github/scripts/gradle-with-network-retry.sh :app:lintDebug --stacktrace
       - name: Build debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon --stacktrace
+        run: bash .github/scripts/gradle-with-network-retry.sh :app:assembleDebug --stacktrace
       - name: Build instrumentation test APK
-        run: ./gradlew :app:assembleDebugAndroidTest --no-daemon --stacktrace
+        run: bash .github/scripts/gradle-with-network-retry.sh :app:assembleDebugAndroidTest --stacktrace
       # Configure KVM explicitly and verify access by opening the device as
       # the runner user. A mode-bit check alone is not sufficient evidence.
       - name: Enable and diagnose KVM
@@ -119,7 +119,7 @@ jobs:
           script: |
             adb devices -l
             adb -s "emulator-${EMULATOR_PORT:-5554}" shell getprop sys.boot_completed
-            ./gradlew :app:connectedDebugAndroidTest --no-daemon --stacktrace
+            bash .github/scripts/gradle-with-network-retry.sh :app:connectedDebugAndroidTest --stacktrace
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -155,7 +155,7 @@ jobs:
         run: |
           set -euo pipefail
           log_file="$(mktemp)"
-          if ./gradlew :app:preReleaseBuild --no-daemon --stacktrace >"$log_file" 2>&1; then
+          if bash .github/scripts/gradle-with-network-retry.sh :app:preReleaseBuild --stacktrace >"$log_file" 2>&1; then
             cat "$log_file"
             echo "::error::Release guard unexpectedly accepted missing configuration."
             exit 1
@@ -171,14 +171,14 @@ jobs:
         run: |
           set -euo pipefail
           log_file="$(mktemp)"
-          if ./gradlew \
+          if bash .github/scripts/gradle-with-network-retry.sh \
             -PLIFETRACK_API_URL=https://staging.example.test \
             -PMAPS_API_KEY=synthetic-maps-key-for-validation-only \
             -PFIREBASE_API_KEY=synthetic-firebase-api-key \
             -PFIREBASE_APP_ID=1:1234567890:android:synthetic \
             -PFIREBASE_PROJECT_ID=lifetrack-validation-only \
             -PFIREBASE_SENDER_ID=1234567890 \
-            :app:preReleaseBuild --no-daemon --stacktrace >"$log_file" 2>&1; then
+            :app:preReleaseBuild --stacktrace >"$log_file" 2>&1; then
             cat "$log_file"
             echo "::error::Release guard unexpectedly accepted missing signing credentials."
             exit 1
@@ -201,7 +201,7 @@ jobs:
             -alias lifetrack-ci \
             -keyalg RSA -keysize 2048 -validity 2 \
             -dname "CN=Life Track CI Validation"
-          ./gradlew \
+          bash .github/scripts/gradle-with-network-retry.sh \
             -PLIFETRACK_API_URL=https://staging.example.test \
             -PMAPS_API_KEY=synthetic-maps-key-for-validation-only \
             -PFIREBASE_API_KEY=synthetic-firebase-api-key \
@@ -212,7 +212,7 @@ jobs:
             -PLIFETRACK_KEYSTORE_PASSWORD=changeit \
             -PLIFETRACK_KEY_ALIAS=lifetrack-ci \
             -PLIFETRACK_KEY_PASSWORD=changeit \
-            :app:preReleaseBuild :app:validateSigningRelease --no-daemon --stacktrace
+            :app:preReleaseBuild :app:validateSigningRelease --stacktrace
 
   backend-postgres-integration:
     name: Backend PostgreSQL + Alembic integration
