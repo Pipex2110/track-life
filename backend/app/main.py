@@ -796,21 +796,32 @@ def list_my_trips(db: Session = Depends(get_db), user: models.User = Depends(cur
         .order_by(models.TripSummary.start_time_ms.desc())
         .limit(200)
     ).all()
-    return [{
-        "id": t.id,
-        "client_trip_id": t.client_trip_id,
-        "start_time_ms": t.start_time_ms,
-        "end_time_ms": t.end_time_ms,
-        "distance_meters": t.distance_meters,
-        "duration_seconds": t.duration_seconds,
-        "average_speed_kmh": t.average_speed_kmh,
-        "max_speed_kmh": t.max_speed_kmh,
-        "start_latitude": t.start_latitude,
-        "start_longitude": t.start_longitude,
-        "end_latitude": t.end_latitude,
-        "end_longitude": t.end_longitude,
-        "created_at": t.created_at,
-    } for t in trips]
+    retention_cutoff_ms = int(
+        (datetime.now(timezone.utc) - timedelta(days=settings.location_retention_days)).timestamp() * 1000
+    ) if settings.location_retention_days > 0 else None
+    result = []
+    for trip in trips:
+        # Historical trip metrics remain available, but precise endpoints expire
+        # with GPS retention even when the asynchronous purge has not run yet.
+        coordinates_expired = (
+            retention_cutoff_ms is not None and trip.start_time_ms < retention_cutoff_ms
+        )
+        result.append({
+            "id": trip.id,
+            "client_trip_id": trip.client_trip_id,
+            "start_time_ms": trip.start_time_ms,
+            "end_time_ms": trip.end_time_ms,
+            "distance_meters": trip.distance_meters,
+            "duration_seconds": trip.duration_seconds,
+            "average_speed_kmh": trip.average_speed_kmh,
+            "max_speed_kmh": trip.max_speed_kmh,
+            "start_latitude": None if coordinates_expired else trip.start_latitude,
+            "start_longitude": None if coordinates_expired else trip.start_longitude,
+            "end_latitude": None if coordinates_expired else trip.end_latitude,
+            "end_longitude": None if coordinates_expired else trip.end_longitude,
+            "created_at": trip.created_at,
+        })
+    return result
 
 @app.post("/sos/{event_id}/ack", status_code=200)
 def acknowledge_sos(event_id: int, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
