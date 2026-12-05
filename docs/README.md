@@ -40,3 +40,7 @@ Este directorio es la fuente principal de documentación técnica y operativa. S
 ## Alcance de esta organización
 
 La estructura se inspira exclusivamente en la claridad de navegación, la separación de documentación y el expediente de versiones observados en repositorios de referencia. No incorpora código, herramientas, plantillas ejecutables ni procesos de implementación de terceros.
+
+
+## Auditorías de seguridad específicas
+- [SEC-13 — Aislamiento local entre cuentas](AUDITORIA_SEC13_AISLAMIENTO_LOCAL.md): inventario Room/DataStore, riesgos de migración legacy y criterios A→B→A.
