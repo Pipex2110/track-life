@@ -26,6 +26,7 @@ La auditoría de 0.32.19 documentó los siguientes controles en el código inspe
 - Bloqueo del secreto JWT predeterminado en entorno de producción.
 - Revocación de refresh sessions al cambiar contraseña.
 - HMAC para almacenamiento de códigos OTP, con separación por usuario y propósito incorporada en 0.32.19-dev.
+- Códigos de invitación de círculos: se entrega el valor aleatorio una sola vez y se almacena únicamente su digest SHA-256; la migración `0008_hash_invite_codes` transforma los códigos existentes.
 
 ## 3. Hallazgos y riesgos abiertos
 
@@ -36,7 +37,7 @@ La auditoría de 0.32.19 documentó los siguientes controles en el código inspe
 | SEC-03 | `allowBackup=true` y datos Room potencialmente sensibles | Revisar reglas Android backup/data extraction y decidir exclusión/cifrado con criterio de privacidad. |
 | SEC-04 | Tests SQLite y servicios externos desactivados | Añadir pruebas PostgreSQL, migraciones, Firebase/FCM, SMTP y concurrencia. |
 | SEC-05 | Desactivar sharing no necesariamente elimina historial previo; retención reportada de 90 días | Definir y probar política de retención, revocación, eliminación y comunicación al usuario. |
-| SEC-06 | SOS es una función sensible y dependiente de red/servicios externos | No declarar crítica para emergencias ni lista para producción sin validación integral y pruebas físicas. |
+| SEC-06 | SOS es una función sensible y dependiente de red/servicios externos | No declarar crítica para emergencias ni lista para producción sin validación integral y pruebas físicas. |\n| SEC-07 | Los códigos de invitación se almacenaban en texto claro | Corregido en `0008_hash_invite_codes`: hash SHA-256 en reposo; falta validar la migración y el flujo en CI. |
 
 ## 4. Autenticación y secretos
 
@@ -63,7 +64,7 @@ Criterios que deben mantenerse:
 - [ ] Política de privacidad, retención, eliminación y backup aprobada.
 - [ ] Pruebas de autorización e aislamiento multiusuario.
 - [ ] Pruebas PostgreSQL y concurrencia.
-- [ ] Validación FCM/SMTP y tratamiento de fallos.
+- [ ] Validación FCM en staging y tratamiento de fallos. SMTP está fuera del alcance activo y permanece congelado.
 - [ ] Revisión de logs, telemetría y exposición de datos.
 - [ ] Revisión Android de almacenamiento, backup, permisos y transporte.
 - [ ] Pruebas instrumentadas y físicas en dispositivos objetivo.
