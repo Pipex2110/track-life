@@ -1,3 +1,9 @@
+## Unreleased — corrección exportación Room con plugin oficial (2026-12-05)
+- La primera CI confirmó que KSP ejecutaba Room y generaba implementaciones, pero no exportaba JSON con la configuración directa anterior.
+- Se adopta Room Gradle Plugin 2.6.1 y `room.schemaDirectory("$projectDir/schemas")`, con salida de esquema declarada y gestionada por Gradle.
+- La verificación CI busca el esquema v6 dentro de la estructura real de salida y valida el JSON; queda pendiente demostrarlo en CI.
+- No se inventó ni versionó un snapshot; SEC-13 sigue abierto y no se modificaron entidades ni migraciones.
+
 ## Unreleased — preparación SEC-13A y exportación de Room (2026-12-05)
 - Activado `exportSchema = true` en `LifeTrackDatabase` (Room versión 6) y configurada la salida KSP en `app/schemas`.
 - CI comprueba que `app/schemas/6.json` exista y sea JSON válido después de las pruebas unitarias Android; conserva los snapshots como artefacto.
