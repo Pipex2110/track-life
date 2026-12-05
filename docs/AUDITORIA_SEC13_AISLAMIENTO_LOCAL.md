@@ -104,3 +104,17 @@ La frontera de cuenta debe incluir cuatro capas, no solo Room:
 4. Trabajo diferido (WorkManager, outbox, reconciliación y retención).
 
 La implementación deberá probar también logout/eliminación de cuenta, collectors Compose, eventos realtime y cachés de proceso; no basta con verificar consultas SQL.
+
+
+## 8. Verificación posterior del esquema Room v6 — 2026-12-05
+
+Se recuperó el artefacto `room-schema-snapshots` del run CI [47484445565](https://github.com/Pipex2110/track-life/actions/runs/47484445565) y se inspeccionó el JSON generado por Room Gradle Plugin 2.6.1.
+
+Hallazgos:
+- Esquema v6 con identidad `a8a40c49f0495deec892af68b5d60f51`.
+- Seis entidades: viajes, muestras GPS, outbox, reglas e historial de alertas y lugares frecuentes.
+- Cero claves foráneas declaradas.
+- `location_samples.tripId` es nullable y no tiene FK; es una relación lógica que requiere validación de integridad explícita.
+- El snapshot generado se incorporó al repositorio en `app/schemas/com.lifetrack.app.data.LifeTrackDatabase/6.json`.
+
+Esta comprobación corrige la suposición de que la relación `tripId` estaba protegida por una FK. No demuestra que las bases históricas tengan datos íntegros ni sustituye fixtures de migración. No se modificaron datos, entidades ni migraciones de producción. SEC-13 permanece abierto.
