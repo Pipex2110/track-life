@@ -1,4 +1,5 @@
 from datetime import datetime
+import json
 from pydantic import BaseModel, EmailStr, Field, model_validator
 
 # 2100-01-01 en milisegundos desde epoch; evita valores absurdos.
@@ -30,7 +31,26 @@ class SosIn(BaseModel):
         if (self.latitude is None) != (self.longitude is None):
             raise ValueError("latitude y longitude deben enviarse juntas")
         return self
-class SyncIn(BaseModel): operations: list[dict] = Field(max_length=500)
+class SyncIn(BaseModel):
+    # Bound the aggregate payload, not only operation count: a small number of
+    # oversized nested payloads must not monopolize memory or database work.
+    MAX_PAYLOAD_BYTES = 1_048_576
+
+    operations: list[dict] = Field(max_length=500)
+
+    @model_validator(mode="after")
+    def validate_total_payload_size(self):
+        try:
+            payload_size = len(json.dumps(
+                {"operations": self.operations},
+                ensure_ascii=False,
+                separators=(",", ":"),
+            ).encode("utf-8"))
+        except (TypeError, ValueError, UnicodeEncodeError) as exc:
+            raise ValueError("El contenido de sincronización no es válido") from exc
+        if payload_size > self.MAX_PAYLOAD_BYTES:
+            raise ValueError("El lote de sincronización supera el límite de 1 MiB")
+        return self
 
 
 class RefreshIn(BaseModel):
