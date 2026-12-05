@@ -165,8 +165,44 @@ jobs:
           disable-animations: true
           script: |
             adb devices -l
-            adb -s "emulator-${EMULATOR_PORT:-5554}" shell getprop sys.boot_completed
+            boot_status="$(adb -s "emulator-${EMULATOR_PORT:-5554}" shell getprop sys.boot_completed | tr -d '\\r')"
+            test "$boot_status" = "1"
             bash .github/scripts/gradle-with-network-retry.sh :app:connectedDebugAndroidTest --stacktrace
+      - name: Verify instrumented test report
+        if: success()
+        shell: bash
+        run: |
+          set -euo pipefail
+          python - <<'PY'
+          import glob
+          import sys
+          import xml.etree.ElementTree as ET
+
+          paths = glob.glob("app/build/outputs/androidTest-results/connected/**/*.xml", recursive=True)
+          if not paths:
+              raise SystemExit("No connected Android instrumentation XML reports were generated.")
+
+          total = failures = errors = skipped = 0
+          for path in paths:
+              root = ET.parse(path).getroot()
+              suites = [root] if root.tag == "testsuite" else list(root.iter("testsuite"))
+              for suite in suites:
+                  cases = suite.findall("testcase")
+                  total += len(cases)
+                  failures += sum(case.find("failure") is not None for case in cases)
+                  errors += sum(case.find("error") is not None for case in cases)
+                  skipped += sum(case.find("skipped") is not None for case in cases)
+
+          if total == 0:
+              raise SystemExit("Instrumentation reports contain zero test cases.")
+          if failures or errors:
+              raise SystemExit(f"Instrumentation failures={failures}, errors={errors}.")
+
+          summary = f"Android instrumentation: {total} tests, {failures} failures, {errors} errors, {skipped} skipped."
+          print(summary)
+          with open(__import__("os").environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
+              stream.write(summary + "\\n")
+          PY
       - uses: actions/upload-artifact@v4
         if: always()
         with:
