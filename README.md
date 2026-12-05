@@ -1,11 +1,13 @@
-## Estado verificado — continuación de auditoría de seguridad (2026-12-05)
+## Estado verificado — auditoría de privacidad y concurrencia (2026-12-04/05)
 
-- Rama de trabajo: import/0.32.19-dev-integrated; PR #3 sigue abierto como borrador hacia develop.
-- CI PR para el commit e923c687: SUCCESS, 4/4 jobs. Backend, PostgreSQL + Alembic, Android y guard Release aprobados.
-- Nueva corrección en curso de validación: códigos de invitación de círculos almacenados como SHA-256; migración 0008_hash_invite_codes para transformar valores existentes y prueba de regresión para almacenamiento no reversible.
-- Una primera ejecución encontró un fixture ausente en la prueba añadida; corregido en d28df97. La CI del SHA más reciente sigue en curso, por lo que todavía no se atribuye aprobación a esta corrección.
-- H-04: validación técnica automatizada previa correcta; FCM real pendiente de staging y autorización. SMTP permanece congelado por decisión del proyecto.
-- Sin merge, main intacta, sin Release ni APK/AAB oficial. No equivale a aprobación de producción ni a pruebas físicas.
+- Rama de trabajo: `import/0.32.19-dev-integrated`; HEAD actual de documentación `35dd3740045e857797c5111194eeca10e9be15f7`. PR #3 sigue abierto como borrador hacia `develop`.
+- Corrección SEC-09: sincronización GPS offline y revocación de consentimiento comparten el mismo bloqueo por usuario; prueba determinista verifica que no se persiste ubicación después de la revocación.
+- SEC-10: prueba de integración PostgreSQL para dos intentos concurrentes de consumir una misma invitación; exactamente un miembro debe incorporarse.
+- Eliminación de cuenta: pruebas ampliadas para validar limpieza de membresías, GPS, sync operations, tokens FCM y refresh sessions; se protege al propietario frente a borrar cuenta con círculos activos.
+- [CI PR 47478604153](https://github.com/Pipex2110/track-life/actions/runs/47478604153): SUCCESS, 4/4 jobs para el commit `3b71665507e536eb655947cc8e4c9be8d89d9263`, incluido Android smoke test. Las pruebas nuevas de invitaciones y eliminación de cuenta siguen pendientes de CI en el SHA actual.
+- [CI PR actual](https://github.com/Pipex2110/track-life/actions/runs/47479045004) y [CI Push](https://github.com/Pipex2110/track-life/actions/runs/47479042765): en cola/en ejecución al actualizar este documento; no declarar aprobación aún.
+- H-05 cerrado funcionalmente; H-04 parcial por FCM real pendiente. SMTP real congelado. H-01 limitado a un proceso; H-02 requiere infraestructura real; H-03 requiere pruebas físicas de backup/restore.
+- Sin merge, sin cambios en `main`, sin Release ni APK/AAB oficial.
 
 ---
 
