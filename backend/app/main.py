@@ -2,6 +2,7 @@ import asyncio
 import hashlib
 import hmac
 import logging
+import weakref
 from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from secrets import token_urlsafe, randbelow
@@ -156,10 +157,16 @@ class LiveHub:
             self.leave(circle_id, ws)
 hub = LiveHub()
 # Serialize WebSocket registration against credential revocation per account.
-_user_session_locks: dict[int, asyncio.Lock] = {}
+# Locks are retained only while an operation is using or waiting on them.
+# This avoids an unbounded per-user lock registry in long-lived API processes.
+_user_session_locks: weakref.WeakValueDictionary[int, asyncio.Lock] = weakref.WeakValueDictionary()
 
 def _user_session_lock(user_id: int) -> asyncio.Lock:
-    return _user_session_locks.setdefault(user_id, asyncio.Lock())
+    lock = _user_session_locks.get(user_id)
+    if lock is None:
+        lock = asyncio.Lock()
+        _user_session_locks[user_id] = lock
+    return lock
 
 def token_for(user_id: int, session_id: int):
     """Issue an access JWT bound to one durable refresh-session record."""
