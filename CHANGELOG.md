@@ -1,3 +1,12 @@
+## Unreleased — auditoría H-05, revocación WebSocket y CI completa (2026-12-04)
+- Se cerró una brecha de retención: `POST /locations` rechaza GPS con más de 90 días y las consultas `GET /trips/me` y `GET /circles/{circle_id}/members/locations` no exponen coordenadas vencidas aunque el mantenimiento aún no haya corrido.
+- La eliminación de círculos cierra explícitamente todas sus conexiones WebSocket; la eliminación de cuenta revoca las conexiones del usuario antes de emitir la salida del miembro.
+- Se añadieron pruebas de regresión para rechazo de GPS vencido, filtrado por retención y revocación de conexiones en tiempo real.
+- Commit validado: `d265738c4ad8d901efb2bc9c79346643a54ed5f3`.
+- [CI #356 PR](https://github.com/Pipex2110/track-life/actions/runs/47463626733): SUCCESS, 4/4 jobs. SQLite 82 passed/4 skipped; PostgreSQL 16/Alembic 86 passed; Android unit tests, Lint, debug APK, AndroidTest APK y smoke instrumentado API 35 aprobados; guard Release aprobado.
+- CI #355 registró HTTP 429 externo descargando Robolectric; #356 validó el mismo SHA íntegramente.
+- Sin cambios en `main`, sin merge de PR #3 y sin publicación de Release/APK/AAB. SMTP real permanece congelado; FCM real pendiente de staging y autorización.
+
 ## Unreleased — cierre de validación de firma y corrección adicional H-05 (2026-12-05)
 - El guard Release exige keystore existente y las tres credenciales de firma; CI negativa y positiva aprobada con keystore efímero, sin secretos reales ni publicación de artefactos Release.
 - Añadida protección al endpoint directo `POST /locations`: rechaza coordenadas con más de 90 días, evitando reintroducir GPS vencido fuera de la ruta `/sync`.
