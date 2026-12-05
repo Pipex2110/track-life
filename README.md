@@ -9,12 +9,12 @@ Life Track busca ofrecer seguimiento y compartición voluntaria de ubicación, c
 ## Estado del proyecto
 
 - La rama de trabajo integra el árbol de código Android y backend y la documentación de entregas 0.32.16–0.32.19.
-- Los runs CI #323 (47446127070) y #324 (47446134224), sobre el commit probado `46df04c8942e0168822ba77af028bfc66e9d6d93`, finalizaron SUCCESS con 4/4 jobs: Android, backend, PostgreSQL + Alembic y Release configuration guard.
+- [CI #335 push](https://github.com/Pipex2110/track-life/actions/runs/47461561112) y [#336 PR](https://github.com/Pipex2110/track-life/actions/runs/47461563280), commit `1f00293715922e813b8874e8ffe729eb7d49f28f`: **SUCCESS, 4/4 jobs**. Backend SQLite: 78 passed, 4 skipped, 1 warning; PostgreSQL 16/Alembic: 82 passed, 1 warning; Android unit tests, Lint, debug APK, AndroidTest APK y smoke instrumentado API 35: SUCCESS. El guard Release positivo/negativo también quedó aprobado en [#332](https://github.com/Pipex2110/track-life/actions/runs/47460861148) y [#333](https://github.com/Pipex2110/track-life/actions/runs/47460867234), 4/4 jobs.
 - El smoke test instrumentado API 35 sí se ejecutó correctamente en esos runs; no confundirlo con pruebas en teléfonos físicos.
 - H-05 (retención de GPS durante 90 días) está cerrado y validado en CI; no implica verificación de purga real en producción.
 - H-04 tiene PostgreSQL, migraciones, concurrencia y pruebas de adaptadores con mocks validados; FCM real sigue pendiente. SMTP real está congelado por decisión del propietario y no se ejecutará por ahora.
 - H-01 está mitigado solo para despliegue de un proceso; H-02 está mitigado en configuración de código, con infraestructura real pendiente; H-03 tiene reglas de exclusión de backup implementadas, pendientes de prueba física.
-- El guard de Release se está endureciendo para exigir un keystore existente y credenciales explícitas. Esta modificación está pendiente de CI y no autoriza publicar.
+- El guard de Release exige keystore existente y credenciales explícitas; pruebas negativa y positiva con keystore efímero aprobadas en CI. Esto no valida una clave real ni autoriza publicar.
 - No existe aprobación de release estable ni certificación de funcionamiento SOS para emergencias.
 
 Consulta el [estado maestro](docs/ESTADO_MAESTRO_PROYECTO_LIFE_TRACK.md) para el detalle vigente y la evidencia.
@@ -46,7 +46,7 @@ FastAPI, SQLAlchemy, PostgreSQL, Alembic, Pydantic, autenticación JWT/refresh s
 - La ubicación debe ser opt-in y nunca activarse automáticamente al abrir la app, iniciar sesión o navegar por un círculo/mapa.
 - No subir secretos, claves privadas, tokens, archivos `.env` ni credenciales Firebase.
 - Los placeholders de API, Maps y Firebase deben configurarse por entorno antes de una distribución funcional.
-- La política de backup y retención de datos de ubicación requiere cierre.
+- La retención de GPS de 90 días está implementada en backend y Android; también se rechaza GPS vencido en el endpoint directo `/locations`.
 - No declarar SOS listo para producción hasta completar pruebas de backend, integraciones, Android y dispositivos reales.
 
 ## Desarrollo
