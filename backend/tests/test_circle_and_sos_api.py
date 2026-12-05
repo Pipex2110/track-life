@@ -546,7 +546,8 @@ def test_deleting_circle_closes_all_realtime_connections(
 ):
     owner = user_factory()
     circle = circle_factory(owner_id=owner.id)
-    membership_factory(circle_id=circle.id, user_id=owner.id, role="owner")
+    circle_id = circle.id  # Preserve the identifier before the DELETE expires ORM state.
+    membership_factory(circle_id=circle_id, user_id=owner.id, role="owner")
     disconnect = AsyncMock()
     broadcast = AsyncMock()
     monkeypatch.setattr("app.main.hub.disconnect_circle", disconnect)
