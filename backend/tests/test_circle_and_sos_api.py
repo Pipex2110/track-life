@@ -10,7 +10,8 @@ def _circle_with_members(circle_factory, membership_factory, user_factory):
     member = user_factory()
     outsider = user_factory()
     circle = circle_factory(owner_id=owner.id)
-    membership_factory(circle_id=circle.id, user_id=owner.id, role="owner")
+    circle_id = circle.id
+    membership_factory(circle_id=circle_id, user_id=owner.id, role="owner")
     membership_factory(circle_id=circle.id, user_id=member.id, role="member")
     return owner, member, outsider, circle
 
@@ -551,12 +552,12 @@ def test_deleting_circle_closes_all_realtime_connections(
     monkeypatch.setattr("app.main.hub.disconnect_circle", disconnect)
     monkeypatch.setattr("app.main.hub.broadcast", broadcast)
 
-    response = client.delete(f"/circles/{circle.id}", headers=auth_headers(owner))
+    response = client.delete(f"/circles/{circle_id}", headers=auth_headers(owner))
 
     assert response.status_code == 204
-    disconnect.assert_awaited_once_with(circle.id)
+    disconnect.assert_awaited_once_with(circle_id)
     broadcast.assert_awaited_once_with(
-        circle.id, {"type": "circle_deleted", "circle_id": circle.id}
+        circle_id, {"type": "circle_deleted", "circle_id": circle_id}
     )
 
 
