@@ -69,8 +69,32 @@ jobs:
           set -euo pipefail
           schema_file="$(find app/schemas -type f -name 6.json -print -quit)"
           test -n "$schema_file"
-          python -m json.tool "$schema_file" >/dev/null
-          echo "Room schema 6 exported and valid JSON: $schema_file"
+          python - "$schema_file" <<'PY'
+          import json
+          import sys
+          from pathlib import Path
+
+          path = Path(sys.argv[1])
+          with path.open(encoding="utf-8") as stream:
+              schema = json.load(stream)
+
+          database = schema.get("database")
+          if not isinstance(database, dict):
+              raise SystemExit("Room schema is missing the database object")
+          if database.get("version") != 6:
+              raise SystemExit(
+                  f"Expected Room schema version 6, got {database.get('version')!r}"
+              )
+          if not database.get("identityHash"):
+              raise SystemExit("Room schema is missing identityHash")
+          if not database.get("entities"):
+              raise SystemExit("Room schema contains no entities")
+
+          print(
+              f"Validated Room schema v6: {path} "
+              f"({len(database['entities'])} entities)"
+          )
+          PY
       - name: Android lint
         run: bash .github/scripts/gradle-with-network-retry.sh :app:lintDebug --stacktrace
       - name: Build debug APK
