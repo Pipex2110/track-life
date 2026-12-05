@@ -1,0 +1,39 @@
+# SEC-13A — Exportación y validación de esquemas Room
+
+**Estado:** preparación implementada; snapshot y fixtures históricos pendientes de validar  
+**Versión Room actual:** 6  
+**Alcance:** solo preparación de esquema. No modifica datos de usuarios ni habilita aislamiento por cuenta.
+
+## Cambios introducidos
+
+- `LifeTrackDatabase` pasa a declarar `exportSchema = true`.
+- KSP recibe `room.schemaLocation` y debe generar `app/schemas/6.json`.
+- El CI ejecuta una comprobación de existencia y validez JSON después de las pruebas unitarias Android.
+- El CI conserva `app/schemas/*.json` como artefacto para inspección y posterior incorporación controlada al repositorio.
+
+## Por qué es una etapa previa obligatoria
+
+Las migraciones actuales cubren Room 1→2→3→4→5→6. Antes de modificar entidades o separar la base por cuenta, necesitamos contratos de esquema verificables. Un archivo JSON generado por Room representa el esquema actual; no sustituye los fixtures históricos reales de cada versión soportada.
+
+## Siguiente secuencia
+
+1. Confirmar que CI genera y valida `app/schemas/6.json`.
+2. Recuperar el snapshot del artefacto y versionarlo en `app/schemas/6.json`.
+3. Obtener o construir fixtures SQLite representativos para versiones 1 a 6, basados en esquemas históricos verificables; no inventar columnas ni índices.
+4. Ejecutar migraciones de cada fixture hasta la versión 6 y validar tablas, columnas, índices, tipos, nulabilidad, claves y conteos.
+5. Añadir casos con viajes, muestras GPS, outbox, alertas y lugares; verificar que `tripId` mantiene su correspondencia.
+6. Probar downgrade/upgrade solo en bases de prueba y documentar explícitamente cualquier versión que no pueda migrarse.
+7. No iniciar migración de datos reales ni cambiar el nombre/partición de la base hasta superar estos controles y definir la política de datos legacy.
+
+## Criterios de aceptación
+
+- El snapshot 6 es generado por Room/KSP, no escrito manualmente.
+- Los snapshots se revisan y se mantienen en control de versiones.
+- Cada fixture corresponde a un esquema histórico respaldado por código o artefacto verificable.
+- Las migraciones preservan datos y relaciones lógicas, incluidos los IDs usados por `location_samples.tripId`.
+- Los tests se ejecutan en CI Android y los resultados quedan asociados al commit.
+- La DB global legacy permanece intacta y no se atribuye automáticamente a ninguna cuenta.
+
+## Límites actuales
+
+No se ha modificado ninguna entidad, DAO ni migración de Room. No se ha copiado, reasignado ni borrado información local. SEC-13 continúa abierto y el cambio de cuenta en un mismo dispositivo no debe considerarse validado.
