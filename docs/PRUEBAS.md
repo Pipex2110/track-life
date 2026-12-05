@@ -1,3 +1,29 @@
+> **Actualización verificada — 2026-12-05.** Esta evidencia prevalece sobre las matrices históricas más abajo.
+>
+> - [CI #335 push](https://github.com/Pipex2110/track-life/actions/runs/47461561112) y [#336 PR](https://github.com/Pipex2110/track-life/actions/runs/47461563280), commit `1f00293715922e813b8874e8ffe729eb7d49f28f`: **SUCCESS, 4/4 jobs**. Backend SQLite: 78 passed, 4 skipped, 1 warning; PostgreSQL 16/Alembic: 82 passed, 1 warning; Android unit tests, Lint, debug APK, AndroidTest APK y smoke instrumentado API 35: SUCCESS. El guard Release positivo/negativo también quedó aprobado en [#332](https://github.com/Pipex2110/track-life/actions/runs/47460861148) y [#333](https://github.com/Pipex2110/track-life/actions/runs/47460867234), 4/4 jobs.
+> - Runs #334 (push del cambio de backend), #335 (push de prueba) y #336 (PR) completados SUCCESS. #336: backend SQLite **78 passed, 4 skipped, 1 warning**; PostgreSQL 16/Alembic **82 passed, 1 warning**; Android unit tests, Lint, APK debug, APK AndroidTest y smoke instrumentado API 35 aprobados.
+> - #332/#333: Release configuration guard positivo y negativo aprobado, 4/4 jobs. La prueba positiva crea un keystore efímero RSA en el runner y ejecuta `:app:preReleaseBuild` y `:app:validateSigningRelease`; no prueba una clave real ni genera una distribución.
+> - H-05: además del flujo `/sync`, `POST /locations` rechaza ubicaciones anteriores al corte fijo de 90 días (HTTP 422); la prueba verifica que no se persiste la ubicación.
+> - Advertencia backend: deprecación de `anyio.abc.BlockingPortal` desde Starlette TestClient. No bloquea CI; queda registrada, no suprimida.
+> - Los runs #334–#336 son CI automatizada; no son pruebas en teléfonos físicos ni verificación de purga en producción.
+>
+> ## Matriz vigente
+>
+> | Área | Estado | Alcance / límite |
+> |---|---|---|
+> | CI #335/#336, commit `1f002937` | APROBADO | 4/4 jobs |
+> | Backend SQLite | APROBADO | 78 passed, 4 skipped |
+> | PostgreSQL 16/Alembic | APROBADO | 82 passed |
+> | Android smoke instrumentado API 35 | APROBADO | Emulador CI; no teléfono físico |
+> | Firma Release fail-closed | APROBADO EN CI | Keystore efímero; clave real no probada |
+> | H-05 endpoint directo y retención | APROBADO EN CI | GPS vencido rechazado; producción no probada |
+> | H-04 FCM real | PENDIENTE | Staging y autorización |
+> | SMTP real | CONGELADO | No configurar ni enviar |
+> | H-03 backup/restore físico | PENDIENTE | Requiere dispositivos |
+> | Pruebas físicas Android 10/14/16 | PENDIENTE | Requiere acceso a teléfonos |
+>
+> ---
+>
 > **Estado vigente — actualización 2026-12-04.** Esta sección prevalece sobre snapshots y matrices históricas más abajo cuando indiquen estados anteriores.
 >
 > - Runs [#323 / 47446127070](https://github.com/Pipex2110/track-life/actions/runs/47446127070) y [#324 / 47446134224](https://github.com/Pipex2110/track-life/actions/runs/47446134224), commit probado `46df04c8942e0168822ba77af028bfc66e9d6d93`: **SUCCESS, 4/4 jobs** en ambos.
