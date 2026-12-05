@@ -1,3 +1,19 @@
+> ## Estado vigente — auditoría de privacidad y concurrencia (2026-12-04/05)
+>
+> **Esta sección prevalece sobre snapshots históricos anteriores.**
+>
+> - Rama: `import/0.32.19-dev-integrated`. HEAD actual tras documentación: `35dd3740045e857797c5111194eeca10e9be15f7`. PR #3 sigue draft, abierto hacia `develop`; sin merge y sin cambios en `main`.
+> - [CI PR 47478604153](https://github.com/Pipex2110/track-life/actions/runs/47478604153): SUCCESS, 4/4 jobs para `3b71665507e536eb655947cc8e4c9be8d89d9263`, incluidos backend, PostgreSQL + Alembic, guard Release y Android smoke test.
+> - SEC-09: sincronización GPS offline usa el mismo bloqueo por usuario que la revocación; consentimiento revalidado dentro del bloqueo y commit atómico con la clave de idempotencia. Prueba determinista añadida.
+> - SEC-10: añadida prueba PostgreSQL de dos incorporaciones concurrentes con la misma invitación; debe demostrar exactamente un éxito y un 404.
+> - Eliminación de cuenta: ampliadas pruebas de limpieza de membresías, GPS, sync operations, tokens FCM y refresh sessions; prueba adicional evita borrar la cuenta propietaria mientras tenga círculos.
+> - Las pruebas nuevas están pendientes de CI en el SHA actual. [PR run](https://github.com/Pipex2110/track-life/actions/runs/47479045004) y [push run](https://github.com/Pipex2110/track-life/actions/runs/47479042765) estaban en cola/en ejecución al momento de esta actualización. No declarar esos cambios aprobados hasta ver 4/4 jobs SUCCESS.
+> - Limitación: los locks de consentimiento son process-local. No desplegar múltiples workers/instancias hasta incorporar coordinación distribuida y fan-out compartido.
+> - H-04 continúa parcial: FCM real pendiente de Firebase staging y autorización; SMTP real congelado. H-05 cerrado funcionalmente, con validación física/operacional pendiente. H-02 y H-03 conservan sus dependencias externas/físicas.
+> - Sin Release, APK/AAB oficial, merge ni publicación.
+>
+> ---
+>
 > ## Estado vigente — CI #356 y auditoría de seguridad (2026-12-04)
 >
 > **Esta sección prevalece sobre snapshots históricos anteriores.**
