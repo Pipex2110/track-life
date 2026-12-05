@@ -165,7 +165,7 @@ jobs:
           disable-animations: true
           script: |
             adb devices -l
-            boot_status="$(adb -s "emulator-${EMULATOR_PORT:-5554}" shell getprop sys.boot_completed | tr -d '\\r')"
+            boot_status="$(adb -s "emulator-${EMULATOR_PORT:-5554}" shell getprop sys.boot_completed | tr -d '\r')"
             test "$boot_status" = "1"
             bash .github/scripts/gradle-with-network-retry.sh :app:connectedDebugAndroidTest --stacktrace
       - name: Verify instrumented test report
@@ -201,7 +201,7 @@ jobs:
           summary = f"Android instrumentation: {total} tests, {failures} failures, {errors} errors, {skipped} skipped."
           print(summary)
           with open(__import__("os").environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as stream:
-              stream.write(summary + "\\n")
+              stream.write(summary + "\n")
           PY
       - uses: actions/upload-artifact@v4
         if: always()
