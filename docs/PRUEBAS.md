@@ -1,3 +1,14 @@
+> ## Evidencia vigente — auditoría SEC-09 a SEC-11 (2026-12-05)
+>
+> - SEC-09: prueba determinista `test_offline_location_sync_waits_for_sharing_revocation`; verifica que una sincronización que espera detrás de la revocación no persiste ubicación ni idempotencia.
+> - SEC-10: prueba PostgreSQL concurrente de invitación de un solo uso; dos intentos simultáneos deben producir exactamente una membresía. SQLite no sustituye esta prueba de bloqueo transaccional.
+> - Eliminación de cuenta: pruebas de limpieza de membresías, GPS, operaciones sync, tokens FCM y refresh sessions; protección HTTP 409 para el propietario con círculos activos.
+> - SEC-11: prueba unitaria `OutboxSyncAccountGuardTest`; rechaza subject null/vacío/whitespace y acepta subject válido. Verifica el guard de cuenta; no sustituye pruebas de integración del flujo de sesión completo.
+> - CI: backend, PostgreSQL + Alembic y guard Release SUCCESS en [47479803733](https://github.com/Pipex2110/track-life/actions/runs/47479803733), [47479808117](https://github.com/Pipex2110/track-life/actions/runs/47479808117), [47479820656](https://github.com/Pipex2110/track-life/actions/runs/47479820656) y [47479824551](https://github.com/Pipex2110/track-life/actions/runs/47479824551). Android tuvo HTTP 429 al descargar Robolectric desde Maven Central en un intento; otros seguían ejecutándose. No declarar 4/4 verde para HEAD documental.
+> - Alcance: CI automatizada no equivale a pruebas físicas, FCM real, backup/restore físico ni producción.
+>
+> ---
+>
 > ## Actualización verificada — 2026-12-04: CI #356
 >
 > - Commit: `d265738c4ad8d901efb2bc9c79346643a54ed5f3`.
