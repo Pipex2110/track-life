@@ -168,6 +168,18 @@ def _user_session_lock(user_id: int) -> asyncio.Lock:
         _user_session_locks[user_id] = lock
     return lock
 
+# Serialize location publication with sharing changes for the same account.
+# A per-user lock covers every circle and is held through the realtime broadcast,
+# so a location is either delivered before revocation or not delivered at all.
+_user_sharing_locks: weakref.WeakValueDictionary[int, asyncio.Lock] = weakref.WeakValueDictionary()
+
+def _user_sharing_lock(user_id: int) -> asyncio.Lock:
+    lock = _user_sharing_locks.get(user_id)
+    if lock is None:
+        lock = asyncio.Lock()
+        _user_sharing_locks[user_id] = lock
+    return lock
+
 def token_for(user_id: int, session_id: int):
     """Issue an access JWT bound to one durable refresh-session record."""
     exp = datetime.now(timezone.utc) + timedelta(minutes=settings.access_token_minutes)
@@ -546,27 +558,30 @@ async def leave_circle(circle_id: int, db: Session = Depends(get_db), user: mode
 
 @app.post("/circles/{circle_id}/sharing")
 async def set_sharing(circle_id:int, enabled:bool, db:Session=Depends(get_db), user:models.User=Depends(current_user)):
-    m=require_member(db,circle_id,user.id)
-    m.sharing_enabled=enabled
-    db.commit()
-    if not enabled:
-        # Location history is retained for the owner, but this circle must no longer
-        # expose the user's last known position. Connected clients remove the marker
-        # immediately; REST already filters by sharing_enabled.
-        await hub.broadcast(circle_id, {
-            "type": "sharing_revoked",
-            "user_id": user.id,
-            "display_name": user.display_name,
-            "circle_id": circle_id,
-        })
-    else:
-        await hub.broadcast(circle_id, {
-            "type": "sharing_enabled",
-            "user_id": user.id,
-            "display_name": user.display_name,
-            "circle_id": circle_id,
-        })
-    return {"sharing_enabled":enabled}
+    async with _user_sharing_lock(user.id):
+        m=require_member(db,circle_id,user.id)
+        m.sharing_enabled=enabled
+        db.commit()
+        # Keep the lock through the event: no in-flight location can be sent
+        # after clients have processed the revocation event.
+        if not enabled:
+            # Location history is retained for the owner, but this circle must no longer
+            # expose the user's last known position. Connected clients remove the marker
+            # immediately; REST already filters by sharing_enabled.
+            await hub.broadcast(circle_id, {
+                "type": "sharing_revoked",
+                "user_id": user.id,
+                "display_name": user.display_name,
+                "circle_id": circle_id,
+            })
+        else:
+            await hub.broadcast(circle_id, {
+                "type": "sharing_enabled",
+                "user_id": user.id,
+                "display_name": user.display_name,
+                "circle_id": circle_id,
+            })
+        return {"sharing_enabled":enabled}
 
 @app.post("/locations")
 async def publish_location(data:schemas.LocationIn, db:Session=Depends(get_db), user:models.User=Depends(current_user)):
@@ -581,13 +596,20 @@ async def publish_location(data:schemas.LocationIn, db:Session=Depends(get_db), 
             detail="Ubicación rechazada: excede la política de retención GPS de 90 días",
         )
     loc=models.Location(user_id=user.id, **data.model_dump(exclude={"recorded_at"}), recorded_at=recorded_at)
-    memberships=db.scalars(select(models.Membership).where(models.Membership.user_id==user.id,models.Membership.sharing_enabled==True)).all()
-    if not memberships:
-        raise HTTPException(403, "Activa voluntariamente la ubicación compartida en al menos un círculo")
-    db.add(loc); db.commit(); db.refresh(loc)
-    payload={"type":"location","user_id":user.id,"display_name":user.display_name,"latitude":data.latitude,"longitude":data.longitude,"accuracy_m":data.accuracy_m,"speed_kmh":data.speed_kmh,"activity":data.activity,"battery_pct":data.battery_pct,"recorded_at":loc.recorded_at.isoformat()}
-    for m in memberships: await hub.broadcast(m.circle_id,payload)
-    return {"stored":True,"id":loc.id}
+    async with _user_sharing_lock(user.id):
+        # Re-read memberships only after acquiring the same lock used by sharing
+        # changes; a stale pre-lock snapshot could disclose a location post-revoke.
+        memberships=db.scalars(select(models.Membership).where(
+            models.Membership.user_id==user.id,
+            models.Membership.sharing_enabled==True,
+        )).all()
+        if not memberships:
+            raise HTTPException(403, "Activa voluntariamente la ubicación compartida en al menos un círculo")
+        db.add(loc); db.commit(); db.refresh(loc)
+        payload={"type":"location","user_id":user.id,"display_name":user.display_name,"latitude":data.latitude,"longitude":data.longitude,"accuracy_m":data.accuracy_m,"speed_kmh":data.speed_kmh,"activity":data.activity,"battery_pct":data.battery_pct,"recorded_at":loc.recorded_at.isoformat()}
+        for membership in memberships:
+            await hub.broadcast(membership.circle_id,payload)
+        return {"stored":True,"id":loc.id}
 
 @app.get("/circles/{circle_id}/members/locations")
 def circle_locations(circle_id:int, db:Session=Depends(get_db), user:models.User=Depends(current_user)):
