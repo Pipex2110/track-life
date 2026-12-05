@@ -27,7 +27,7 @@ def test_password_reset_revokes_refresh_sessions(client, db_session, user_factor
     session = main.token_pair(user.id, db_session)
     circle = circle_factory(owner_id=user.id)
     db_session.add(models.SocketTicket(
-        user_id=user.id, circle_id=circle.id,
+        user_id=user.id, session_id=db_session.query(models.RefreshSession).filter_by(user_id=user.id).order_by(models.RefreshSession.id.desc()).first().id, circle_id=circle.id,
         ticket_hash=main.refresh_hash("pending-reset-ticket"),
         expires_at=datetime.now(timezone.utc) + timedelta(seconds=60),
     ))
@@ -74,7 +74,7 @@ def test_password_change_revokes_device_tokens(client, db_session, user_factory,
     headers = auth_headers(user)
     circle = circle_factory(owner_id=user.id)
     db_session.add(models.SocketTicket(
-        user_id=user.id, circle_id=circle.id,
+        user_id=user.id, session_id=db_session.query(models.RefreshSession).filter_by(user_id=user.id).order_by(models.RefreshSession.id.desc()).first().id, circle_id=circle.id,
         ticket_hash=main.refresh_hash("pending-password-change-ticket"),
         expires_at=datetime.now(timezone.utc) + timedelta(seconds=60),
     ))
@@ -145,9 +145,10 @@ def test_logout_revokes_the_access_token_bound_to_its_refresh_session(
     client, db_session, user_factory, circle_factory, monkeypatch
 ):
     user = user_factory()
+    tokens = main.token_pair(user.id, db_session)
     circle = circle_factory(owner_id=user.id)
     db_session.add(models.SocketTicket(
-        user_id=user.id, circle_id=circle.id,
+        user_id=user.id, session_id=db_session.query(models.RefreshSession).filter_by(user_id=user.id).order_by(models.RefreshSession.id.desc()).first().id, circle_id=circle.id,
         ticket_hash=main.refresh_hash("pending-logout-ticket"),
         expires_at=datetime.now(timezone.utc) + timedelta(seconds=60),
     ))

@@ -78,19 +78,19 @@ class LiveHub:
     def __init__(self):
         # Keep the authenticated user for each socket so access can be revoked
         # immediately when a member leaves or is removed from a circle.
-        self.connections: dict[int, dict[WebSocket, int]] = {}
+        self.connections: dict[int, dict[WebSocket, tuple[int, int]]] = {}
 
     @property
     def connection_count(self) -> int:
         return sum(len(items) for items in self.connections.values())
 
-    async def join(self, circle_id: int, ws: WebSocket, user_id: int) -> bool:
+    async def join(self, circle_id: int, ws: WebSocket, user_id: int, session_id: int) -> bool:
         current = self.connections.get(circle_id, {})
         if len(current) >= self.MAX_CONNECTIONS_PER_CIRCLE or self.connection_count >= self.MAX_CONNECTIONS_TOTAL:
             await ws.close(code=1013, reason="Servidor ocupado; reintenta más tarde")
             return False
         await ws.accept()
-        self.connections.setdefault(circle_id, {})[ws] = user_id
+        self.connections.setdefault(circle_id, {})[ws] = (user_id, session_id)
         return True
 
     def leave(self, circle_id: int, ws: WebSocket):
@@ -103,7 +103,7 @@ class LiveHub:
     async def disconnect_user(self, circle_id: int, user_id: int):
         """Close every live socket belonging to a user whose membership ended."""
         members = self.connections.get(circle_id, {})
-        targets = [ws for ws, connected_user_id in tuple(members.items()) if connected_user_id == user_id]
+        targets = [ws for ws, identity in tuple(members.items()) if identity[0] == user_id]
         for ws in targets:
             self.leave(circle_id, ws)
             try:
@@ -115,10 +115,25 @@ class LiveHub:
         """Close every live socket owned by a user after global session revocation."""
         circle_ids = tuple(
             circle_id for circle_id, members in self.connections.items()
-            if any(connected_user_id == user_id for connected_user_id in members.values())
+            if any(identity[0] == user_id for identity in members.values())
         )
         for circle_id in circle_ids:
             await self.disconnect_user(circle_id, user_id)
+
+    async def disconnect_session(self, user_id: int, session_id: int):
+        """Close only sockets authenticated by the revoked refresh session."""
+        targets = [
+            (circle_id, ws)
+            for circle_id, members in tuple(self.connections.items())
+            for ws, identity in tuple(members.items())
+            if identity == (user_id, session_id)
+        ]
+        for circle_id, ws in targets:
+            self.leave(circle_id, ws)
+            try:
+                await ws.close(code=1008, reason="La sesión fue cerrada")
+            except Exception:
+                pass
 
     async def disconnect_circle(self, circle_id: int):
         """Close every live socket after its circle is permanently deleted."""
@@ -140,6 +155,11 @@ class LiveHub:
         for ws in dead:
             self.leave(circle_id, ws)
 hub = LiveHub()
+# Serialize WebSocket registration against credential revocation per account.
+_user_session_locks: dict[int, asyncio.Lock] = {}
+
+def _user_session_lock(user_id: int) -> asyncio.Lock:
+    return _user_session_locks.setdefault(user_id, asyncio.Lock())
 
 def token_for(user_id: int, session_id: int):
     """Issue an access JWT bound to one durable refresh-session record."""
@@ -210,6 +230,11 @@ def current_user(creds: HTTPAuthorizationCredentials = Depends(bearer), db: Sess
     if not user or not user.active:
         raise HTTPException(status_code=401, detail="Cuenta no disponible")
     return user
+
+def current_session_id(creds: HTTPAuthorizationCredentials = Depends(bearer), user: models.User = Depends(current_user)) -> int:
+    """Return the durable session id from an access token already validated by current_user."""
+    payload = jwt.decode(creds.credentials, settings.jwt_secret, algorithms=["HS256"])
+    return int(payload["sid"])
 
 def issue_auth_code(db: Session, user: models.User, purpose: str) -> str:
     now = datetime.now(timezone.utc)
@@ -300,20 +325,24 @@ def refresh(data: schemas.RefreshIn, db: Session = Depends(get_db)):
 
 @app.post("/auth/logout", status_code=204)
 async def logout(data: schemas.RefreshIn, db: Session = Depends(get_db)):
-    session = db.scalar(select(models.RefreshSession).where(
-        models.RefreshSession.token_hash == refresh_hash(data.refresh_token),
-        models.RefreshSession.revoked_at.is_(None)
+    candidate = db.scalar(select(models.RefreshSession).where(
+        models.RefreshSession.token_hash == refresh_hash(data.refresh_token)
     ))
-    if session:
-        user_id = session.user_id
-        session.revoked_at = datetime.now(timezone.utc)
-        # A logout invalidates unused connection tickets as well as the JWT session.
-        db.execute(delete(models.SocketTicket).where(
-            models.SocketTicket.user_id == user_id,
-            models.SocketTicket.used_at.is_(None),
-        ))
-        db.commit()
-        await hub.disconnect_all_user(user_id)
+    if candidate:
+        user_id, session_id = candidate.user_id, candidate.id
+        async with _user_session_lock(user_id):
+            session = db.scalar(select(models.RefreshSession).where(
+                models.RefreshSession.id == session_id,
+                models.RefreshSession.revoked_at.is_(None),
+            ).with_for_update())
+            if session:
+                session.revoked_at = datetime.now(timezone.utc)
+                db.execute(delete(models.SocketTicket).where(
+                    models.SocketTicket.session_id == session_id,
+                    models.SocketTicket.used_at.is_(None),
+                ))
+                db.commit()
+                await hub.disconnect_session(user_id, session_id)
     return
 
 @app.get("/users/me")
@@ -328,26 +357,24 @@ def update_me(data: schemas.ProfileUpdateIn, db: Session = Depends(get_db), user
 
 @app.post("/users/me/password", status_code=204)
 async def change_password(data: schemas.PasswordChangeIn, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
-    if not passwords.verify(data.current_password, user.password_hash):
-        raise HTTPException(400, "La contraseña actual no es correcta")
-    user.password_hash = passwords.hash(data.new_password)
-    # Revoke all active refresh sessions after a credential change.
-    sessions = db.scalars(select(models.RefreshSession).where(
-        models.RefreshSession.user_id == user.id,
-        models.RefreshSession.revoked_at.is_(None)
-    )).all()
-    now = datetime.now(timezone.utc)
-    for session in sessions:
-        session.revoked_at = now
-    # A password change invalidates the device credentials too. The app must
-    # authenticate again and register a fresh FCM token.
-    db.execute(delete(models.DeviceToken).where(models.DeviceToken.user_id == user.id))
-    db.execute(delete(models.SocketTicket).where(
-        models.SocketTicket.user_id == user.id,
-        models.SocketTicket.used_at.is_(None),
-    ))
-    db.commit()
-    await hub.disconnect_all_user(user.id)
+    async with _user_session_lock(user.id):
+        if not passwords.verify(data.current_password, user.password_hash):
+            raise HTTPException(400, "La contraseña actual no es correcta")
+        user.password_hash = passwords.hash(data.new_password)
+        sessions = db.scalars(select(models.RefreshSession).where(
+            models.RefreshSession.user_id == user.id,
+            models.RefreshSession.revoked_at.is_(None)
+        ).with_for_update()).all()
+        now = datetime.now(timezone.utc)
+        for session in sessions:
+            session.revoked_at = now
+        db.execute(delete(models.DeviceToken).where(models.DeviceToken.user_id == user.id))
+        db.execute(delete(models.SocketTicket).where(
+            models.SocketTicket.user_id == user.id,
+            models.SocketTicket.used_at.is_(None),
+        ))
+        db.commit()
+        await hub.disconnect_all_user(user.id)
     return
 
 @app.post("/auth/email/verification/request", status_code=202, dependencies=[Depends(auth_rate_limit)])
@@ -382,21 +409,22 @@ async def confirm_password_reset(data: schemas.PasswordResetConfirm, db: Session
     user = db.scalar(select(models.User).where(models.User.email == data.email.lower(), models.User.active == True))
     if not user:
         raise HTTPException(400, "Código inválido o vencido")
-    consume_auth_code(db, user, "reset_password", data.code)
-    user.password_hash = passwords.hash(data.new_password)
-    now = datetime.now(timezone.utc)
-    sessions = db.scalars(select(models.RefreshSession).where(
-        models.RefreshSession.user_id == user.id, models.RefreshSession.revoked_at.is_(None)
-    )).all()
-    for session in sessions:
-        session.revoked_at = now
-    db.execute(delete(models.DeviceToken).where(models.DeviceToken.user_id == user.id))
-    db.execute(delete(models.SocketTicket).where(
-        models.SocketTicket.user_id == user.id,
-        models.SocketTicket.used_at.is_(None),
-    ))
-    db.commit()
-    await hub.disconnect_all_user(user.id)
+    async with _user_session_lock(user.id):
+        consume_auth_code(db, user, "reset_password", data.code)
+        user.password_hash = passwords.hash(data.new_password)
+        now = datetime.now(timezone.utc)
+        sessions = db.scalars(select(models.RefreshSession).where(
+            models.RefreshSession.user_id == user.id, models.RefreshSession.revoked_at.is_(None)
+        ).with_for_update()).all()
+        for session in sessions:
+            session.revoked_at = now
+        db.execute(delete(models.DeviceToken).where(models.DeviceToken.user_id == user.id))
+        db.execute(delete(models.SocketTicket).where(
+            models.SocketTicket.user_id == user.id,
+            models.SocketTicket.used_at.is_(None),
+        ))
+        db.commit()
+        await hub.disconnect_all_user(user.id)
     return
 
 @app.post("/devices/fcm-token", status_code=204)
@@ -1094,13 +1122,21 @@ def list_my_trip_route(client_trip_id: str, db: Session = Depends(get_db), user:
 
 
 @app.post("/ws/tickets")
-def create_socket_ticket(circle_id: int, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
-    """Issue a short-lived, single-use ticket for one circle WebSocket."""
+def create_socket_ticket(circle_id: int, db: Session = Depends(get_db), user: models.User = Depends(current_user), session_id: int = Depends(current_session_id)):
+    """Issue a short-lived, single-use ticket bound to the authenticated session."""
     require_member(db, circle_id, user.id)
+    active_session = db.scalar(select(models.RefreshSession).where(
+        models.RefreshSession.id == session_id,
+        models.RefreshSession.user_id == user.id,
+        models.RefreshSession.revoked_at.is_(None),
+    ))
+    if not active_session or _as_utc(active_session.expires_at) <= datetime.now(timezone.utc):
+        raise HTTPException(401, "Sesión inválida o vencida")
     raw_ticket = token_urlsafe(32)
     expires_at = datetime.now(timezone.utc) + timedelta(seconds=60)
     db.add(models.SocketTicket(
         user_id=user.id,
+        session_id=session_id,
         circle_id=circle_id,
         ticket_hash=refresh_hash(raw_ticket),
         expires_at=expires_at,
@@ -1111,26 +1147,46 @@ def create_socket_ticket(circle_id: int, db: Session = Depends(get_db), user: mo
 
 @app.websocket("/ws/circles/{circle_id}")
 async def circle_socket(ws: WebSocket, circle_id: int, ticket: str):
-    # One-time, short-lived ticket avoids exposing a reusable access JWT in URLs.
-    with SessionLocal() as db:
-        row = db.scalar(select(models.SocketTicket).where(
+    # Ticket consumption, session validation and socket registration share the
+    # same per-user lock as revocation, preventing a post-revocation join race.
+    with SessionLocal() as lookup_db:
+        candidate = lookup_db.scalar(select(models.SocketTicket).where(
             models.SocketTicket.ticket_hash == refresh_hash(ticket),
             models.SocketTicket.circle_id == circle_id,
-            models.SocketTicket.used_at.is_(None)
-        ).with_for_update())
-        now = datetime.now(timezone.utc)
-        if not row or _as_utc(row.expires_at) <= now:
+            models.SocketTicket.used_at.is_(None),
+        ))
+        if not candidate or candidate.session_id is None:
             await ws.close(code=1008)
             return
-        try:
-            require_member(db, circle_id, row.user_id)
-        except HTTPException:
-            await ws.close(code=1008)
+        user_id, session_id = candidate.user_id, candidate.session_id
+    async with _user_session_lock(user_id):
+        with SessionLocal() as db:
+            row = db.scalar(select(models.SocketTicket).where(
+                models.SocketTicket.ticket_hash == refresh_hash(ticket),
+                models.SocketTicket.circle_id == circle_id,
+                models.SocketTicket.user_id == user_id,
+                models.SocketTicket.session_id == session_id,
+                models.SocketTicket.used_at.is_(None),
+            ).with_for_update())
+            now = datetime.now(timezone.utc)
+            session = db.scalar(select(models.RefreshSession).where(
+                models.RefreshSession.id == session_id,
+                models.RefreshSession.user_id == user_id,
+                models.RefreshSession.revoked_at.is_(None),
+            ))
+            if (not row or _as_utc(row.expires_at) <= now or not session
+                    or _as_utc(session.expires_at) <= now):
+                await ws.close(code=1008)
+                return
+            try:
+                require_member(db, circle_id, user_id)
+            except HTTPException:
+                await ws.close(code=1008)
+                return
+            row.used_at = now
+            db.commit()
+        if not await hub.join(circle_id, ws, user_id, session_id):
             return
-        row.used_at = now
-        db.commit()
-    if not await hub.join(circle_id, ws, row.user_id):
-        return
     try:
         while True:
             # The Android client sends an application heartbeat every 25 seconds.
