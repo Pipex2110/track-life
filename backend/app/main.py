@@ -111,6 +111,15 @@ class LiveHub:
             except Exception:
                 pass
 
+    async def disconnect_all_user(self, user_id: int):
+        """Close every live socket owned by a user after global session revocation."""
+        circle_ids = tuple(
+            circle_id for circle_id, members in self.connections.items()
+            if any(connected_user_id == user_id for connected_user_id in members.values())
+        )
+        for circle_id in circle_ids:
+            await self.disconnect_user(circle_id, user_id)
+
     async def disconnect_circle(self, circle_id: int):
         """Close every live socket after its circle is permanently deleted."""
         targets = tuple(self.connections.get(circle_id, {}))
@@ -290,14 +299,21 @@ def refresh(data: schemas.RefreshIn, db: Session = Depends(get_db)):
     return token_pair(user.id, db)
 
 @app.post("/auth/logout", status_code=204)
-def logout(data: schemas.RefreshIn, db: Session = Depends(get_db)):
+async def logout(data: schemas.RefreshIn, db: Session = Depends(get_db)):
     session = db.scalar(select(models.RefreshSession).where(
         models.RefreshSession.token_hash == refresh_hash(data.refresh_token),
         models.RefreshSession.revoked_at.is_(None)
     ))
     if session:
+        user_id = session.user_id
         session.revoked_at = datetime.now(timezone.utc)
+        # A logout invalidates unused connection tickets as well as the JWT session.
+        db.execute(delete(models.SocketTicket).where(
+            models.SocketTicket.user_id == user_id,
+            models.SocketTicket.used_at.is_(None),
+        ))
         db.commit()
+        await hub.disconnect_all_user(user_id)
     return
 
 @app.get("/users/me")
@@ -311,7 +327,7 @@ def update_me(data: schemas.ProfileUpdateIn, db: Session = Depends(get_db), user
     return {"id":user.id,"email":user.email,"display_name":user.display_name}
 
 @app.post("/users/me/password", status_code=204)
-def change_password(data: schemas.PasswordChangeIn, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
+async def change_password(data: schemas.PasswordChangeIn, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
     if not passwords.verify(data.current_password, user.password_hash):
         raise HTTPException(400, "La contraseña actual no es correcta")
     user.password_hash = passwords.hash(data.new_password)
@@ -326,7 +342,12 @@ def change_password(data: schemas.PasswordChangeIn, db: Session = Depends(get_db
     # A password change invalidates the device credentials too. The app must
     # authenticate again and register a fresh FCM token.
     db.execute(delete(models.DeviceToken).where(models.DeviceToken.user_id == user.id))
+    db.execute(delete(models.SocketTicket).where(
+        models.SocketTicket.user_id == user.id,
+        models.SocketTicket.used_at.is_(None),
+    ))
     db.commit()
+    await hub.disconnect_all_user(user.id)
     return
 
 @app.post("/auth/email/verification/request", status_code=202, dependencies=[Depends(auth_rate_limit)])
@@ -357,7 +378,7 @@ async def request_password_reset(data: schemas.EmailCodeRequest, db: Session = D
     return {"message": "Si la cuenta existe, recibirás instrucciones por correo."}
 
 @app.post("/auth/password/reset/confirm", status_code=204, dependencies=[Depends(auth_rate_limit)])
-def confirm_password_reset(data: schemas.PasswordResetConfirm, db: Session = Depends(get_db)):
+async def confirm_password_reset(data: schemas.PasswordResetConfirm, db: Session = Depends(get_db)):
     user = db.scalar(select(models.User).where(models.User.email == data.email.lower(), models.User.active == True))
     if not user:
         raise HTTPException(400, "Código inválido o vencido")
@@ -370,7 +391,12 @@ def confirm_password_reset(data: schemas.PasswordResetConfirm, db: Session = Dep
     for session in sessions:
         session.revoked_at = now
     db.execute(delete(models.DeviceToken).where(models.DeviceToken.user_id == user.id))
+    db.execute(delete(models.SocketTicket).where(
+        models.SocketTicket.user_id == user.id,
+        models.SocketTicket.used_at.is_(None),
+    ))
     db.commit()
+    await hub.disconnect_all_user(user.id)
     return
 
 @app.post("/devices/fcm-token", status_code=204)
