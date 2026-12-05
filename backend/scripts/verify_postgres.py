@@ -17,7 +17,7 @@ from sqlalchemy import inspect, text
 from app.db import Base, engine
 from app import models  # noqa: F401 - register all ORM tables
 
-EXPECTED_REVISION = "0007_socket_ticket_session"
+EXPECTED_REVISION = "0008_hash_invite_codes"
 EXPECTED_CLAIM_TOKEN_INDEX = "ix_sos_notification_deliveries_claim_token"
 
 
