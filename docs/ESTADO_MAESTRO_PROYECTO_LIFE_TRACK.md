@@ -1,3 +1,14 @@
+> ## Estado vigente — auditoría de sesión y aislamiento local (2026-12-05)
+>
+> - SEC-12 implementado en Android: SessionStore comparte lock de proceso y mutaciones compare-and-set; refresh/logout/cambio de contraseña/eliminación de cuenta condicionados a la sesión original; FCM registration tardío verifica snapshot; Outbox y SOS ACK fijan credenciales y protegen rotación/limpieza. Prueba unitaria de comparación añadida.
+> - Cobertura pendiente de SEC-12: pruebas de integración deterministas de refresh/logout simultáneos con cambio A→B; CI del HEAD nuevo pendiente.
+> - SEC-13 hallazgo abierto y relevante: Room no particiona TripEntity ni LocationSample por accountId; DAOs y reconciliación de viajes consultan tablas globales. No considerar seguro el uso multiusuario/cambio de cuenta en el mismo dispositivo hasta migración y pruebas A→B→A. No borrar ni reasignar datos legacy automáticamente.
+> - La outbox sí está aislada por accountId y SEC-11 bloquea subject ausente; esto no corrige el aislamiento del resto de tablas locales.
+> - H-04 FCM real pendiente de staging/autorización; SMTP congelado. H-05 funcionalmente cerrado, con pruebas físicas/operación pendientes. H-01 single-process; H-02 infraestructura real pendiente; H-03 backup/restore físico pendiente.
+> - PR #3 sigue draft; no merge, main intacta, sin Release ni APK/AAB oficial.
+>
+> ---
+>
 > ## Estado vigente — SEC-09 a SEC-11 y evidencia CI (2026-12-05)
 >
 > **Esta sección prevalece sobre snapshots históricos anteriores.**
