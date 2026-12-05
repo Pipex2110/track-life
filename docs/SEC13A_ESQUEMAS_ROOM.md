@@ -51,3 +51,8 @@ En el run [47484073663](https://github.com/Pipex2110/track-life/actions/runs/474
 ## Segunda validación CI — 2026-12-05
 
 En el run [47484445565](https://github.com/Pipex2110/track-life/actions/runs/47484445565), correspondiente al commit `b5c1d8b88e734c20ca1df8b0dc8fa23082dba3cb`, Android unit tests y `Verify Room schema export` terminaron en SUCCESS. En el mismo run, backend, PostgreSQL/Alembic y el guard de configuración Release también terminaron en SUCCESS. Android Lint seguía en ejecución al consultar el estado; no se atribuye aprobación a lint, compilaciones debug/instrumentation ni smoke test instrumentado hasta que sus pasos concluyan. El artefacto `room-schema-snapshots` todavía no estaba publicado porque la job Android no había llegado a los pasos de subida. El snapshot generado aún debe recuperarse e inspeccionarse antes de incorporarlo al repositorio.
+
+
+## Endurecimiento del guard de esquema
+
+El paso CI ya no se limita a comprobar que el archivo sea JSON sintácticamente válido: verifica que exista el objeto `database`, que `database.version` sea exactamente 6, que `identityHash` esté presente y que la lista de entidades no esté vacía. Así se evita aceptar un JSON ajeno o un snapshot incompleto como evidencia de exportación Room. Esta validación se introdujo en `5d61a4d`; su resultado queda pendiente de la ejecución CI asociada.
