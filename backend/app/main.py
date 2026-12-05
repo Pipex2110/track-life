@@ -474,12 +474,21 @@ def list_circles(db: Session=Depends(get_db), user: models.User=Depends(current_
 def create_invite(circle_id:int, db:Session=Depends(get_db), user:models.User=Depends(current_user)):
     member=require_member(db,circle_id,user.id)
     if member.role not in ("owner","admin"): raise HTTPException(403,"Solo administradores pueden invitar")
-    invite=models.Invite(circle_id=circle_id,code=token_urlsafe(24),expires_at=datetime.now(timezone.utc)+timedelta(days=7))
-    db.add(invite); db.commit(); return {"code":invite.code,"expires_at":invite.expires_at}
+    # The raw capability is returned once; only its SHA-256 digest is persisted.
+    code = token_urlsafe(24)
+    invite=models.Invite(
+        circle_id=circle_id,
+        code=hashlib.sha256(code.encode("utf-8")).hexdigest(),
+        expires_at=datetime.now(timezone.utc)+timedelta(days=7),
+    )
+    db.add(invite)
+    db.commit()
+    return {"code":code,"expires_at":invite.expires_at}
 
 @app.post("/circles/join/{code}")
 def join_circle(code:str, db:Session=Depends(get_db), user:models.User=Depends(current_user)):
-    invite=db.scalar(select(models.Invite).where(models.Invite.code==code,models.Invite.used==False).with_for_update())
+    code_hash = hashlib.sha256(code.encode("utf-8")).hexdigest()
+    invite=db.scalar(select(models.Invite).where(models.Invite.code==code_hash,models.Invite.used==False).with_for_update())
     if not invite or _as_utc(invite.expires_at) < datetime.now(timezone.utc): raise HTTPException(404,"Invitación inválida o vencida")
     if not db.scalar(select(models.Membership).where(models.Membership.circle_id==invite.circle_id,models.Membership.user_id==user.id)):
         db.add(models.Membership(circle_id=invite.circle_id,user_id=user.id,role="member",sharing_enabled=False))
