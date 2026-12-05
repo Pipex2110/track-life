@@ -1,3 +1,13 @@
+## Unreleased — SEC-12 sesión compare-and-set y auditoría SEC-13 (2026-12-05)
+
+- SessionStore ahora serializa las mutaciones entre instancias del proceso y ofrece rotación/eliminación compare-and-set contra la pareja access/refresh original.
+- AccountRepository evita que refresh tardío, logout, cambio de contraseña o eliminación de cuenta borren/sobrescriban una sesión posterior. Fallos transitorios de refresh ya no eliminan credenciales.
+- Eliminación de cuenta borra solo operaciones outbox del usuario eliminado; registro FCM asíncrono comprueba que la sesión solicitante siga vigente.
+- OutboxSyncWorker y SosAcknowledgementWorker fijan el token de la instantánea inicial; solo guardan tokens renovados o limpian credenciales si la sesión sigue coincidiendo.
+- Se añade SessionStoreConcurrencyTest para comparar instantáneas y detectar cambios de cuenta/rotación. La cobertura de integración de carreras con Android Keystore y red simulada sigue pendiente.
+- SEC-13: hallazgo abierto; TripEntity y LocationSample locales no están particionados por accountId y TripSyncRepository opera sobre tablas compartidas. Requiere migración segura y pruebas A→B→A antes de multiusuario en un mismo dispositivo.
+- No declarar CI aprobada hasta completar el nuevo HEAD; no merge, Release ni APK/AAB oficial.
+
 ## Unreleased — SEC-09 a SEC-11 y auditoría de cuenta (2026-12-05)
 
 - SEC-09: sincronización GPS offline sincronizada con revocación de consentimiento bajo el bloqueo por usuario; revalidación del consentimiento y persistencia atómica de ubicación + idempotencia; prueba determinista de carrera.
