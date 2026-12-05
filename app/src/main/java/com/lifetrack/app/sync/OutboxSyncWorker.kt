@@ -31,13 +31,14 @@ class OutboxSyncWorker(
         // A null subject would select accountId IS NULL rows in Room. Fail closed instead:
         // preserve the queue and wait for a valid account session rather than risk cross-account upload.
         if (!hasAuthenticatedSyncAccount(accountId)) return@withContext Result.success()
-        val db = AccountDatabaseProvider.forAccount(applicationContext, accountId)
+        val authenticatedAccountId = accountId ?: return@withContext Result.success()
+        val db = AccountDatabaseProvider.forAccount(applicationContext, authenticatedAccountId)
 
         try {
             // Re-apply retention immediately before upload; stale GPS must never leave the device.
             LocalRetentionMaintenance.run(db)
             val dao = db.syncOperationDao()
-            val batch = dao.pending(accountId, 50)
+            val batch = dao.pending(authenticatedAccountId, 50)
             if (batch.isEmpty()) {
                 try {
                     TripReconciliationWorker.runNow(applicationContext)
@@ -138,7 +139,7 @@ class OutboxSyncWorker(
             val unaccounted = batch.filterNot { it.operationId in accountedFor }
             unaccounted.forEach { dao.recordFailure(it.operationId, "El servidor no confirmó esta operación") }
 
-            if (unaccounted.isNotEmpty() || dao.pendingCount(accountId) > 0) {
+            if (unaccounted.isNotEmpty() || dao.pendingCount(authenticatedAccountId) > 0) {
                 Result.retry()
             } else {
                 try {
