@@ -166,3 +166,17 @@ Life Track no se considera terminado por compilar o generar un APK. Se requiere 
 ## 5. Seguimiento
 Consultar [Estado maestro](ESTADO_MAESTRO_PROYECTO_LIFE_TRACK.md), [Plan de pruebas](PRUEBAS.md), [Decisiones](DECISIONES.md), [Auditoría técnica](AUDITORIA_TECNICA_0.32.19.md) y expedientes en `releases/`. Una tarea se cierra solo con commit identificable, pruebas pertinentes ejecutadas, revisión de impactos, documentación actualizada y riesgos residuales registrados.
 - Diseño SEC-13 ampliado en [ADR de aislamiento por cuenta](ADR_SEC13_AISLAMIENTO_POR_CUENTA.md): propuesta de DB por cuenta, DataStore namespaced, workers account-bound y preservación del almacén legacy. **Es una propuesta, no una implementación ni una política aprobada de importación legacy.**
+### SEC-13 — Aislamiento local por cuenta (ABIERTO / BLOQUEANTE)
+
+**No habilitar cambio de cuenta en el mismo dispositivo hasta cerrar todas las etapas.** El inventario confirmado cubre Room v6, DataStore, SharedPreferences, collectors Compose, tracking, realtime y workers.
+
+- [ ] SEC-13A: habilitar exportación/versionado de schemas Room y fixtures de migración 1–6.
+- [ ] SEC-13B: proveedor central de DB/DataStore por subject autenticado; DB actual preservada como legacy en cuarentena.
+- [ ] SEC-13C: AccountRepository y workers account-bound; retención multi-DB signed-out.
+- [ ] SEC-13D: TrackingService, MainActivity, Compose, mapas, estadísticas, alertas, lugares, cachés y realtime aislados.
+- [ ] SEC-13E: pruebas A→B→A, worker tardío, cierre/reinicio, migración con fallo, retención, exportación y backup/restore.
+- [ ] SEC-13F: auditoría final y habilitación controlada tras validar política legacy.
+
+**Restricciones:** no asignar legacy a la primera cuenta; no borrarlo ni importarlo automáticamente; no usar email/token como nombre de DB; no permitir que workers consulten la cuenta activa para reinterpretar su propietario; no declarar SEC-13 cerrado por compilación solamente.
+
+Detalle: [ADR SEC-13 — Aislamiento por cuenta](ADR_SEC13_AISLAMIENTO_POR_CUENTA.md) y [Auditoría SEC-13](AUDITORIA_SEC13_AISLAMIENTO_LOCAL.md).
