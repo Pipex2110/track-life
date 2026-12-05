@@ -96,7 +96,7 @@ def test_sos_list_is_private_to_circle_members(client, user_factory,
     assert hidden.status_code == 404
 
 
-def test_invite_is_single_use_and_join_defaults_to_private(client, user_factory,
+def test_invite_is_single_use_and_join_defaults_to_private(client, db_session, user_factory,
                                                            circle_factory,
                                                            membership_factory,
                                                            auth_headers):
