@@ -165,3 +165,4 @@ Life Track no se considera terminado por compilar o generar un APK. Se requiere 
 
 ## 5. Seguimiento
 Consultar [Estado maestro](ESTADO_MAESTRO_PROYECTO_LIFE_TRACK.md), [Plan de pruebas](PRUEBAS.md), [Decisiones](DECISIONES.md), [Auditoría técnica](AUDITORIA_TECNICA_0.32.19.md) y expedientes en `releases/`. Una tarea se cierra solo con commit identificable, pruebas pertinentes ejecutadas, revisión de impactos, documentación actualizada y riesgos residuales registrados.
+- Diseño SEC-13 ampliado en [ADR de aislamiento por cuenta](ADR_SEC13_AISLAMIENTO_POR_CUENTA.md): propuesta de DB por cuenta, DataStore namespaced, workers account-bound y preservación del almacén legacy. **Es una propuesta, no una implementación ni una política aprobada de importación legacy.**
