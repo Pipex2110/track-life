@@ -1,6 +1,6 @@
 ## Estado verificado — auditoría de privacidad y concurrencia (2026-12-04/05)
 
-- Rama de trabajo: `import/0.32.19-dev-integrated`; HEAD actual de documentación `35dd3740045e857797c5111194eeca10e9be15f7`. PR #3 sigue abierto como borrador hacia `develop`.
+- Rama de trabajo: `import/0.32.19-dev-integrated`; commit de código con las nuevas pruebas `35dd3740045e857797c5111194eeca10e9be15f7`. PR #3 sigue abierto como borrador hacia `develop`.
 - Corrección SEC-09: sincronización GPS offline y revocación de consentimiento comparten el mismo bloqueo por usuario; prueba determinista verifica que no se persiste ubicación después de la revocación.
 - SEC-10: prueba de integración PostgreSQL para dos intentos concurrentes de consumir una misma invitación; exactamente un miembro debe incorporarse.
 - Eliminación de cuenta: pruebas ampliadas para validar limpieza de membresías, GPS, sync operations, tokens FCM y refresh sessions; se protege al propietario frente a borrar cuenta con círculos activos.
