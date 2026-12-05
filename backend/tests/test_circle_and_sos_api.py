@@ -2,6 +2,8 @@ from unittest.mock import AsyncMock
 
 import pytest
 
+from app import models
+
 
 def _circle_with_members(circle_factory, membership_factory, user_factory):
     owner = user_factory()
