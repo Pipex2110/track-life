@@ -1,14 +1,13 @@
-## Estado verificado — auditoría y endurecimiento (2026-12-05)
+## Estado verificado — sesión y aislamiento de cuentas (2026-12-05)
 
-- Rama: `import/0.32.19-dev-integrated`; HEAD documental `4256bdbc58c76f2e352ee3b479abd205dc1134fa`. PR #3 draft y abierto hacia `develop`; sin merge, `main` intacta.
-- SEC-09: sincronización GPS offline y revocación de consentimiento serializadas; prueba determinista de carrera.
-- SEC-10: pruebas PostgreSQL de consumo concurrente de invitación y ampliación de pruebas de eliminación de cuenta.
-- SEC-11: OutboxSyncWorker falla de forma cerrada sin sujeto de cuenta; conserva la cola sin transmitir; prueba unitaria añadida.
-- CI backend/PostgreSQL/guard Release aprobados en runs recientes. Android ha sufrido HTTP 429 externo al descargar Robolectric/Maven Central; la validación completa del HEAD documental queda pendiente hasta que Android termine correctamente.
-- H-04 parcial (FCM real pendiente; SMTP congelado), H-05 funcionalmente cerrado con pruebas físicas/operación pendientes; H-01 single-process; H-02 infraestructura real pendiente; H-03 backup/restore físico pendiente.
-- No se genera ni publica APK/AAB oficial hasta completar funcionalidad, auditorías, infraestructura y aceptación.
+- SEC-12: protección compare-and-set para refresh/logout/cambio de contraseña/eliminación; workers fijan credenciales a la sesión original. Pruebas de integración de carreras aún pendientes.
+- SEC-13: riesgo abierto. Historial local de viajes y GPS en Room no está particionado por cuenta; requiere migración y pruebas A→B→A antes de habilitar uso multiusuario en un dispositivo.
+- SEC-09 a SEC-11 continúan documentados en seguridad, changelog y estado maestro.
+- No declarar el HEAD aprobado hasta que CI complete Android, backend, PostgreSQL y Release guard.
+- PR #3 sigue draft; sin merge, sin Release ni APK/AAB oficial.
 
 [Estado maestro](docs/ESTADO_MAESTRO_PROYECTO_LIFE_TRACK.md) · [Seguridad](docs/SEGURIDAD_PRIVACIDAD.md) · [Pruebas](docs/PRUEBAS.md) · [Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md)
+
 
 ---
 
