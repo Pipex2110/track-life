@@ -1,3 +1,12 @@
+## Unreleased — cierre de validación de firma y corrección adicional H-05 (2026-12-05)
+- El guard Release exige keystore existente y las tres credenciales de firma; CI negativa y positiva aprobada con keystore efímero, sin secretos reales ni publicación de artefactos Release.
+- Añadida protección al endpoint directo `POST /locations`: rechaza coordenadas con más de 90 días, evitando reintroducir GPS vencido fuera de la ruta `/sync`.
+- Prueba de regresión confirma HTTP 422 y ausencia de persistencia de la coordenada vencida.
+- CI #335/#336 sobre `1f00293715922e813b8874e8ffe729eb7d49f28f`: SUCCESS, 4/4 jobs. Backend SQLite 78 passed/4 skipped; PostgreSQL 82 passed; Android unit/Lint/build/smoke API 35 aprobados.
+- CI #332/#333 valida el guard de firma, también SUCCESS 4/4.
+- Advertencias no bloqueantes: deprecación de `anyio.abc.BlockingPortal` en Starlette TestClient y aviso Node.js 20 de acciones CI; no se ocultaron.
+- No se usó keystore real, no se generó APK/AAB Release, no se modificó `main`, no se fusionó PR ni se publicó versión.
+
 ## Unreleased — endurecimiento de firma Release y actualización de estado (2026-12-04)
 - El guard de Release ahora exige keystore existente y credenciales explícitas de firma; evita aceptar una configuración que solo permita compilar una variante sin firma de distribución.
 - CI añade un caso negativo para ausencia de credenciales de firma y un caso positivo con keystore efímero generado en el runner. No usa secretos reales ni publica artefactos.
