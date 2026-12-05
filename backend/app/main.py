@@ -1071,6 +1071,9 @@ async def sync(data: schemas.SyncIn, db: Session = Depends(get_db), user: models
                         user_id=user.id, client_trip_id=batch_data.client_trip_id,
                         **point.model_dump()
                     ))
+                    # Also deduplicate within this incoming batch, not only
+                    # against rows already persisted in previous batches.
+                    existing_ids.add(point.point_id)
             except Exception:
                 db.rollback()
                 rejected.append({"operation_id": op.operation_id, "reason": "Puntos de ruta inválidos"})
