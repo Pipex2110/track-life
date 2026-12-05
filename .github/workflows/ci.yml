@@ -134,7 +134,7 @@ jobs:
         if: always()
         with:
           name: room-schema-snapshots
-          path: app/schemas/*.json
+          path: app/schemas/**/*.json
           if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         if: always()
@@ -171,7 +171,7 @@ jobs:
         run: |
           set -euo pipefail
           log_file="$(mktemp)"
-          if bash .github/scripts/gradle-with-network-retry.sh :app:preReleaseBuild --stacktrace >"$log_file" 2>&1; then
+          if bash .github/scripts/gradle-with-network-retry.sh :app:preReleaseBuild --stacktrace --info >"$log_file" 2>&1; then
             cat "$log_file"
             echo "::error::Release guard unexpectedly accepted missing configuration."
             exit 1
@@ -194,7 +194,7 @@ jobs:
             -PFIREBASE_APP_ID=1:1234567890:android:synthetic \
             -PFIREBASE_PROJECT_ID=lifetrack-validation-only \
             -PFIREBASE_SENDER_ID=1234567890 \
-            :app:preReleaseBuild --stacktrace >"$log_file" 2>&1; then
+            :app:preReleaseBuild --stacktrace --info >"$log_file" 2>&1; then
             cat "$log_file"
             echo "::error::Release guard unexpectedly accepted missing signing credentials."
             exit 1
@@ -228,7 +228,7 @@ jobs:
             -PLIFETRACK_KEYSTORE_PASSWORD=changeit \
             -PLIFETRACK_KEY_ALIAS=lifetrack-ci \
             -PLIFETRACK_KEY_PASSWORD=changeit \
-            :app:preReleaseBuild :app:validateSigningRelease --stacktrace
+            :app:preReleaseBuild :app:validateSigningRelease --stacktrace --info
 
   backend-postgres-integration:
     name: Backend PostgreSQL + Alembic integration
