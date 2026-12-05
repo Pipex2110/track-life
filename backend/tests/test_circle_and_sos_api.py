@@ -110,6 +110,9 @@ def test_invite_is_single_use_and_join_defaults_to_private(client, user_factory,
     )
     assert invite.status_code == 200
     code = invite.json()["code"]
+    stored_invite = db_session.query(models.Invite).one()
+    assert stored_invite.code != code
+    assert stored_invite.code == __import__("hashlib").sha256(code.encode("utf-8")).hexdigest()
 
     joined = client.post(f"/circles/join/{code}", headers=auth_headers(joining_user))
     assert joined.status_code == 200
