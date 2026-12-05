@@ -51,7 +51,11 @@ interface SyncOperationDao {
     @Query("DELETE FROM sync_operations WHERE status = 'FAILED' AND accountId = :accountId")
     suspend fun deleteFailed(accountId: String?)
 
-    /** Vacía toda la cola (al cerrar sesión o borrar la cuenta: las operaciones pertenecen a esa cuenta). */
+    /** Deletes only one account's operations after that account is successfully deleted. */
+    @Query("DELETE FROM sync_operations WHERE accountId = :accountId")
+    suspend fun deleteAccountOperations(accountId: String)
+
+    /** Explicit full-queue cleanup for privacy maintenance and destructive local reset flows. */
     @Query("DELETE FROM sync_operations")
     suspend fun deleteAll()
 }
