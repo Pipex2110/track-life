@@ -1,3 +1,10 @@
+## Unreleased — ampliación de auditoría SEC-13 (2026-12-05)
+- Documentado el inventario completo de aislamiento local: Room global, viajes, muestras GPS, alertas, historial, lugares frecuentes y DataStore de actividad/seguimiento.
+- Confirmado que la outbox tiene partición por cuenta, pero no compensa el resto del almacenamiento compartido.
+- Registrados puntos de acceso, riesgos de workers/retención, estrategia de migración y matriz A→B→A en `docs/AUDITORIA_SEC13_AISLAMIENTO_LOCAL.md`.
+- SEC-13 permanece ABIERTO. No se modificó el esquema ni se reasignaron/borraron datos legacy.
+- Sin merge de PR #3, sin cambios en `main`, sin Release ni APK/AAB oficial.
+
 ## Unreleased — SEC-12 sesión compare-and-set y auditoría SEC-13 (2026-12-05)
 
 - SessionStore ahora serializa las mutaciones entre instancias del proceso y ofrece rotación/eliminación compare-and-set contra la pareja access/refresh original.
