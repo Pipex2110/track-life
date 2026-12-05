@@ -17,9 +17,18 @@ abstract class LifeTrackDatabase : RoomDatabase() {
         const val NAME = "lifetrack.db"
 
         /** Único punto de construcción: garantiza que toda instancia registre TODAS las migraciones. */
-        fun create(context: Context): LifeTrackDatabase =
-            Room.databaseBuilder(context.applicationContext, LifeTrackDatabase::class.java, NAME)
-                .addMigrations(*LifeTrackDatabaseMigrations.ALL)
-                .build()
+        fun create(context: Context): LifeTrackDatabase = createNamed(context, NAME)
+
+        /** Opens a validated database filename with every registered Room migration. */
+        internal fun createNamed(context: Context, databaseName: String): LifeTrackDatabase {
+            require(databaseName == NAME || databaseName.matches(Regex("lifetrack_account_[a-f0-9]{64}\\.db"))) {
+                "Unsupported Life Track database name"
+            }
+            return Room.databaseBuilder(
+                context.applicationContext,
+                LifeTrackDatabase::class.java,
+                databaseName
+            ).addMigrations(*LifeTrackDatabaseMigrations.ALL).build()
+        }
     }
 }

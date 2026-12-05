@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import org.json.JSONObject
+import com.lifetrack.app.data.AccountDatabaseProvider
 import com.lifetrack.app.data.LifeTrackDatabase
 import com.lifetrack.app.data.SyncOperationEntity
 import com.lifetrack.app.sync.SyncScheduler
@@ -90,10 +91,10 @@ class AccountRepository(context: Context, private val baseUrl: String) {
             // A concurrent login may have installed a different account while logout
             // was waiting on the network. Clear only the session that was logged out.
             if (sessions.clearIfCurrent(current.first, current.second)) {
-                contextPrefs().edit().putBoolean("sharing_enabled_any", false).apply()
+                contextPrefs().edit().putBoolean(sharingPreferenceKey(AccessTokenClaims.userId(current.first)), false).apply()
             }
         } else {
-            contextPrefs().edit().putBoolean("sharing_enabled_any", false).apply()
+            contextPrefs().edit().putBoolean(sharingPreferenceKey(null), false).apply()
         }
     }
 
@@ -123,39 +124,50 @@ class AccountRepository(context: Context, private val baseUrl: String) {
             ?: throw IllegalStateException("No se pudo identificar la cuenta")
         LifeTrackApi(baseUrl) { current.first }.deleteAccount(password)
         val cleared = sessions.clearIfCurrent(current.first, current.second)
-        if (cleared) contextPrefs().edit().putBoolean("sharing_enabled_any", false).apply()
-        // Keep any other account's queued operations and cached state intact if a concurrent sign-in occurred.
-        withDb { it.syncOperationDao().deleteAccountOperations(accountId) }
+        if (cleared) contextPrefs().edit().putBoolean(sharingPreferenceKey(accountId), false).apply()
+        // Delete only the removed account's queue in that account's isolated database.
+        withAccountDb(accountId) { it.syncOperationDao().deleteAccountOperations(accountId) }
     }
 
     suspend fun deleteCircle(circleId: Long) = withContext(Dispatchers.IO) { api.deleteCircle(circleId) }
 
     // --- Cola de sincronización local (outbox) ---
-    /** (pendientes, fallidas) */
-    suspend fun syncQueueSummary(): Pair<Int, Int> = withDb { db ->
-        val dao = db.syncOperationDao()
-        val accountId = AccessTokenClaims.userId(sessions.read()?.first.orEmpty())
-        dao.pendingCount(accountId) to dao.failedCount(accountId)
+    /** (pendientes, fallidas) — always scoped to the authenticated account database. */
+    suspend fun syncQueueSummary(): Pair<Int, Int> {
+        val accountId = requireCurrentAccountId()
+        return withAccountDb(accountId) { db ->
+            val dao = db.syncOperationDao()
+            dao.pendingCount(accountId) to dao.failedCount(accountId)
+        }
     }
     suspend fun failedOperations(): List<SyncOperationEntity> {
-        val accountId = AccessTokenClaims.userId(sessions.read()?.first.orEmpty())
-        return withDb { it.syncOperationDao().failed(accountId, 50) }
+        val accountId = requireCurrentAccountId()
+        return withAccountDb(accountId) { it.syncOperationDao().failed(accountId, 50) }
     }
     suspend fun retryFailedOperations() {
-        val accountId = AccessTokenClaims.userId(sessions.read()?.first.orEmpty())
-        withDb { it.syncOperationDao().retryAllFailed(accountId) }
+        val accountId = requireCurrentAccountId()
+        withAccountDb(accountId) { it.syncOperationDao().retryAllFailed(accountId) }
         SyncScheduler.enqueueNow(appContext)
     }
     suspend fun discardFailedOperations() {
-        val accountId = AccessTokenClaims.userId(sessions.read()?.first.orEmpty())
-        withDb { it.syncOperationDao().deleteFailed(accountId) }
+        val accountId = requireCurrentAccountId()
+        withAccountDb(accountId) { it.syncOperationDao().deleteFailed(accountId) }
     }
-    /** Borra toda la cola solo en acciones explícitas de eliminación de datos/cuenta; logout conserva la cola. */
-    suspend fun discardPendingSync() = withDb { it.syncOperationDao().deleteAll() }
+    /** Explicitly discards only the active account's queue; logout itself preserves queued work. */
+    suspend fun discardPendingSync() {
+        val accountId = requireCurrentAccountId()
+        withAccountDb(accountId) { it.syncOperationDao().deleteAll() }
+    }
 
-    private suspend fun <T> withDb(block: suspend (LifeTrackDatabase) -> T): T = withContext(Dispatchers.IO) {
-        val db = LifeTrackDatabase.create(appContext)
-        try { block(db) } finally { db.close() }
+    private fun requireCurrentAccountId(): String =
+        AccessTokenClaims.userId(sessions.read()?.first.orEmpty())
+            ?: throw IllegalStateException("No hay una cuenta autenticada para acceder a sus datos locales")
+
+    private suspend fun <T> withAccountDb(
+        accountId: String,
+        block: suspend (LifeTrackDatabase) -> T
+    ): T = withContext(Dispatchers.IO) {
+        block(AccountDatabaseProvider.forAccount(appContext, accountId))
     }
 
     suspend fun createCircle(name: String): JSONObject = withContext(Dispatchers.IO) { api.createCircle(name) }
@@ -185,15 +197,17 @@ class AccountRepository(context: Context, private val baseUrl: String) {
         withContext(Dispatchers.IO) {
             // Generate the id before the first request. The exact same operation_id is retained
             // if the response is lost, preventing duplicate emergency events on retry.
-            val accountId = AccessTokenClaims.userId(sessions.read()?.first.orEmpty())
+            val session = sessions.read() ?: throw IllegalStateException("No hay una sesión activa")
+            val accountId = AccessTokenClaims.userId(session.first)
                 ?: throw IllegalStateException("No se pudo identificar la cuenta para guardar la alerta SOS")
+            val accountApi = LifeTrackApi(baseUrl) { session.first }
             val operation = com.lifetrack.app.data.SyncOperationFactory.sos(circleId, lat, lon, message, accountId)
             val envelope = JSONObject()
                 .put("operation_id", operation.operationId)
                 .put("type", operation.type)
                 .put("payload", JSONObject(operation.payloadJson))
             try {
-                val response = api.sync(org.json.JSONArray().put(envelope))
+                val response = accountApi.sync(org.json.JSONArray().put(envelope))
                 val accepted = response.optJSONArray("accepted") ?: org.json.JSONArray()
                 val confirmed = (0 until accepted.length()).any { index ->
                     accepted.optJSONObject(index)?.optString("operation_id") == operation.operationId
@@ -204,7 +218,7 @@ class AccountRepository(context: Context, private val baseUrl: String) {
                     val item = (0 until rejected.length()).mapNotNull { rejected.optJSONObject(it) }
                         .firstOrNull { it.optString("operation_id") == operation.operationId }
                     if (item?.optBoolean("retryable", false) == true) {
-                        withDb { it.syncOperationDao().enqueue(operation) }
+                        withAccountDb(accountId) { it.syncOperationDao().enqueue(operation) }
                         SyncScheduler.enqueueNow(appContext)
                         JSONObject().put("pending_delivery", true)
                     } else throw IllegalStateException(item?.optString("reason") ?: "El servidor no confirmó la alerta SOS")
@@ -212,8 +226,8 @@ class AccountRepository(context: Context, private val baseUrl: String) {
             } catch (error: Exception) {
                 val status = (error as? ApiException)?.statusCode
                 val retryable = error is java.io.IOException || status in setOf(401, 408, 425, 429, 500, 502, 503, 504)
-                if (!retryable || sessions.read() == null) throw error
-                withDb { it.syncOperationDao().enqueue(operation) }
+                if (!retryable || !SessionStore.matchesSession(sessions.read(), session.first, session.second)) throw error
+                withAccountDb(accountId) { it.syncOperationDao().enqueue(operation) }
                 SyncScheduler.enqueueNow(appContext)
                 JSONObject().put("pending_delivery", true)
             }
@@ -227,10 +241,20 @@ class AccountRepository(context: Context, private val baseUrl: String) {
         val anyEnabled = (0 until circles.length()).any { index ->
             circles.optJSONObject(index)?.optBoolean("sharing_enabled", false) == true
         }
-        contextPrefs().edit().putBoolean("sharing_enabled_any", anyEnabled).apply()
+        val accountId = AccessTokenClaims.userId(sessions.read()?.first.orEmpty())
+        contextPrefs().edit().putBoolean(sharingPreferenceKey(accountId), anyEnabled).apply()
     }
 
     private fun contextPrefs() = prefsContext.getSharedPreferences("lifetrack_sharing", Context.MODE_PRIVATE)
+
+    private fun sharingPreferenceKey(accountId: String?): String {
+        if (accountId.isNullOrBlank()) return "sharing_enabled_legacy"
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+            .digest(accountId.toByteArray())
+            .take(12)
+            .joinToString("") { "%02x".format(it) }
+        return "sharing_enabled_$digest"
+    }
 
     private fun persistTokens(result: JSONObject) {
         val access = result.getString("access_token")

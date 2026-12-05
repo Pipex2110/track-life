@@ -8,13 +8,21 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.lifetrack.app.domain.ActivityState
 import kotlinx.coroutines.flow.first
+import java.security.MessageDigest
 
 private val Context.dataStore by preferencesDataStore("lifetrack_state")
 
-class ActivityStateStore(private val context: Context) {
-    private val activityKey = stringPreferencesKey("last_activity")
-    private val trackingKey = booleanPreferencesKey("tracking_enabled")
-    private val activeTripKey = longPreferencesKey("active_trip_id")
+/**
+ * Activity/active-trip state is namespaced by account. Null accountId deliberately addresses
+ * only the old legacy keys so unowned state is preserved but never read by signed-in users.
+ */
+class ActivityStateStore(private val context: Context, accountId: String? = null) {
+    private val prefix = accountId?.let { "account_${namespaceHash(it)}_" }.orEmpty()
+    private fun key(name: String) = prefix + name
+
+    private val activityKey = stringPreferencesKey(key("last_activity"))
+    private val trackingKey = booleanPreferencesKey(key("tracking_enabled"))
+    private val activeTripKey = longPreferencesKey(key("active_trip_id"))
 
     suspend fun save(state: ActivityState) { context.dataStore.edit { it[activityKey] = state.name } }
 
@@ -31,4 +39,10 @@ class ActivityStateStore(private val context: Context) {
     suspend fun activeTripId(): Long? = context.dataStore.data.first()[activeTripKey]
 
     suspend fun clearActiveTripId() { context.dataStore.edit { it.remove(activeTripKey) } }
+
+    private fun namespaceHash(value: String): String =
+        MessageDigest.getInstance("SHA-256")
+            .digest(value.toByteArray(Charsets.UTF_8))
+            .take(12)
+            .joinToString("") { "%02x".format(it) }
 }

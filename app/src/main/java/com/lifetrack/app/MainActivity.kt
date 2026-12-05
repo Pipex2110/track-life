@@ -94,6 +94,7 @@ import com.google.maps.android.compose.Marker
 import com.google.maps.android.compose.MarkerState
 import com.google.maps.android.compose.Polyline
 import com.google.maps.android.compose.rememberCameraPositionState
+import com.lifetrack.app.data.AccountDatabaseProvider
 import com.lifetrack.app.data.ActivityStateStore
 import com.lifetrack.app.data.LifeTrackDatabase
 import com.lifetrack.app.data.LocationSample
@@ -107,6 +108,8 @@ import com.lifetrack.app.domain.FrequentPlaceAnalyzer
 import com.lifetrack.app.location.TrackingService
 import com.lifetrack.app.sync.SyncScheduler
 import com.lifetrack.app.account.AccountRepository
+import com.lifetrack.app.account.AccessTokenClaims
+import com.lifetrack.app.account.SessionStore
 import com.lifetrack.app.account.CircleRealtimeClient
 import com.lifetrack.app.ui.account.AccountAccessScreen
 import com.lifetrack.app.ui.account.CircleAndSafetyPanel
@@ -146,8 +149,13 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         window.statusBarColor = android.graphics.Color.rgb(13, 11, 18)
         window.navigationBarColor = android.graphics.Color.rgb(18, 16, 26)
-        db = LifeTrackDatabase.create(this)
-        stateStore = ActivityStateStore(this)
+        // Authenticated profiles never open the historical, unowned lifetrack.db.
+        // That database remains preserved as a separate legacy store.
+        val accountId = SessionStore(this).read()?.first?.let(AccessTokenClaims::userId)
+        db = accountId?.takeIf { it.isNotBlank() }?.let {
+            AccountDatabaseProvider.forAccount(this, it)
+        } ?: LifeTrackDatabase.create(this)
+        stateStore = ActivityStateStore(this, accountId)
         accountRepository = AccountRepository(this, BuildConfig.API_BASE_URL)
         requestSosNotificationPermissionIfNeeded()
         SyncScheduler.schedulePeriodic(this)
@@ -164,7 +172,8 @@ class MainActivity : ComponentActivity() {
                 database = db,
                 routeForTrip = { tripId -> db.locationDao().observeForTrip(tripId) },
                 loadRemoteRoute = { clientTripId -> accountRepository.tripRoute(clientTripId).toLocationSamples() },
-                onToggle = ::toggleTracking
+                onToggle = ::toggleTracking,
+                onSessionChanged = { recreate() }
             )
         }
     }
@@ -203,7 +212,9 @@ class MainActivity : ComponentActivity() {
         tracking = false
     }
 
-    override fun onDestroy() { if (::db.isInitialized) db.close(); super.onDestroy() }
+    // Room instances are process-scoped in AccountDatabaseProvider and may still be used by
+    // TrackingService or WorkManager after this Activity is recreated/destroyed.
+    override fun onDestroy() { super.onDestroy() }
 }
 
 /** Paleta central para mantener una identidad visual consistente en toda la aplicación. */
@@ -258,7 +269,8 @@ private fun LifeTrackApp(
     database: LifeTrackDatabase,
     routeForTrip: (Long) -> kotlinx.coroutines.flow.Flow<List<LocationSample>>,
     loadRemoteRoute: suspend (String) -> List<LocationSample>,
-    onToggle: () -> Unit
+    onToggle: () -> Unit,
+    onSessionChanged: () -> Unit
 ) {
     var tab by rememberSaveable { mutableStateOf(MainTab.MAP) }
     var selectedTripId by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -310,7 +322,7 @@ private fun LifeTrackApp(
                         MainTab.MAP -> MapHome(tracking, activity, latest, trips, totalDistance, completedTrips, recentSamples, routeForTrip)
                         MainTab.TRIPS -> TripsScreen(trips, totalDistance, onTripClick = { selectedTripId = it.id })
                         MainTab.ACTIVITY -> ActivityScreen(tracking, activity, latest, completedTrips, totalDistance, recentSamples, trips, database, onToggle)
-                        MainTab.PROFILE -> ProfileScreen(tracking, latest)
+                        MainTab.PROFILE -> ProfileScreen(tracking, latest, onSessionChanged)
                     }
                 }
                 if (useNavigationRail) {
@@ -817,7 +829,7 @@ private fun speedColor(mps: Double): Color {
     }
 }
 
-@Composable private fun ProfileScreen(tracking: Boolean, latestLocation: LocationSample?) {
+@Composable private fun ProfileScreen(tracking: Boolean, latestLocation: LocationSample?, onSessionChanged: () -> Unit) {
     var section by rememberSaveable { mutableStateOf("profile") }
     var authMessage by rememberSaveable { mutableStateOf<String?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -838,6 +850,9 @@ private fun speedColor(mps: Double): Color {
                         else accountRepository.login(email, password)
                         accountRepository.registerCurrentFcmToken()
                         authMessage = if (isRegister) "Cuenta creada. Si el correo transaccional está configurado, revisa tu bandeja para verificarla." else "Sesión iniciada correctamente."
+                        // Recreate the Activity only after tokens are durably stored so every
+                        // screen/collector switches to the newly authenticated account database.
+                        onSessionChanged()
                     } catch (error: Exception) {
                         authMessage = "Error: ${error.message ?: "No se pudo conectar con el servidor"}"
                     }

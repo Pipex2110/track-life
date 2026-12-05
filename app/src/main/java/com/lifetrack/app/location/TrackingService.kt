@@ -37,6 +37,7 @@ import com.lifetrack.app.account.AccessTokenClaims
 import com.lifetrack.app.account.LifeTrackApi
 import com.lifetrack.app.account.SessionStore
 import com.lifetrack.app.account.isUnauthorized
+import com.lifetrack.app.data.AccountDatabaseProvider
 import com.lifetrack.app.data.ActivityStateStore
 import com.lifetrack.app.data.LifeTrackDatabase
 import com.lifetrack.app.data.LocationSample
@@ -68,6 +69,7 @@ class TrackingService : Service() {
     private lateinit var stateStore: ActivityStateStore
     private lateinit var sessionStore: SessionStore
     private lateinit var api: LifeTrackApi
+    private var databaseAccountId: String? = null
     @Volatile private var activeAccountId: String? = null
     @Volatile private var activeAccessToken: String? = null
     private var lastServerPublishAt = 0L
@@ -159,9 +161,14 @@ class TrackingService : Service() {
         super.onCreate()
         locationClient = LocationServices.getFusedLocationProviderClient(this)
         activityClient = ActivityRecognition.getClient(this)
-        db = LifeTrackDatabase.create(this)
-        stateStore = ActivityStateStore(this)
         sessionStore = SessionStore(this)
+        val initialAccountId = sessionStore.read()?.first?.let(AccessTokenClaims::userId)
+            ?.takeIf { it.isNotBlank() }
+        databaseAccountId = initialAccountId
+        if (initialAccountId != null) {
+            db = AccountDatabaseProvider.forAccount(this, initialAccountId)
+        }
+        stateStore = ActivityStateStore(this, initialAccountId)
         api = LifeTrackApi(BuildConfig.API_BASE_URL) { activeAccessToken }
         createChannel()
         ContextCompat.registerReceiver(this, activityHintReceiver, IntentFilter(ACTION_ACTIVITY_HINT), ContextCompat.RECEIVER_NOT_EXPORTED)
@@ -171,7 +178,7 @@ class TrackingService : Service() {
             getSystemService(NotificationManager::class.java).createNotificationChannel(alerts)
         }
         scope.launch {
-            if (db.alertDao().enabledRules().isEmpty()) {
+            if (::db.isInitialized && db.alertDao().enabledRules().isEmpty()) {
                 db.alertDao().saveRule(AlertRuleEntity(1, "Velocidad alta", "SPEED", speedKmh = 90.0))
                 db.alertDao().saveRule(AlertRuleEntity(2, "Batería baja", "LOW_BATTERY", batteryPercent = 20))
             }
@@ -195,7 +202,7 @@ class TrackingService : Service() {
         if (started) return
         val session = sessionStore.read()
         val accountId = session?.let { AccessTokenClaims.userId(it.first) }
-        if (session == null || accountId.isNullOrBlank()) {
+        if (session == null || accountId.isNullOrBlank() || accountId != databaseAccountId || !::db.isInitialized) {
             stateStore.setTracking(false)
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
@@ -652,7 +659,8 @@ class TrackingService : Service() {
         // onDestroy is a non-suspending lifecycle callback and must not invoke DataStore directly.
         ActivityCache.activities = emptyList()
         scope.cancel()
-        db.close()
+        // AccountDatabaseProvider owns Room instances for the process lifetime; closing here
+        // could invalidate an Activity or worker still using this account's database.
         super.onDestroy()
     }
 

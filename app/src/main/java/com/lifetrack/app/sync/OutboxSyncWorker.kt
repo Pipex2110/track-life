@@ -7,7 +7,7 @@ import com.lifetrack.app.BuildConfig
 import com.lifetrack.app.account.LifeTrackApi
 import com.lifetrack.app.account.SessionStore
 import com.lifetrack.app.account.isUnauthorized
-import com.lifetrack.app.data.LifeTrackDatabase
+import com.lifetrack.app.data.AccountDatabaseProvider
 import com.lifetrack.app.data.LocalRetentionMaintenance
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -31,7 +31,7 @@ class OutboxSyncWorker(
         // A null subject would select accountId IS NULL rows in Room. Fail closed instead:
         // preserve the queue and wait for a valid account session rather than risk cross-account upload.
         if (!hasAuthenticatedSyncAccount(accountId)) return@withContext Result.success()
-        val db = LifeTrackDatabase.create(applicationContext)
+        val db = AccountDatabaseProvider.forAccount(applicationContext, accountId)
 
         try {
             // Re-apply retention immediately before upload; stale GPS must never leave the device.
@@ -150,8 +150,6 @@ class OutboxSyncWorker(
             }
         } catch (_: Exception) {
             Result.retry()
-        } finally {
-            db.close()
         }
     }
 }
