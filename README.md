@@ -1,13 +1,14 @@
-## Estado verificado — auditoría de privacidad y concurrencia (2026-12-04/05)
+## Estado verificado — auditoría y endurecimiento (2026-12-05)
 
-- Rama de trabajo: `import/0.32.19-dev-integrated`; commit de código con las nuevas pruebas `35dd3740045e857797c5111194eeca10e9be15f7`. PR #3 sigue abierto como borrador hacia `develop`.
-- Corrección SEC-09: sincronización GPS offline y revocación de consentimiento comparten el mismo bloqueo por usuario; prueba determinista verifica que no se persiste ubicación después de la revocación.
-- SEC-10: prueba de integración PostgreSQL para dos intentos concurrentes de consumir una misma invitación; exactamente un miembro debe incorporarse.
-- Eliminación de cuenta: pruebas ampliadas para validar limpieza de membresías, GPS, sync operations, tokens FCM y refresh sessions; se protege al propietario frente a borrar cuenta con círculos activos.
-- [CI PR 47478604153](https://github.com/Pipex2110/track-life/actions/runs/47478604153): SUCCESS, 4/4 jobs para el commit `3b71665507e536eb655947cc8e4c9be8d89d9263`, incluido Android smoke test. Las pruebas nuevas de invitaciones y eliminación de cuenta siguen pendientes de CI en el SHA actual.
-- [CI PR actual](https://github.com/Pipex2110/track-life/actions/runs/47479045004) y [CI Push](https://github.com/Pipex2110/track-life/actions/runs/47479042765): en cola/en ejecución al actualizar este documento; no declarar aprobación aún.
-- H-05 cerrado funcionalmente; H-04 parcial por FCM real pendiente. SMTP real congelado. H-01 limitado a un proceso; H-02 requiere infraestructura real; H-03 requiere pruebas físicas de backup/restore.
-- Sin merge, sin cambios en `main`, sin Release ni APK/AAB oficial.
+- Rama: `import/0.32.19-dev-integrated`; HEAD documental `4256bdbc58c76f2e352ee3b479abd205dc1134fa`. PR #3 draft y abierto hacia `develop`; sin merge, `main` intacta.
+- SEC-09: sincronización GPS offline y revocación de consentimiento serializadas; prueba determinista de carrera.
+- SEC-10: pruebas PostgreSQL de consumo concurrente de invitación y ampliación de pruebas de eliminación de cuenta.
+- SEC-11: OutboxSyncWorker falla de forma cerrada sin sujeto de cuenta; conserva la cola sin transmitir; prueba unitaria añadida.
+- CI backend/PostgreSQL/guard Release aprobados en runs recientes. Android ha sufrido HTTP 429 externo al descargar Robolectric/Maven Central; la validación completa del HEAD documental queda pendiente hasta que Android termine correctamente.
+- H-04 parcial (FCM real pendiente; SMTP congelado), H-05 funcionalmente cerrado con pruebas físicas/operación pendientes; H-01 single-process; H-02 infraestructura real pendiente; H-03 backup/restore físico pendiente.
+- No se genera ni publica APK/AAB oficial hasta completar funcionalidad, auditorías, infraestructura y aceptación.
+
+[Estado maestro](docs/ESTADO_MAESTRO_PROYECTO_LIFE_TRACK.md) · [Seguridad](docs/SEGURIDAD_PRIVACIDAD.md) · [Pruebas](docs/PRUEBAS.md) · [Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md)
 
 ---
 
