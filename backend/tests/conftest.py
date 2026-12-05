@@ -92,7 +92,7 @@ def client(db_session):
 
 
 @pytest.fixture()
-def auth_headers():
+def auth_headers(db_session):
     def make(user):
         tokens = main.token_pair(user.id, db_session)
         return {"Authorization": f"Bearer {tokens['access_token']}"}
