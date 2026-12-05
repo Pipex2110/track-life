@@ -1,6 +1,6 @@
 # H-04 — ejecución controlada de proveedores externos (SMTP/FCM)
 
-**Estado:** preparación técnica lista; ejecución real pendiente de recursos de staging y autorización expresa para cada envío.  
+**Estado:** preparación técnica lista. SMTP real congelado por decisión de alcance (2026-12-04); FCM real pendiente de recursos de staging y autorización expresa.  
 **Rama objetivo:** `import/0.32.19-dev-integrated`  
 **Alcance:** una prueba de correo a una bandeja permitida y una notificación a un dispositivo Android de staging. No se prueba producción.
 
@@ -123,12 +123,22 @@ No adjuntar service-account JSON, contraseñas SMTP, destinatarios personales, t
 
 ## 6. Criterios para cerrar H-04
 
-H-04 solo puede cerrarse cuando:
-1. La CI global pertinente siga verde sobre el commit que contiene esta preparación.
-2. SMTP real haya aceptado el mensaje y se confirme su recepción en la bandeja aislada.
-3. FCM real haya aceptado el mensaje y se confirme su visualización en el dispositivo de staging.
-4. Los logs/evidencias estén revisados y saneados.
-5. No existan efectos SOS/ACK inesperados; el test FCM carece deliberadamente de `event_id`.
-6. La documentación vincule cada resultado al commit, hora y ejecución correspondiente.
+El alcance actual de H-04 separa la validación del mecanismo de entrega de la disponibilidad operativa de proveedores externos:
 
-Las pruebas con mocks, el éxito de CI y la aceptación HTTP/SDK de un proveedor no sustituyen la evidencia de recepción/visualización. No habilitar múltiples workers ni modificar la restricción H-01. No fusionar PR #3 ni publicar release como parte de este procedimiento.
+### Cierre técnico del bloque
+
+1. La CI global pertinente debe estar verde sobre el commit candidato.
+2. Las pruebas de PostgreSQL deben cubrir reclamaciones concurrentes, fencing token, expiración/recuperación de leases, reintentos y cambios de estado durante un envío.
+3. Las pruebas de adaptadores SMTP/FCM con mocks y las pruebas fail-closed del probe deben pasar.
+4. Los logs/evidencias deben estar revisados y saneados.
+5. No deben existir efectos SOS/ACK inesperados; el test FCM de conectividad carece deliberadamente de `event_id`.
+6. La documentación debe vincular los resultados al commit, hora y ejecución correspondiente.
+
+### Validación externa pendiente
+
+- **FCM real:** sigue siendo requisito para validar la entrega de extremo a extremo. Requiere proyecto Firebase de staging, service account de staging, APK/dispositivo de staging y autorización expresa para enviar una única notificación de prueba.
+- **SMTP real:** queda **congelado y fuera del criterio de cierre actual** por decisión del propietario del proyecto del 2026-12-04. No contratar proveedor, crear cuenta, configurar credenciales ni enviar correos. La prueba real SMTP podrá reabrirse como trabajo independiente si se solicita en el futuro.
+
+Por tanto, H-04 no se declarará completamente cerrado hasta validar FCM real. El trabajo técnico del backend puede quedar aprobado antes, con la validación externa FCM registrada como pendiente. Las pruebas con mocks y la aceptación del SDK no sustituyen la evidencia de visualización en el dispositivo.
+
+No habilitar múltiples workers ni modificar la restricción H-01. No fusionar PR #3 ni publicar release como parte de este procedimiento.
