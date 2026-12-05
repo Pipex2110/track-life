@@ -1,0 +1,83 @@
+# Auditoría SEC-13 — Aislamiento local entre cuentas
+
+**Fecha:** 2026-12-05  
+**Rama inspeccionada:** `import/0.32.19-dev-integrated`  
+**Commit inspeccionado:** `dde0b3d610a4311459270df4250c95d963d97694`  
+**Estado:** HALLAZGO ABIERTO — bloqueante para permitir cambio de cuenta o uso multiusuario en un mismo dispositivo.
+
+## 1. Resumen ejecutivo
+
+La base Room se construye con un único nombre fijo (`lifetrack.db`) y no recibe la identidad de la cuenta. Los DAO de viajes, muestras GPS, alertas e historial de alertas y lugares frecuentes consultan tablas globales. La outbox sí contiene `accountId`, pero ese aislamiento parcial no protege el resto de los datos locales.
+
+Además, `ActivityStateStore` utiliza un único DataStore (`lifetrack_state`) para actividad, seguimiento y viaje activo. Por tanto, proteger solo `TripEntity` y `LocationSample` no resolvería el aislamiento completo.
+
+**No se modificó el esquema ni se migraron datos en esta auditoría.** La migración requiere una política explícita para los registros preexistentes cuyo propietario no se puede demostrar. No se debe asignar automáticamente el historial antiguo a la primera cuenta que inicie sesión ni borrarlo.
+
+## 2. Inventario comprobado
+
+| Recurso | Estado actual | Riesgo |
+|---|---|---|
+| Archivo Room | `LifeTrackDatabase.NAME = "lifetrack.db"` fijo | Todas las cuentas comparten archivo y tablas |
+| `location_samples` / `LocationSample` | Sin `accountId`; consultas globales por timestamp y tripId | Exposición de ubicaciones y rutas de otra cuenta |
+| `trips` / `TripEntity` | Sin `accountId`; consultas globales por estado, fecha y clientTripId | Historial y estadísticas cruzadas |
+| `alert_rules` | Sin `accountId`; DAO global | Configuración de alertas cruzada |
+| `alert_history` | Sin `accountId`; DAO global | Historial de actividad cruzado |
+| `frequent_places` | Sin `accountId`; DAO global | Lugares y geocercas cruzados |
+| `sync_operations` | Tiene `accountId` desde la migración 5→6 | Aislamiento parcial; filas legacy sin propietario siguen siendo un caso especial |
+| DataStore `lifetrack_state` | Global; guarda actividad, tracking y activeTripId | Estado de una cuenta puede afectar a otra |
+| `SessionStore` | Sesión protegida y compare-and-set incorporado en SEC-12 | Reduce carreras de credenciales, no particiona datos locales |
+
+### Puntos de acceso confirmados
+
+- `MainActivity` crea la base mediante `LifeTrackDatabase.create(this)` y consume viajes, muestras, alertas, historial y lugares guardados.
+- `TrackingService` crea la misma base fija y lee/escribe viajes, muestras, alertas y estado de seguimiento.
+- `OutboxSyncWorker` abre la base fija; filtra la outbox por cuenta y ejecuta mantenimiento de retención.
+- `LocalRetentionWorker` abre la base fija incluso sin sesión y aplica retención GPS e historial de alertas.
+- `TripSyncRepository` reconcilia viajes remotos contra las tablas globales. Su guard de sesión evita algunas respuestas tardías, pero no crea aislamiento persistente por cuenta.
+
+## 3. Por qué no se debe aplicar una corrección parcial
+
+- Añadir `accountId` solo a viajes y GPS dejaría alertas, lugares y estado de seguimiento compartidos.
+- Cambiar únicamente el nombre del archivo Room sin revisar todos los workers puede hacer que un worker abra una base distinta de la usada por la interfaz o el servicio.
+- La retención de 90 días debe continuar aplicándose incluso cuando no hay sesión iniciada; una base por cuenta exige que el mantenimiento pueda enumerar de forma segura las bases locales sin mezclar sus datos.
+- Los IDs locales autogenerados y las referencias `tripId` requieren conservar su coherencia al migrar muestras y viajes.
+- Las operaciones offline pendientes deben permanecer vinculadas a su cuenta y no pueden enviarse bajo otra sesión.
+- Una respuesta remota tardía no debe insertar viajes en el almacén de otra cuenta.
+
+## 4. Diseño requerido antes de implementar
+
+La solución debe cubrir, como mínimo:
+
+1. Un contexto de datos local resuelto a partir de un `accountId` autenticado y validado; nunca usar correo, nombre visible ni token completo como nombre de archivo.
+2. Un único proveedor/fábrica de base de datos por cuenta, con identificador de archivo no reversible (hash estable de un identificador canónico) y ciclo de vida controlado.
+3. Partición coherente de viajes, muestras GPS, alertas, historial, lugares frecuentes, estado de actividad/viaje y toda caché derivada de datos personales.
+4. Workers que capturen la cuenta al programarse o ejecutarse, comprueben que sigue siendo la misma antes de leer/escribir y no dependan de la cuenta que esté activa dinámicamente.
+5. Mantenimiento de retención de 90 días que cubra todas las bases locales pertinentes, sin mostrar ni sincronizar datos entre cuentas.
+6. Aislamiento de caché, flujos Compose, navegación, mapa, agregados, exportación y reconciliación.
+7. Cierre de bases y cancelación de trabajos ligados a la cuenta al cerrar sesión/cambiar de cuenta, sin cancelar procesos de mantenimiento que deban continuar.
+8. Pruebas de migración Room desde cada versión soportada, incluidas bases con viajes activos, muestras vinculadas, outbox pendiente, alertas y lugares guardados.
+
+### Estrategia de datos legacy
+
+Los registros actuales no contienen una prueba fiable de qué cuenta los creó. La migración debe conservarlos sin atribuirlos silenciosamente a una cuenta. La opción conservadora a evaluar es mantener el almacén legacy separado y no visible para las cuentas nuevas hasta que exista un flujo de recuperación/importación explícito. Cualquier decisión sobre acceso, exportación o eliminación de ese almacén debe quedar documentada y aprobada antes de implementarse.
+
+## 5. Matriz mínima de aceptación
+
+- [ ] Cuenta A crea viajes, GPS, alertas, historial y lugares.
+- [ ] Cerrar sesión de A y entrar con B no muestra ni agrega ningún dato de A.
+- [ ] B crea datos; salir y volver a A restaura únicamente los datos de A.
+- [ ] Ciclo A→B→A conserva integridad de IDs, viajes activos, muestras y estadísticas.
+- [ ] Respuesta de red iniciada por A que llega después del cambio a B no escribe en el almacén de B.
+- [ ] Workers de A no usan credenciales ni base de B.
+- [ ] Outbox de A permanece asociada a A y nunca se transmite como B.
+- [ ] La retención elimina coordenadas vencidas según la política de 90 días sin borrar estadísticas históricas.
+- [ ] La migración legacy preserva datos y no los atribuye a una cuenta sin autorización.
+- [ ] Pruebas instrumentadas verifican las migraciones reales de Room y el aislamiento en Android.
+
+## 6. Estado y siguiente paso
+
+**SEC-13 permanece ABIERTO.** No habilitar cambio de cuenta ni multiusuario local como comportamiento aprobado hasta cumplir la matriz anterior.
+
+Siguiente trabajo: cerrar el inventario de todos los consumidores de Room/DataStore y workers; definir el proveedor de contexto de cuenta y el plan de legacy; implementar el aislamiento en un cambio coordinado; ejecutar pruebas unitarias, instrumentadas y de migración pertinentes; revisar retención y ciclo de vida; actualizar auditoría, roadmap y changelog con el SHA y los resultados reales.
+
+Esta auditoría no certifica que SEC-12 esté completamente validado: el CI Android del commit inspeccionado aún estaba en ejecución al redactarla.
