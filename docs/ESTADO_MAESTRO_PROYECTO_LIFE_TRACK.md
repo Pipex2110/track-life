@@ -1,3 +1,27 @@
+> ## Estado vigente y correcciones de continuidad — 2026-12-04
+>
+> **Esta sección es la referencia de estado actual y prevalece sobre los snapshots históricos posteriores que contengan resultados antiguos.** El resto del documento conserva decisiones y evidencia histórica; no interpretar sus listas antiguas de pendientes como estado vigente sin contrastarlas con esta sección.
+>
+> - Rama de trabajo: `import/0.32.19-dev-integrated`. PR #3 sigue abierto como borrador hacia `develop`; no fusionado. `main` permanece intacta.
+> - Últimos runs completos previamente verificados: [push #323](https://github.com/Pipex2110/track-life/actions/runs/47446127070) y [PR #324](https://github.com/Pipex2110/track-life/actions/runs/47446134224), ambos SUCCESS, 4/4 jobs, sobre commit probado `46df04c8942e0168822ba77af028bfc66e9d6d93`.
+> - Android: unit tests, Lint, APK debug, APK AndroidTest y smoke instrumentado API 35 aprobados en esos runs. No equivalen a pruebas físicas.
+> - Backend: compileall/pytest aprobado. PostgreSQL 16/Alembic: migraciones desde base limpia, downgrade/re-upgrade y suite de integración aprobados.
+> - H-05 **CERRADO**: retención fija de GPS detallado a 90 días; conservar métricas/historial de viajes sin coordenadas. SOS queda fuera de la purga. Validación automatizada aprobada; purga real en producción y pruebas físicas no realizadas.
+> - H-04 **PARCIALMENTE VALIDADO**: PostgreSQL, migraciones, concurrencia/fencing token y pruebas de adaptadores con mocks aprobados. FCM real pendiente de staging y autorización. SMTP real **CONGELADO** por decisión del propietario; no configurar proveedor ni ejecutar envíos.
+> - H-01 **MITIGADO OPERATIVAMENTE**: API de un solo proceso; rate limiting y WebSocket permanecen en memoria. No desplegar múltiples workers/réplicas.
+> - H-02 **MITIGADO EN CÓDIGO**: guard exige endpoint HTTPS, Maps y configuración Firebase no-placeholder. Infraestructura y servicios reales aún no están configurados.
+> - H-03 **IMPLEMENTADO EN CÓDIGO**: backup y transferencia excluyen Room y sesión segura; pruebas físicas backup/restore pendientes.
+> - La auditoría de firma detectó que el guard anterior no exigía keystore. En esta actualización se añadió exigencia de archivo de keystore existente y credenciales completas, junto con CI negativa/positiva usando keystore sintético efímero. **Pendiente de CI en el nuevo commit**; no se han usado claves reales.
+> - No hay autorización para fusionar PR, modificar `main`, publicar Release ni distribuir APK/AAB oficial. No declarar Life Track lista para producción ni SOS apto para emergencias.
+>
+> ### Próximos objetivos
+> 1. Validar el nuevo guard de firma en CI; corregir cualquier fallo real.
+> 2. Revisar y cerrar la auditoría de seguridad backend/Android por hallazgos priorizados.
+> 3. Ejecutar pruebas físicas cuando estén disponibles los dispositivos.
+> 4. Configurar staging y probar FCM únicamente con autorización; SMTP continúa congelado.
+>
+> ---
+>
 # Life Track — Estado maestro del proyecto y plan integral
 
 **Fecha de actualización:** 2026-12-04  
