@@ -334,6 +334,10 @@ class TrackingService : Service() {
     }
 
     private suspend fun persistLocation(location: android.location.Location, state: ActivityState) {
+        if (!isCurrentAccount()) {
+            stopTracking()
+            return
+        }
         val decision = tripRecorder.process(location, state)
         when (decision) {
             TripRecorder.Decision.None -> insertSample(location, state, null)
@@ -348,7 +352,7 @@ class TrackingService : Service() {
                 insertSample(location, state, decision.trip.id)
             }
             is TripRecorder.Decision.Finish -> {
-                val accountId = com.lifetrack.app.account.AccessTokenClaims.userId(sessionStore.read()?.first.orEmpty())
+                val accountId = activeAccountId
                 val completedTrip = decision.trip.copy(
                     clientTripId = decision.trip.clientTripId ?: "android-trip-${decision.trip.id}",
                     syncStatus = if (accountId == null) TripEntity.SYNC_LOCAL_ONLY else TripEntity.SYNC_PENDING
