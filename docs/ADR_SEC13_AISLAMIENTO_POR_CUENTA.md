@@ -128,3 +128,15 @@ SEC-13 solo puede cerrarse cuando:
 ## 9. Estado actual
 
 Esta ADR es una propuesta documentada. No se cambió el esquema Room ni DataStore. No se migraron datos. No se habilitó cambio de cuenta. La decisión sobre acceso/importación/eliminación de datos legacy permanece pendiente de aprobación del propietario.
+## 4.6 Preferencias y estado efímero adicional
+
+La revisión de consumidores añadió controles que deben incluirse en la implementación:
+
+- SharedPreferences `lifetrack_sharing` y `sharing_enabled_any`: migrar a namespace por subject y nunca confiar en un valor de otra cuenta.
+- `MainActivity`: cambiar el contexto de cuenta debe cancelar collectors anteriores, vaciar estados Compose derivados de viajes/GPS/alertas y volver a suscribirse únicamente a la DB autorizada.
+- `TrackingService`: sus caches de reglas, muestra previa, cooldowns y estado deben pertenecer a la sesión que inició el servicio; al cambiar sujeto debe detenerse y no reanudarse con el estado anterior.
+- `ActivityCache`: limpiar en cada stop/logout y evitar que eventos del receiver anterior contaminen la siguiente sesión.
+- `CircleRealtimeClient`: detener, descartar StateFlows y eventos pendientes al cambiar cuenta o cerrar sesión.
+- El borrado de cuenta actualmente conserva viajes locales. La futura política debe especificar si esos datos se mantienen como legacy recuperable o se eliminan tras consentimiento explícito; no convertirlos automáticamente en propiedad de otra cuenta.
+
+Estos elementos son criterios obligatorios de aislamiento, no tareas opcionales de limpieza.
