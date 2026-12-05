@@ -9,17 +9,13 @@ Este plan ordena el trabajo por dependencias, riesgo, seguridad y calidad. No re
 
 ## Estado de ejecución vigente — 2026-12-05
 
-- Rama activa: `import/0.32.19-dev-integrated`; PR #3 draft hacia `develop`, no fusionado; `main` intacta.
-- SEC-09: carrera de consentimiento entre sincronización GPS offline y revocación corregida con bloqueo por usuario, revalidación y commit conjunto; prueba determinista incluida.
-- SEC-10: concurrencia de invitaciones cubierta en PostgreSQL; eliminación de cuenta y protección de círculos del propietario con pruebas ampliadas.
-- SEC-11: OutboxSyncWorker no procesa cola si no puede resolver el sujeto de cuenta; conserva datos y no transmite; prueba unitaria añadida.
-- CI reciente: backend, PostgreSQL + Alembic y guard Release aprobados. Android tuvo HTTP 429 externo de Maven Central en una ejecución; otras seguían activas. CI 4/4 del HEAD documental pendiente.
-- H-01: single-process; coordinación distribuida pendiente. H-02: infraestructura real HTTPS/Maps/Firebase pendiente. H-03: reglas de backup implementadas; pruebas físicas pendientes. H-04: FCM real pendiente de staging/autorización; SMTP congelado. H-05: cerrado funcionalmente, con pruebas físicas y operación real pendientes.
+- SEC-09 a SEC-11: correcciones de consentimiento offline, invitaciones concurrentes, eliminación de cuenta y outbox sin sujeto válido documentadas.
+- SEC-12: mutaciones de sesión compare-and-set incorporadas en SessionStore, AccountRepository, Outbox y SOS ACK. CI y pruebas de integración de carreras pendientes.
+- SEC-13: hallazgo abierto. Room no particiona viajes ni muestras GPS por accountId; requiere migración segura, consultas y workers por cuenta, y pruebas A→B→A. No aprobar cambio de cuenta multiusuario en un mismo dispositivo hasta resolverlo.
+- CI del HEAD más reciente pendiente de confirmar Android + backend/PostgreSQL + guard Release.
+- H-01 single-process; H-02 infraestructura real HTTPS/Maps/Firebase pendiente; H-03 backup/restore físico pendiente; H-04 FCM real pendiente de staging/autorización y SMTP congelado; H-05 cerrado funcionalmente con pruebas físicas/operación pendientes.
 - No generar APK/AAB oficial ni publicar hasta completar auditorías, infraestructura, aceptación y pruebas físicas.
 
-- [Push 47479803733](https://github.com/Pipex2110/track-life/actions/runs/47479803733) y [PR 47479808117](https://github.com/Pipex2110/track-life/actions/runs/47479808117): backend, PostgreSQL + Alembic y guard Release SUCCESS. Un intento Android no pudo descargar `org.robolectric:nativeruntime-dist-compat:1.0.16` por HTTP 429 de Maven Central; es fallo de infraestructura externa, no una aserción funcional.
-- [Push 47479820656](https://github.com/Pipex2110/track-life/actions/runs/47479820656) y [PR 47479824551](https://github.com/Pipex2110/track-life/actions/runs/47479824551): backend, PostgreSQL + Alembic y guard Release SUCCESS; Android seguía ejecutándose al corte.
-- Runs posteriores [47479827244](https://github.com/Pipex2110/track-life/actions/runs/47479827244), [47479827707](https://github.com/Pipex2110/track-life/actions/runs/47479827707) y [47479829750](https://github.com/Pipex2110/track-life/actions/runs/47479829750) en cola/en ejecución. No declarar CI completa del HEAD documental hasta 4/4 SUCCESS.
 
 ## 1. Decisiones de alcance aprobadas
 
