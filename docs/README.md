@@ -46,3 +46,7 @@ La estructura se inspira exclusivamente en la claridad de navegación, la separa
 - [SEC-13 — Aislamiento local entre cuentas](AUDITORIA_SEC13_AISLAMIENTO_LOCAL.md): inventario Room/DataStore, riesgos de migración legacy y criterios A→B→A.
 8. [Auditoría SEC-13 — Aislamiento local](AUDITORIA_SEC13_AISLAMIENTO_LOCAL.md) — hallazgo abierto sobre datos locales compartidos entre cuentas.
 9. [ADR SEC-13 — Aislamiento por cuenta](ADR_SEC13_AISLAMIENTO_POR_CUENTA.md) — diseño técnico propuesto, migración legacy y criterios de aceptación; todavía no implementado.
+
+
+## Preparación de migraciones Room
+- [SEC-13A — Esquemas Room](SEC13A_ESQUEMAS_ROOM.md): exportación de esquema v6, puerta CI y criterios para fixtures/migraciones históricas.
