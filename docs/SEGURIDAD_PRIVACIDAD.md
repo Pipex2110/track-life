@@ -84,3 +84,10 @@ Reportar vulnerabilidades de forma responsable y evitar publicar datos personale
 - [Arquitectura](ARQUITECTURA.md)
 - [Plan de pruebas](PRUEBAS.md)
 - [Roadmap](ROADMAP.md)
+
+
+## SEC-09 — Consentimiento durante la sincronización GPS offline
+
+La ruta `/sync` serializa ahora la ingesta de operaciones GPS con el mismo bloqueo por usuario utilizado por el cambio de consentimiento y la publicación en tiempo real. La comprobación de `sharing_enabled`, la validación de retención y el commit de la ubicación junto con su clave de idempotencia ocurren dentro de esa sección crítica. Una sincronización que espera detrás de una revocación vuelve a comprobar el consentimiento y se rechaza sin persistir GPS ni marcar la operación como procesada.
+
+La prueba determinista `test_offline_location_sync_waits_for_sharing_revocation` fuerza el orden revocación → sincronización concurrente y verifica que no se persiste ubicación ni registro de idempotencia. Esta coordinación, al igual que SEC-08, es local al proceso; un despliegue multiworker/multinstancia necesita coordinación distribuida.
