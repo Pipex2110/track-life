@@ -95,6 +95,13 @@ jobs:
               f"({len(database['entities'])} entities)"
           )
           PY
+      - name: Preserve validated Room schema snapshot
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: room-schema-snapshots
+          path: app/schemas/**/*.json
+          if-no-files-found: warn
       - name: Android lint
         run: bash .github/scripts/gradle-with-network-retry.sh :app:lintDebug --stacktrace
       - name: Build debug APK
@@ -154,12 +161,6 @@ jobs:
             adb devices -l
             adb -s "emulator-${EMULATOR_PORT:-5554}" shell getprop sys.boot_completed
             bash .github/scripts/gradle-with-network-retry.sh :app:connectedDebugAndroidTest --stacktrace
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: room-schema-snapshots
-          path: app/schemas/**/*.json
-          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         if: always()
         with:
