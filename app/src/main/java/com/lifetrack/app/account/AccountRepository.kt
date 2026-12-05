@@ -49,8 +49,12 @@ class AccountRepository(context: Context, private val baseUrl: String) {
                     // Token retrieval may finish after logout/account switch. Never register it
                     // under a session different from the one that requested registration.
                     if (!SessionStore.matchesSession(sessions.read(), session.first, session.second)) return@launch
-                    runCatching {
-                        LifeTrackApi(baseUrl) { session.first }.registerFcmToken(token)
+                    val accountApi = LifeTrackApi(baseUrl) { session.first }
+                    val registered = runCatching { accountApi.registerFcmToken(token) }.isSuccess
+                    if (registered && !SessionStore.matchesSession(sessions.read(), session.first, session.second)) {
+                        // The device switched accounts while Firebase was resolving the token.
+                        // Undo the stale association using the original account credentials.
+                        runCatching { accountApi.unregisterFcmToken(token) }
                     }
                 }
             }
@@ -115,9 +119,9 @@ class AccountRepository(context: Context, private val baseUrl: String) {
         val accountId = AccessTokenClaims.userId(current.first)
             ?: throw IllegalStateException("No se pudo identificar la cuenta")
         LifeTrackApi(baseUrl) { current.first }.deleteAccount(password)
-        sessions.clearIfCurrent(current.first, current.second)
-        contextPrefs().edit().putBoolean("sharing_enabled_any", false).apply()
-        // Keep any other account's queued operations intact if a concurrent sign-in occurred.
+        val cleared = sessions.clearIfCurrent(current.first, current.second)
+        if (cleared) contextPrefs().edit().putBoolean("sharing_enabled_any", false).apply()
+        // Keep any other account's queued operations and cached state intact if a concurrent sign-in occurred.
         withDb { it.syncOperationDao().deleteAccountOperations(accountId) }
     }
 
