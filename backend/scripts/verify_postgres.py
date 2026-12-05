@@ -17,7 +17,7 @@ from sqlalchemy import inspect, text
 from app.db import Base, engine
 from app import models  # noqa: F401 - register all ORM tables
 
-EXPECTED_REVISION = "0006_sos_delivery_claim_token"
+EXPECTED_REVISION = "0007_socket_ticket_session"
 EXPECTED_CLAIM_TOKEN_INDEX = "ix_sos_notification_deliveries_claim_token"
 
 
@@ -42,6 +42,28 @@ def main() -> None:
         raise SystemExit(
             f"Unexpected Alembic revision: expected {EXPECTED_REVISION}, got {revision}"
         )
+
+    socket_columns = {
+        column["name"] for column in inspector.get_columns("socket_tickets")
+    }
+    if "session_id" not in socket_columns:
+        raise SystemExit("socket_tickets is missing the session_id binding column")
+    socket_indexes = inspector.get_indexes("socket_tickets")
+    if not any(
+        index.get("name") == "ix_socket_tickets_session_id"
+        and index.get("column_names") == ["session_id"]
+        and not index.get("unique")
+        for index in socket_indexes
+    ):
+        raise SystemExit("socket_tickets is missing its session_id lookup index")
+    socket_foreign_keys = inspector.get_foreign_keys("socket_tickets")
+    if not any(
+        fk.get("constrained_columns") == ["session_id"]
+        and fk.get("referred_table") == "refresh_sessions"
+        and fk.get("referred_columns") == ["id"]
+        for fk in socket_foreign_keys
+    ):
+        raise SystemExit("socket_tickets.session_id is missing its refresh_sessions foreign key")
 
     delivery_columns = {
         column["name"]
@@ -127,6 +149,7 @@ def main() -> None:
 
     print(f"PostgreSQL server: {server_version}")
     print(f"Alembic revision: {revision}")
+    print("Verified WebSocket ticket/session binding, index, and foreign key")
     print(f"Verified ORM tables: {len(expected_tables)}")
     print(
         "Verified SOS delivery lease columns and fencing-token index: "
