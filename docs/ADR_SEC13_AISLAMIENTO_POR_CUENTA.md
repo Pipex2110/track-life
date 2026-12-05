@@ -140,3 +140,55 @@ La revisión de consumidores añadió controles que deben incluirse en la implem
 - El borrado de cuenta actualmente conserva viajes locales. La futura política debe especificar si esos datos se mantienen como legacy recuperable o se eliminan tras consentimiento explícito; no convertirlos automáticamente en propiedad de otra cuenta.
 
 Estos elementos son criterios obligatorios de aislamiento, no tareas opcionales de limpieza.
+## 10. Inventario de implementación confirmado en código
+
+Revisión del árbol Android de la rama: 46 archivos Kotlin en `app/src/main`. Se verificaron directamente los componentes críticos siguientes:
+
+| Componente | Estado observado | Trabajo obligatorio |
+|---|---|---|
+| `data/LifeTrackDatabase.kt` | Room v6; nombre fijo `lifetrack.db`; fábrica global | Proveedor por cuenta y acceso explícito a legacy |
+| `data/LifeTrackDatabaseMigrations.kt` | Migraciones 1→2→3→4→5→6; no exporta schema JSON | Fixtures de cada versión y validación de migración |
+| `data/TripEntity.kt` | PK autogenerada; `clientTripId`; no accountId | Preservar IDs/idempotencia en migración |
+| `data/LocationSample.kt` | PK autogenerada; `tripId` nullable sin FK Room declarada | Preservar correspondencia de puntos y viajes |
+| `data/AlertEntities.kt` | Reglas, historial y lugares sin accountId | Partición conjunta por cuenta |
+| `data/TripDao.kt`, `LocationDao.kt` | Consultas sin filtro de cuenta | Instancia DB scoped por cuenta y no exponer DB global a UI |
+| `data/AlertDao.kt`, `FrequentPlaceDao.kt` | Consultas globales | Migrar consumidores a DB scoped |
+| `data/ActivityStateStore.kt` | DataStore global `lifetrack_state` | Namespace por cuenta y store legacy separado |
+| `account/AccountRepository.kt` | `withDb` crea DB global; sharing cache global | Recibir contexto autenticado y evitar consultas sobre DB global |
+| `MainActivity.kt` | Room/DataStore globales; collectors de viajes/GPS/estadísticas | Reiniciar collectors y limpiar UI al cambiar identidad |
+| `location/TrackingService.kt` | DB/DataStore globales; cachés por proceso | Fijar proveedor/identidad al inicio y detener ante cambio |
+| `sync/OutboxSyncWorker.kt` | Token account-bound, DB global | Input account-bound; abrir solo DB de esa cuenta |
+| `sync/TripReconciliationWorker.kt` | Verifica sesión, DB global | Igual que outbox; no resolver cuenta activa tardíamente |
+| `sync/LocalRetentionWorker.kt` | Ejecuta signed-out sobre DB global | Enumerar todos los almacenes de cuenta y legacy según política |
+| `data/TripSyncRepository.kt` | Callback de sesión antes de merges; ventana entre check y escritura | Ejecutar bajo contexto DB aislado y transacción/control de cancelación |
+| `account/CircleRealtimeClient.kt` | Cliente realtime con estado en memoria | Detener y descartar estado al cambiar identidad |
+| `location/ActivityRecognitionReceiver.kt` | Usa caché de actividad de proceso | Limpiar y ligar al ciclo de vida de cuenta/tracking |
+
+### 10.1 Hallazgos de esquema que impiden un cambio mecánico
+
+- Las muestras conservan `tripId` como referencia lógica, no una FK declarada. La migración debe verificar que cada ID apunta al viaje correcto y decidir explícitamente qué hacer con muestras huérfanas.
+- `TripEntity.id` y `LocationSample.id` son autogenerados. Copiar filas a una DB de cuenta debe preservar IDs para que el `tripId` no se rompa; si hay colisiones, se requiere un mapa transaccional y actualización de referencias.
+- La migración de Room existente solo conoce el esquema v1→v6; no existe evidencia de fixtures de todas las versiones en el árbol revisado.
+- `exportSchema = false` reduce la capacidad de validar automáticamente esquemas históricos. Antes de una migración de datos de usuario, habilitar exportación de schema y versionar los JSON de Room es una tarea previa obligatoria.
+- La base legacy puede contener información de más de una identidad histórica o de una etapa sin login. No hay evidencia técnica que permita inferir su propietario con seguridad.
+
+## 11. Secuencia de cambios recomendada para la implementación
+
+Para reducir riesgo y mantener compilación por etapas, no mezclar toda la migración en un único commit:
+
+1. **SEC-13A — contratos y fixtures:** habilitar exportación de schemas Room, añadir fixtures 1–6, pruebas de integridad y tipos de identidad canónica; sin cambiar el comportamiento de producción.
+2. **SEC-13B — proveedor:** introducir proveedor de DB/DataStore por cuenta, registro local de almacenes y apertura/cierre concurrente; conservar la DB actual como legacy explícito.
+3. **SEC-13C — repositorios y workers:** migrar AccountRepository, outbox, reconciliación, SOS acknowledgement y retención con identidad inmutable en WorkManager input.
+4. **SEC-13D — tracking y UI:** migrar TrackingService, MainActivity, collectors, mapa, estadísticas, alertas, lugares, cachés y realtime.
+5. **SEC-13E — validación de extremo a extremo:** ejecutar pruebas A→B→A, workers atrasados, retención signed-out, reinicios, migración inducida con fallo, exportación y backup/restore.
+6. **SEC-13F — habilitación controlada:** solo después de auditoría y aceptación; documentar cómo se accede al almacén legacy. No borrar ni importar legacy automáticamente.
+
+Cada etapa debe compilar y ejecutar pruebas específicas antes de avanzar. No ejecutar suites completas redundantes sobre un SHA ya aprobado; sí ejecutar regresión completa al preparar una candidata.
+
+## 12. Bloqueos y decisiones que permanecen
+
+- No existe evidencia de acceso autenticado a todas las versiones históricas instaladas para generar fixtures reales; deben crearse fixtures representativos y probarse en emulador.
+- El propietario de los datos legacy no puede determinarse automáticamente. La estrategia segura por defecto es mantenerlos en cuarentena, no importarlos y no borrarlos.
+- No hay aún proveedor central account-scoped ni contrato de identidad de DB implementado.
+- No hay pruebas instrumentadas A→B→A, de cambio de cuenta durante collector/worker, ni de retención en múltiples DB.
+- Por lo anterior, SEC-13 sigue abierto y el cambio de cuenta en el mismo dispositivo no puede considerarse validado.
