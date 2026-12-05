@@ -211,7 +211,7 @@ Revisión estática adicional realizada contra el árbol de la rama de integraci
 
 ### 10.2 Riesgos de migración detectados
 
-- Room declara `version = 6` y `exportSchema = false`. No hay exportación de snapshots de esquema desde esta anotación; antes de ampliar migraciones se debe habilitar versionado de esquemas y almacenar los JSON en el repositorio.
+- Room declara `version = 6` y `exportSchema = true`. El Room Gradle Plugin 2.6.1 exporta el snapshot v6, ya versionado en `app/schemas/com.lifetrack.app.data.LifeTrackDatabase/6.json`; los fixtures históricos 1–5 y sus pruebas siguen pendientes.
 - Las migraciones explícitas cubren 1→2→3→4→5→6. El plan de aceptación debe probar fixtures reales para cada versión soportada y verificar conteos, índices, constraints y relación `location_samples.tripId → trips.id`.
 - La migración 5→6 agrega `accountId` nullable a `sync_operations`; esto no demuestra propiedad fiable de las filas antiguas. Las filas legacy deben seguir en cuarentena y no ser enviadas bajo la sesión actual.
 - La migración de legacy no puede ejecutarse como una copia automática en el primer login. Primero se requiere una política de recuperación aprobada y un flujo explícito, cancelable y auditable.
@@ -233,3 +233,10 @@ Revisión estática adicional realizada contra el árbol de la rama de integraci
 **Acción deliberadamente no realizada:** no se modificaron entidades, migraciones, nombres de bases ni datos existentes. Hacerlo antes de resolver el ciclo de vida compartido y las pruebas de migración podría provocar pérdida de historial, muestras huérfanas o cierre prematuro de Room.
 
 **Gate:** no habilitar cambio de cuenta con datos locales ni cerrar SEC-13 hasta completar los puntos 1–7 y obtener evidencia Android instrumentada para el mismo commit candidato.
+
+
+## 13. Evidencia actualizada de esquema Room v6
+
+El snapshot generado en CI fue recuperado e inspeccionado. Confirma seis entidades y cero claves foráneas declaradas. En particular, `location_samples.tripId` es una columna nullable sin FK; la integridad muestra→viaje es lógica y debe verificarse mediante pruebas y validación de datos, no suponerse garantizada por SQLite.
+
+La exportación actual está configurada con Room Gradle Plugin 2.6.1 y `exportSchema = true`. El JSON v6 ya está versionado. Esta evidencia actualiza los apartados anteriores que indicaban que el schema export estaba desactivado. No existen todavía fixtures históricos verificables para 1–5, ni pruebas instrumentadas completas de migración; por eso SEC-13A y SEC-13 continúan abiertos.
