@@ -3,6 +3,8 @@
 <data-extraction-rules>
     <cloud-backup>
         <exclude domain="sharedpref" path="lifetrack_secure_session.xml" />
+        <exclude domain="sharedpref" path="lifetrack_sharing.xml" />
+        <exclude domain="file" path="datastore/lifetrack_state.preferences_pb" />
         <exclude domain="database" path="." />
     </cloud-backup>
     <device-transfer>

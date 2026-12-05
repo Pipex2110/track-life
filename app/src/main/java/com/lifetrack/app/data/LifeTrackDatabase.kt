@@ -16,7 +16,10 @@ abstract class LifeTrackDatabase : RoomDatabase() {
     companion object {
         const val NAME = "lifetrack.db"
 
-        /** Único punto de construcción: garantiza que toda instancia registre TODAS las migraciones. */
+        /**
+         * Opens only the unowned legacy store. Authenticated code must use AccountDatabaseProvider.
+         */
+        @Deprecated("Legacy/unowned store only; use AccountDatabaseProvider for authenticated accounts.")
         fun create(context: Context): LifeTrackDatabase = createNamed(context, NAME)
 
         /** Opens a validated database filename with every registered Room migration. */

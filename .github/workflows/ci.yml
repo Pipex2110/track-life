@@ -49,6 +49,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Validate Gradle retry helper syntax
         run: bash -n .github/scripts/gradle-with-network-retry.sh
+          bash -n .github/scripts/wait-for-android-emulator.sh
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -178,35 +179,8 @@ jobs:
           emulator-boot-timeout: 600
           disable-animations: true
           script: |
-            set -euo pipefail
-            serial="emulator-5554"
             adb devices -l
-            adb -s "$serial" wait-for-device
-
-            # The emulator action can report boot completion before the shell
-            # transport is fully ready. Poll the actual device instead of
-            # relying on a single getprop call (whose empty output previously
-            # caused a false-negative smoke failure).
-            boot_status=""
-            for attempt in $(seq 1 60); do
-              device_state="$(adb -s "$serial" get-state 2>/dev/null || true)"
-              if [ "$device_state" = "device" ]; then
-                boot_status="$(adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)"
-                if [ "$boot_status" = "1" ]; then
-                  break
-                fi
-              fi
-              sleep 2
-            done
-
-            if [ "$boot_status" != "1" ]; then
-              echo "::error::Android emulator did not reach sys.boot_completed=1."
-              adb devices -l || true
-              adb -s "$serial" logcat -d -t 300 || true
-              exit 1
-            fi
-
-            adb -s "$serial" shell getprop ro.build.version.sdk
+            bash .github/scripts/wait-for-android-emulator.sh
             bash .github/scripts/gradle-with-network-retry.sh :app:connectedDebugAndroidTest --stacktrace
       - name: Verify instrumented test report
         if: success()

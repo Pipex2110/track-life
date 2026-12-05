@@ -47,6 +47,12 @@ class AccountDataIsolationInstrumentedTest {
 
         assertTrue("Each account must have a distinct Room instance", databaseA !== databaseB)
         assertTrue("Account stores must never reuse the unowned legacy database", databaseA !== legacyDatabase && databaseB !== legacyDatabase)
+        assertTrue("Database filenames must not expose the raw account identity",
+            !AccountDatabaseProvider.accountDatabaseName(accountA).contains(accountA))
+        val existingStores = AccountDatabaseProvider.existingDatabases(context)
+        assertTrue(existingStores.contains(databaseA))
+        assertTrue(existingStores.contains(databaseB))
+        assertTrue(existingStores.contains(legacyDatabase))
         assertSame(databaseA, AccountDatabaseProvider.forAccount(context, accountA))
 
         databaseA.locationDao().insert(

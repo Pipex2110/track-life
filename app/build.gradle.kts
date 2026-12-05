@@ -113,6 +113,8 @@ dependencies {
     androidTestImplementation("androidx.test:rules:1.6.1")
     androidTestImplementation("androidx.test.ext:junit:1.2.1")
     androidTestImplementation("androidx.test:core-ktx:1.6.1")
+    // Exercises production Room migrations against reconstructed legacy SQLite fixtures.
+    androidTestImplementation("androidx.sqlite:sqlite-framework:2.4.0")
 }
 
 // Fail closed: do not create a release package with placeholder endpoints or incomplete services.
