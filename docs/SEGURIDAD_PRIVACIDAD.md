@@ -34,10 +34,11 @@ La auditoría de 0.32.19 documentó los siguientes controles en el código inspe
 |---|---|---|
 | SEC-01 | Rate limiter y LiveHub en memoria no coordinan varias instancias | Mantener single-process hasta adoptar coordinación compartida y probarla. |
 | SEC-02 | URL API placeholder y configuración Maps/Firebase incompleta | Bloqueante antes de distribución funcional; validar por entorno y sin secretos en Git. |
-| SEC-03 | `allowBackup=true` y datos Room potencialmente sensibles | Revisar reglas Android backup/data extraction y decidir exclusión/cifrado con criterio de privacidad. |
-| SEC-04 | Tests SQLite y servicios externos desactivados | Añadir pruebas PostgreSQL, migraciones, Firebase/FCM, SMTP y concurrencia. |
-| SEC-05 | Desactivar sharing no necesariamente elimina historial previo; retención reportada de 90 días | Definir y probar política de retención, revocación, eliminación y comunicación al usuario. |
-| SEC-06 | SOS es una función sensible y dependiente de red/servicios externos | No declarar crítica para emergencias ni lista para producción sin validación integral y pruebas físicas. |\n| SEC-07 | Los códigos de invitación se almacenaban en texto claro | Corregido en `0008_hash_invite_codes`: hash SHA-256 en reposo; falta validar la migración y el flujo en CI. |
+| SEC-03 | Datos Room potencialmente sensibles en backup | Las reglas Android excluyen Room y la sesión segura de cloud backup y transferencia entre dispositivos; faltan pruebas físicas de backup/restore y migración en Android 10/14/16. |
+| SEC-04 | Integraciones externas no validadas en entorno real | PostgreSQL, migraciones y concurrencia tienen cobertura CI. FCM real en staging sigue pendiente de configuración y autorización; SMTP está congelado por decisión del propietario. |
+| SEC-05 | Retención y tratamiento del historial de ubicación | Política fija de 90 días implementada en backend y Android y cubierta por CI; falta verificar purga operativa real en producción y pruebas físicas. SOS queda fuera de la purga GPS. |
+| SEC-06 | SOS es una función sensible y dependiente de red/servicios externos | No declarar crítica para emergencias ni lista para producción sin validación integral, FCM staging y pruebas físicas. |
+| SEC-07 | Los códigos de invitación se almacenaban en texto claro | Corregido con SHA-256 en reposo y migración `0008_hash_invite_codes`; backend y PostgreSQL CI aprobaron el commit `0e304fd658f08452d7fe9dccab156a32d5a8d056`, incluida la verificación del formato de los hashes. |
 
 ## 4. Autenticación y secretos
 
