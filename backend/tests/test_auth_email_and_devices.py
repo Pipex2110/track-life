@@ -1,3 +1,6 @@
+from datetime import datetime, timedelta, timezone
+from unittest.mock import AsyncMock
+
 from app import main, models
 
 
@@ -19,9 +22,18 @@ def test_email_verification_code_is_single_use(client, db_session, user_factory,
     assert again.status_code == 400
 
 
-def test_password_reset_revokes_refresh_sessions(client, db_session, user_factory, monkeypatch):
+def test_password_reset_revokes_refresh_sessions(client, db_session, user_factory, circle_factory, monkeypatch):
     user = user_factory()
     session = main.token_pair(user.id, db_session)
+    circle = circle_factory(owner_id=user.id)
+    db_session.add(models.SocketTicket(
+        user_id=user.id, circle_id=circle.id,
+        ticket_hash=main.refresh_hash("pending-reset-ticket"),
+        expires_at=datetime.now(timezone.utc) + timedelta(seconds=60),
+    ))
+    db_session.commit()
+    disconnect = AsyncMock()
+    monkeypatch.setattr(main.hub, "disconnect_all_user", disconnect)
     sent = {}
     def capture(email, code, purpose):
         sent.update(code=code, purpose=purpose)
@@ -38,6 +50,8 @@ def test_password_reset_revokes_refresh_sessions(client, db_session, user_factor
     # Password reset must invalidate both refresh credentials and issued access JWTs.
     access = client.get("/users/me", headers={"Authorization": f"Bearer {session['access_token']}"})
     assert access.status_code == 401
+    assert db_session.query(models.SocketTicket).filter_by(user_id=user.id).count() == 0
+    disconnect.assert_awaited_once_with(user.id)
     login = client.post("/auth/login", json={"email": user.email, "password": "Nueva-clave-segura-123"})
     assert login.status_code == 200
 
@@ -55,9 +69,18 @@ def test_device_token_is_owned_by_authenticated_user(client, db_session, user_fa
     assert db_session.query(models.DeviceToken).filter_by(token=token).count() == 0
 
 
-def test_password_change_revokes_device_tokens(client, db_session, user_factory, auth_headers):
+def test_password_change_revokes_device_tokens(client, db_session, user_factory, circle_factory, auth_headers, monkeypatch):
     user = user_factory()
     headers = auth_headers(user)
+    circle = circle_factory(owner_id=user.id)
+    db_session.add(models.SocketTicket(
+        user_id=user.id, circle_id=circle.id,
+        ticket_hash=main.refresh_hash("pending-password-change-ticket"),
+        expires_at=datetime.now(timezone.utc) + timedelta(seconds=60),
+    ))
+    db_session.commit()
+    disconnect = AsyncMock()
+    monkeypatch.setattr(main.hub, "disconnect_all_user", disconnect)
     token = "fcm-token-password-change-" + "x" * 40
     assert client.post("/devices/fcm-token", headers=headers, json={"token": token}).status_code == 204
     response = client.post("/users/me/password", headers=headers, json={
@@ -66,6 +89,8 @@ def test_password_change_revokes_device_tokens(client, db_session, user_factory,
     })
     assert response.status_code == 204
     assert db_session.query(models.DeviceToken).filter_by(user_id=user.id).count() == 0
+    assert db_session.query(models.SocketTicket).filter_by(user_id=user.id).count() == 0
+    disconnect.assert_awaited_once_with(user.id)
 
 
 def test_me_reports_email_verification_state(client, user_factory, auth_headers):
@@ -117,9 +142,18 @@ def test_refresh_token_rotates_and_cannot_be_reused(client, db_session, user_fac
 
 
 def test_logout_revokes_the_access_token_bound_to_its_refresh_session(
-    client, db_session, user_factory
+    client, db_session, user_factory, circle_factory, monkeypatch
 ):
     user = user_factory()
+    circle = circle_factory(owner_id=user.id)
+    db_session.add(models.SocketTicket(
+        user_id=user.id, circle_id=circle.id,
+        ticket_hash=main.refresh_hash("pending-logout-ticket"),
+        expires_at=datetime.now(timezone.utc) + timedelta(seconds=60),
+    ))
+    db_session.commit()
+    disconnect = AsyncMock()
+    monkeypatch.setattr(main.hub, "disconnect_all_user", disconnect)
     tokens = main.token_pair(user.id, db_session)
     headers = {"Authorization": f"Bearer {tokens['access_token']}"}
 
@@ -127,3 +161,5 @@ def test_logout_revokes_the_access_token_bound_to_its_refresh_session(
     logout = client.post("/auth/logout", json={"refresh_token": tokens["refresh_token"]})
     assert logout.status_code == 204
     assert client.get("/users/me", headers=headers).status_code == 401
+    assert db_session.query(models.SocketTicket).filter_by(user_id=user.id).count() == 0
+    disconnect.assert_awaited_once_with(user.id)
