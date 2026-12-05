@@ -648,7 +648,8 @@ class TrackingService : Service() {
         started = false
         activeAccountId = null
         activeAccessToken = null
-        runCatching { stateStore.setTracking(false) }
+        // Explicit stop and startup-failure paths persist tracking=false before stopSelf().
+        // onDestroy is a non-suspending lifecycle callback and must not invoke DataStore directly.
         ActivityCache.activities = emptyList()
         scope.cancel()
         db.close()
