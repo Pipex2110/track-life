@@ -1,3 +1,11 @@
+## Unreleased — preparación SEC-13A y exportación de Room (2026-12-05)
+- Activado `exportSchema = true` en `LifeTrackDatabase` (Room versión 6) y configurada la salida KSP en `app/schemas`.
+- CI comprueba que `app/schemas/6.json` exista y sea JSON válido después de las pruebas unitarias Android; conserva los snapshots como artefacto.
+- Añadida la guía `docs/SEC13A_ESQUEMAS_ROOM.md` con la secuencia obligatoria para validar fixtures históricos y migraciones 1→6.
+- El snapshot aún no se ha confirmado como generado ni incorporado al repositorio; depende del CI del commit actual.
+- No se modificaron entidades, DAO ni migraciones; no se reasignaron ni borraron datos legacy. SEC-13 sigue abierto.
+- Sin merge de PR #3, sin cambios en `main`, sin Release ni APK/AAB oficial.
+
 ## Unreleased — ampliación de auditoría SEC-13 (2026-12-05)
 - Documentado el inventario completo de aislamiento local: Room global, viajes, muestras GPS, alertas, historial, lugares frecuentes y DataStore de actividad/seguimiento.
 - Confirmado que la outbox tiene partición por cuenta, pero no compensa el resto del almacenamiento compartido.
