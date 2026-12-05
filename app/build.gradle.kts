@@ -125,6 +125,20 @@ val validateReleaseConfiguration = tasks.register("validateReleaseConfiguration"
         require(missingFirebase.isEmpty()) {
             "Release blocked: missing Firebase client configuration: " + missingFirebase.joinToString()
         }
+
+        // A release build must be distributable: require an explicit, existing
+        // keystore and all signing credentials. Never silently produce an
+        // unsigned release or fall back to the debug signing key.
+        val keystorePath = providers.gradleProperty("LIFETRACK_KEYSTORE").orNull?.trim().orEmpty()
+        val keystorePassword = providers.gradleProperty("LIFETRACK_KEYSTORE_PASSWORD").orNull.orEmpty()
+        val keyAlias = providers.gradleProperty("LIFETRACK_KEY_ALIAS").orNull?.trim().orEmpty()
+        val keyPassword = providers.gradleProperty("LIFETRACK_KEY_PASSWORD").orNull.orEmpty()
+        require(keystorePath.isNotBlank() && file(keystorePath).isFile) {
+            "Release blocked: define LIFETRACK_KEYSTORE as an existing signing keystore file."
+        }
+        require(keystorePassword.isNotBlank() && keyAlias.isNotBlank() && keyPassword.isNotBlank()) {
+            "Release blocked: provide LIFETRACK_KEYSTORE_PASSWORD, LIFETRACK_KEY_ALIAS and LIFETRACK_KEY_PASSWORD."
+        }
     }
 }
 
