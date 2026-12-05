@@ -35,6 +35,9 @@ def test_password_reset_revokes_refresh_sessions(client, db_session, user_factor
     assert reset.status_code == 204
     refresh = client.post("/auth/refresh", json={"refresh_token": session["refresh_token"]})
     assert refresh.status_code == 401
+    # Password reset must invalidate both refresh credentials and issued access JWTs.
+    access = client.get("/users/me", headers={"Authorization": f"Bearer {session['access_token']}"})
+    assert access.status_code == 401
     login = client.post("/auth/login", json={"email": user.email, "password": "Nueva-clave-segura-123"})
     assert login.status_code == 200
 
@@ -105,3 +108,16 @@ def test_refresh_token_rotates_and_cannot_be_reused(client, db_session, user_fac
 
     replay = client.post("/auth/refresh", json={"refresh_token": initial["refresh_token"]})
     assert replay.status_code == 401
+
+
+def test_logout_revokes_the_access_token_bound_to_its_refresh_session(
+    client, db_session, user_factory
+):
+    user = user_factory()
+    tokens = main.token_pair(user.id, db_session)
+    headers = {"Authorization": f"Bearer {tokens['access_token']}"}
+
+    assert client.get("/users/me", headers=headers).status_code == 200
+    logout = client.post("/auth/logout", json={"refresh_token": tokens["refresh_token"]})
+    assert logout.status_code == 204
+    assert client.get("/users/me", headers=headers).status_code == 401
