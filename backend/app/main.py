@@ -111,6 +111,16 @@ class LiveHub:
             except Exception:
                 pass
 
+    async def disconnect_circle(self, circle_id: int):
+        """Close every live socket after its circle is permanently deleted."""
+        targets = tuple(self.connections.get(circle_id, {}))
+        for ws in targets:
+            self.leave(circle_id, ws)
+            try:
+                await ws.close(code=1008, reason="El círculo fue eliminado")
+            except Exception:
+                pass
+
     async def broadcast(self, circle_id: int, payload: dict):
         dead = []
         for ws in tuple(self.connections.get(circle_id, {})):
@@ -709,7 +719,7 @@ async def delete_circle(circle_id: int, db: Session = Depends(get_db), user: mod
     _delete_circle_rows(db, circle_id)
     db.commit()
     await hub.broadcast(circle_id, {"type": "circle_deleted", "circle_id": circle_id})
-    hub.connections.pop(circle_id, None)
+    await hub.disconnect_circle(circle_id)
     return
 
 def _delete_circle_rows(db: Session, circle_id: int):
@@ -796,6 +806,8 @@ async def delete_my_account(data: schemas.PasswordConfirmIn, db: Session = Depen
     db.execute(delete(models.User).where(models.User.id == user_id))
     db.commit()
     for circle_id in circle_ids:
+        # Account deletion revokes all active realtime sessions immediately.
+        await hub.disconnect_user(circle_id, user_id)
         await hub.broadcast(circle_id, {"type": "member_left", "user_id": user_id, "circle_id": circle_id})
     return
 
