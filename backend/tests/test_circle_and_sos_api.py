@@ -683,3 +683,57 @@ def test_location_started_after_sharing_revocation_is_not_broadcast(
 
     asyncio.run(scenario())
 
+
+
+
+def test_offline_location_sync_waits_for_sharing_revocation(
+    db_session, user_factory, circle_factory, membership_factory, monkeypatch,
+):
+    """Offline GPS cannot be committed using consent read before revocation."""
+    import asyncio
+    from app import main, schemas
+
+    user = user_factory()
+    circle = circle_factory(owner_id=user.id)
+    membership_factory(
+        circle_id=circle.id, user_id=user.id, role="owner", sharing_enabled=True
+    )
+
+    async def scenario():
+        revoke_started = asyncio.Event()
+        release_revoke = asyncio.Event()
+
+        async def controlled_broadcast(circle_id, payload):
+            if payload["type"] == "sharing_revoked":
+                revoke_started.set()
+                await release_revoke.wait()
+
+        monkeypatch.setattr(main.hub, "broadcast", controlled_broadcast)
+        revoke = asyncio.create_task(main.set_sharing(
+            circle.id, False, db_session, user,
+        ))
+        await asyncio.wait_for(revoke_started.wait(), timeout=2)
+
+        sync_task = asyncio.create_task(main.sync(
+            schemas.SyncIn(operations=[{
+                "operation_id": "offline-location-after-revoke",
+                "type": "location",
+                "payload": {"latitude": 9.9, "longitude": -84.1},
+            }]),
+            db_session, user,
+        ))
+        await asyncio.sleep(0)
+        assert not sync_task.done(), "La sincronización ignoró la revocación en curso"
+
+        release_revoke.set()
+        await asyncio.wait_for(revoke, timeout=2)
+        result = await asyncio.wait_for(sync_task, timeout=2)
+
+        assert result["accepted"] == []
+        assert result["rejected"][0]["operation_id"] == "offline-location-after-revoke"
+        assert db_session.query(models.Location).filter_by(user_id=user.id).count() == 0
+        assert db_session.query(models.SyncOperation).filter_by(
+            user_id=user.id, operation_id="offline-location-after-revoke"
+        ).count() == 0
+
+    asyncio.run(scenario())
