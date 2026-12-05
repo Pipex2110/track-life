@@ -67,9 +67,10 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test -s app/schemas/6.json
-          python -m json.tool app/schemas/6.json >/dev/null
-          echo "Room schema 6 exported and valid JSON."
+          schema_file="$(find app/schemas -type f -name 6.json -print -quit)"
+          test -n "$schema_file"
+          python -m json.tool "$schema_file" >/dev/null
+          echo "Room schema 6 exported and valid JSON: $schema_file"
       - name: Android lint
         run: bash .github/scripts/gradle-with-network-retry.sh :app:lintDebug --stacktrace
       - name: Build debug APK
