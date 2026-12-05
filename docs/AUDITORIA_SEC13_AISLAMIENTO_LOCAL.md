@@ -81,3 +81,26 @@ Los registros actuales no contienen una prueba fiable de qué cuenta los creó. 
 Siguiente trabajo: cerrar el inventario de todos los consumidores de Room/DataStore y workers; definir el proveedor de contexto de cuenta y el plan de legacy; implementar el aislamiento en un cambio coordinado; ejecutar pruebas unitarias, instrumentadas y de migración pertinentes; revisar retención y ciclo de vida; actualizar auditoría, roadmap y changelog con el SHA y los resultados reales.
 
 Esta auditoría no certifica que SEC-12 esté completamente validado: el CI Android del commit inspeccionado aún estaba en ejecución al redactarla.
+## 7. Ampliación del inventario — revisión de consumidores
+
+Revisión adicional del código en el HEAD documental `a083c125f688dbfe5d60ca8e6e2cd5a9d80ae3c7` (el código Android no cambió en los commits documentales posteriores):
+
+- `AccountRepository.withDb` abre y cierra `LifeTrackDatabase.create(appContext)` global. Las operaciones de cola se filtran por accountId, pero las tablas de viajes, GPS, alertas y lugares permanecen compartidas.
+- `AccountRepository.deleteAccount` elimina las operaciones de outbox de la cuenta eliminada, pero explícitamente conserva los viajes locales. Sin una política de propiedad, esos viajes quedan en el almacén global y pueden reaparecer en una sesión posterior.
+- El consentimiento de compartir se cachea en SharedPreferences globales `lifetrack_sharing` mediante `sharing_enabled_any`. El valor se calcula desde círculos de la cuenta activa, por lo que debe tener namespace por cuenta y ser invalidado de forma segura al cambiar identidad.
+- `MainActivity` abre Room y DataStore globales durante `onCreate`, observa viajes, muestras, estadísticas y tracking, y mantiene esos valores en estado Compose. Un cambio de sesión requiere cancelar/reiniciar collectors y limpiar estado de pantalla antes de mostrar datos de otra cuenta.
+- `TrackingService` abre Room y DataStore globales en `onCreate`; mantiene cachés en memoria de reglas, historial reciente, última muestra, actividad y estado de viaje. El guard SEC-12 detiene el servicio ante cambio de sujeto, pero el almacenamiento compartido sigue existiendo.
+- `ActivityRecognitionReceiver` mantiene `ActivityCache.activities` como singleton de proceso. Debe limpiarse y vincularse al ciclo de vida de tracking/cuenta; no debe alimentar el servicio de una sesión posterior con datos obsoletos.
+- `CircleRealtimeClient` mantiene miembros/eventos en StateFlows en memoria. Al cambiar cuenta se debe detener y descartar el cliente anterior y no reutilizar su estado.
+- `TripReconciliationWorker` y `OutboxSyncWorker` ya validan identidad/token según SEC-12, pero ambos abren la DB global. El aislamiento de sesión no equivale a aislamiento de almacenamiento.
+- `LocalRetentionWorker` abre la DB global sin login y aplica retención. En el diseño por cuenta deberá recorrer almacenes registrados con exclusión mutua y manejo de fallos por base.
+
+### Resultado de esta ampliación
+
+La frontera de cuenta debe incluir cuatro capas, no solo Room:
+1. Persistencia (Room y DataStore).
+2. Preferencias/cachés persistentes (incluido consentimiento de compartir).
+3. Estado efímero en memoria (Compose, ActivityCache, clientes realtime y caches del servicio).
+4. Trabajo diferido (WorkManager, outbox, reconciliación y retención).
+
+La implementación deberá probar también logout/eliminación de cuenta, collectors Compose, eventos realtime y cachés de proceso; no basta con verificar consultas SQL.
