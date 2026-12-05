@@ -101,3 +101,8 @@ Se añade una prueba de integración exclusiva para PostgreSQL que inicia dos in
 
 
 La prueba de eliminación de cuenta también verifica la eliminación explícita de membresías, ubicaciones, operaciones de sincronización, tokens FCM y sesiones de renovación. Se comprueba además que el propietario no pueda borrar su cuenta mientras conserve círculos a su nombre (HTTP 409), evitando dejar círculos huérfanos.
+
+
+## SEC-11 — Aislamiento de cuenta en la cola offline Android
+
+El trabajador de sincronización exige un sujeto de cuenta no vacío extraído del access token antes de consultar la outbox. Esto evita que una sesión malformada o sin `sub` seleccione filas heredadas con `accountId IS NULL` y las intente enviar bajo otra sesión. Ante un sujeto ausente, el worker termina sin transmitir ni borrar la cola; los registros quedan preservados hasta disponer de una sesión válida. La comprobación tiene una prueba unitaria para valores nulos, vacíos y válidos.
