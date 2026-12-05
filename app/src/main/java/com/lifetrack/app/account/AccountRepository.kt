@@ -15,7 +15,7 @@ import com.lifetrack.app.sync.SyncScheduler
  * Network operations are always moved off the main thread.
  * The caller supplies the configured HTTPS API base URL.
  */
-class AccountRepository(context: Context, baseUrl: String) {
+class AccountRepository(context: Context, private val baseUrl: String) {
     private val appContext = context.applicationContext
     private val sessions = SessionStore(appContext)
     private val prefsContext = appContext
@@ -41,43 +41,62 @@ class AccountRepository(context: Context, baseUrl: String) {
 
     /** Registers the current Firebase token after login; no-op until Firebase local config is supplied. */
     fun registerCurrentFcmToken() {
+        val session = sessions.read() ?: return
         if (!com.lifetrack.app.notifications.FirebaseBootstrap.initialize(appContext)) return
         com.google.firebase.messaging.FirebaseMessaging.getInstance().token
             .addOnSuccessListener { token ->
-                CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { runCatching { api.registerFcmToken(token) } }
+                CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                    // Token retrieval may finish after logout/account switch. Never register it
+                    // under a session different from the one that requested registration.
+                    if (!SessionStore.matchesSession(sessions.read(), session.first, session.second)) return@launch
+                    runCatching {
+                        LifeTrackApi(baseUrl) { session.first }.registerFcmToken(token)
+                    }
+                }
             }
     }
 
     suspend fun refreshSession(): Boolean = withContext(Dispatchers.IO) {
         val current = sessions.read() ?: return@withContext false
         try {
-            val result = api.refresh(current.second)
-            persistTokens(result)
-            true
-        } catch (_: Exception) {
-            sessions.clear()
+            val result = LifeTrackApi(baseUrl) { current.first }.refresh(current.second)
+            val nextAccess = result.getString("access_token")
+            val nextRefresh = result.getString("refresh_token")
+            // Do not let a late refresh response resurrect or overwrite another account.
+            sessions.saveIfCurrent(current.first, current.second, nextAccess, nextRefresh)
+        } catch (error: Exception) {
+            // Network/server failures are not proof that credentials are revoked.
+            // Only discard the exact snapshot on an authentication rejection.
+            if (error.isUnauthorized()) sessions.clearIfCurrent(current.first, current.second)
             false
         }
     }
 
     suspend fun logout() = withContext(Dispatchers.IO) {
-        sessions.read()?.second?.let { runCatching { api.logout(it) } }
-        if (com.lifetrack.app.notifications.FirebaseBootstrap.initialize(appContext)) {
-            runCatching {
-                val token = com.google.android.gms.tasks.Tasks.await(com.google.firebase.messaging.FirebaseMessaging.getInstance().token)
-                api.unregisterFcmToken(token)
+        val current = sessions.read()
+        if (current != null) {
+            val accountApi = LifeTrackApi(baseUrl) { current.first }
+            runCatching { accountApi.logout(current.second) }
+            if (com.lifetrack.app.notifications.FirebaseBootstrap.initialize(appContext)) {
+                runCatching {
+                    val token = com.google.android.gms.tasks.Tasks.await(com.google.firebase.messaging.FirebaseMessaging.getInstance().token)
+                    accountApi.unregisterFcmToken(token)
+                }
             }
+            // A concurrent login may have installed a different account while logout
+            // was waiting on the network. Clear only the session that was logged out.
+            sessions.clearIfCurrent(current.first, current.second)
         }
-        sessions.clear()
         contextPrefs().edit().putBoolean("sharing_enabled_any", false).apply()
     }
 
     suspend fun currentUser(): JSONObject = withContext(Dispatchers.IO) { api.currentUser() }
     suspend fun updateProfile(displayName: String): JSONObject = withContext(Dispatchers.IO) { api.updateProfile(displayName) }
     suspend fun changePassword(currentPassword: String, newPassword: String) = withContext(Dispatchers.IO) {
-        api.changePassword(currentPassword, newPassword)
+        val current = sessions.read() ?: throw IllegalStateException("No hay una sesión activa")
+        LifeTrackApi(baseUrl) { current.first }.changePassword(currentPassword, newPassword)
         // The backend revokes sessions and device tokens after a password change.
-        sessions.clear()
+        sessions.clearIfCurrent(current.first, current.second)
     }
 
     /** `true` si hay una sesión guardada en este dispositivo (no comprueba que el servidor la acepte). */
@@ -92,10 +111,14 @@ class AccountRepository(context: Context, baseUrl: String) {
      * Los viajes ya guardados en este teléfono no se tocan.
      */
     suspend fun deleteAccount(password: String) = withContext(Dispatchers.IO) {
-        api.deleteAccount(password)
-        sessions.clear()
+        val current = sessions.read() ?: throw IllegalStateException("No hay una sesión activa")
+        val accountId = AccessTokenClaims.userId(current.first)
+            ?: throw IllegalStateException("No se pudo identificar la cuenta")
+        LifeTrackApi(baseUrl) { current.first }.deleteAccount(password)
+        sessions.clearIfCurrent(current.first, current.second)
         contextPrefs().edit().putBoolean("sharing_enabled_any", false).apply()
-        withDb { it.syncOperationDao().deleteAll() }
+        // Keep any other account's queued operations intact if a concurrent sign-in occurred.
+        withDb { it.syncOperationDao().deleteAccountOperations(accountId) }
     }
 
     suspend fun deleteCircle(circleId: Long) = withContext(Dispatchers.IO) { api.deleteCircle(circleId) }
