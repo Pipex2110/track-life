@@ -1,0 +1,12 @@
+[
+  {"elementType":"geometry","stylers":[{"color":"#151923"}]},
+  {"elementType":"labels.text.fill","stylers":[{"color":"#8f96a8"}]},
+  {"elementType":"labels.text.stroke","stylers":[{"color":"#151923"}]},
+  {"featureType":"administrative","elementType":"geometry","stylers":[{"color":"#353a4a"}]},
+  {"featureType":"road","elementType":"geometry","stylers":[{"color":"#292e3b"}]},
+  {"featureType":"road","elementType":"geometry.stroke","stylers":[{"color":"#202431"}]},
+  {"featureType":"road.highway","elementType":"geometry","stylers":[{"color":"#3a3f4f"}]},
+  {"featureType":"water","elementType":"geometry","stylers":[{"color":"#101b31"}]},
+  {"featureType":"poi","elementType":"geometry","stylers":[{"color":"#1b2030"}]},
+  {"featureType":"transit","elementType":"geometry","stylers":[{"color":"#222737"}]}
+]
