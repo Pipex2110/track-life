@@ -77,3 +77,8 @@ El artefacto `room-schema-snapshots` se carga inmediatamente después de validar
 ## Estado de cierre SEC-13A
 
 La exportación y conservación del esquema actual queda documentada y versionada. SEC-13A no se cierra todavía: faltan fixtures históricos verificables, pruebas instrumentadas de migración desde cada versión soportada y comprobación de preservación de datos. No se han modificado entidades ni migraciones de producción.
+
+
+## Eficiencia de CI
+
+El workflow se ajustó para ejecutar validación de PR contra `develop`/`main` y validación por push solo en ramas de integración protegidas (`develop`/`main`), evitando duplicar cada ejecución de una rama de trabajo que ya tiene PR abierto. Los runs completados permanecen como evidencia; una ejecución en curso se cancela cuando un commit posterior del mismo PR la sustituye. La validación del propio cambio de workflow queda pendiente en el siguiente run.
