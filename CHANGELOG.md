@@ -1,3 +1,11 @@
+## Unreleased — protección de códigos de invitación y seguimiento H-04 (2026-12-05)
+- Los códigos de invitación de círculos se generan aleatoriamente, se entregan una sola vez y se almacenan como SHA-256; el endpoint de unión calcula el digest antes de buscar la invitación.
+- Nueva migración 0008_hash_invite_codes transforma los códigos ya existentes. Es irreversible por diseño porque no se puede reconstruir el secreto original desde el hash.
+- La prueba de invitaciones comprueba que el valor persistido no coincide con el código entregado y que el hash es correcto; se conserva la validación de uso único y pertenencia privada por defecto.
+- Auditoría de seguridad actualizada en docs/SEGURIDAD_PRIVACIDAD.md.
+- CI PR #3 para e923c687: SUCCESS, 4/4 jobs. Los nuevos cambios de invitaciones están en validación CI; una primera ejecución detectó un fixture de prueba ausente, corregido en d28df97; no se declara verde el nuevo SHA hasta completar su CI.
+- SMTP real continúa congelado; FCM real permanece pendiente de staging y autorización. Sin merge, sin cambios en main, sin Release ni APK/AAB oficial.
+
 ## Unreleased — auditoría H-05, revocación WebSocket y CI completa (2026-12-04)
 - Se cerró una brecha de retención: `POST /locations` rechaza GPS con más de 90 días y las consultas `GET /trips/me` y `GET /circles/{circle_id}/members/locations` no exponen coordenadas vencidas aunque el mantenimiento aún no haya corrido.
 - La eliminación de círculos cierra explícitamente todas sus conexiones WebSocket; la eliminación de cuenta revoca las conexiones del usuario antes de emitir la salida del miembro.
