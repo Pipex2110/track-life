@@ -257,3 +257,27 @@ def test_trip_list_hides_expired_coordinates_but_keeps_metrics(client, db_sessio
     assert trip["max_speed_kmh"] == 58.0
     assert trip["start_latitude"] is None and trip["start_longitude"] is None
     assert trip["end_latitude"] is None and trip["end_longitude"] is None
+
+def test_circle_locations_hide_expired_gps_even_before_maintenance(
+    client, db_session, user_factory, circle_factory, membership_factory, auth_headers
+):
+    owner, member = user_factory(), user_factory()
+    circle = circle_factory(owner_id=owner.id)
+    membership_factory(circle_id=circle.id, user_id=owner.id, role="owner", sharing_enabled=True)
+    membership_factory(circle_id=circle.id, user_id=member.id, role="member", sharing_enabled=True)
+    db_session.add(models.Location(
+        user_id=member.id,
+        latitude=9.9,
+        longitude=-84.1,
+        activity="A pie",
+        recorded_at=datetime.now(timezone.utc) - timedelta(days=91),
+    ))
+    db_session.commit()
+
+    response = client.get(
+        f"/circles/{circle.id}/members/locations",
+        headers=auth_headers(owner),
+    )
+
+    assert response.status_code == 200
+    assert response.json() == []
