@@ -1,3 +1,9 @@
+## Unreleased — revalidación de esquema y CI parcial (2026-12-05)
+- En el commit `178a5539ce502016b58bbddc3916c0f79cc9b344`, el run PR [47485712957](https://github.com/Pipex2110/track-life/actions/runs/47485712957) volvió a generar Room v6 y verificó igualdad semántica con el JSON versionado.
+- Artefacto `room-schema-snapshots` ID `15918532214`: ZIP SHA-256 `5b055e4418ecdaafb422c14cddfbb7d748fdf4ff2a494af34c2ad5e56949b771`; JSON extraído SHA-256 `84610fd258ce065bce6dc7eb454fdcc602ca61bdb4d15f7d12275ca63d83a496`.
+- Android unit tests, export/compare de Room y conservación del artefacto: SUCCESS. Backend, PostgreSQL + Alembic y Release guard: SUCCESS. Android Lint seguía en ejecución; compilación debug y smoke instrumentado pendientes al corte. No declarar CI global aprobada.
+- SEC-13A sigue abierto por fixtures históricos 1–5 y pruebas de migración. Sin cambios de esquema productivo, merge ni APK/AAB oficial.
+
 ## Unreleased — auditoría y mejoras de calidad del 2026-12-05
 
 - Snapshot Room v6 generado por Room Gradle Plugin 2.6.1, recuperado del artefacto CI e incorporado al repositorio en `app/schemas/com.lifetrack.app.data.LifeTrackDatabase/6.json`.

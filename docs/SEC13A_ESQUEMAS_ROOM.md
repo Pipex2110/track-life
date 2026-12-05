@@ -82,3 +82,15 @@ La exportación y conservación del esquema actual queda documentada y versionad
 ## Eficiencia de CI
 
 El workflow se ajustó para ejecutar validación de PR contra `develop`/`main` y validación por push solo en ramas de integración protegidas (`develop`/`main`), evitando duplicar cada ejecución de una rama de trabajo que ya tiene PR abierto. Los runs completados permanecen como evidencia; una ejecución en curso se cancela cuando un commit posterior del mismo PR la sustituye. La validación del propio cambio de workflow queda pendiente en el siguiente run.
+
+
+## Revalidación del snapshot en HEAD actual — 2026-12-05
+
+- Commit validado: `178a5539ce502016b58bbddc3916c0f79cc9b344` (PR #3, rama de integración).
+- Run PR: [47485712957](https://github.com/Pipex2110/track-life/actions/runs/47485712957).
+- En este run, Android unit tests, `Verify Room schema export` y `Preserve validated Room schema snapshot` finalizaron en SUCCESS. El guard comparó el JSON generado por Room contra el snapshot versionado en Git mediante igualdad semántica; por tanto, la exportación no solo existe, también coincide con el contrato revisado.
+- Artefacto: `room-schema-snapshots`, ID `15918532214`, tamaño reportado 1,700 bytes; digest ZIP SHA-256 `5b055e4418ecdaafb422c14cddfbb7d748fdf4ff2a494af34c2ad5e56949b771`.
+- Se descargó e inspeccionó el ZIP: contiene únicamente `com.lifetrack.app.data.LifeTrackDatabase/6.json` (14,276 bytes). SHA-256 del JSON extraído: `84610fd258ce065bce6dc7eb454fdcc602ca61bdb4d15f7d12275ca63d83a496`.
+- El snapshot conserva versión 6, identityHash `a8a40c49f0495deec892af68b5d60f51` y las seis entidades documentadas. No declara claves foráneas; `location_samples.tripId` sigue siendo nullable y sin FK.
+- En el mismo run, backend, PostgreSQL + Alembic y Release configuration guard terminaron en SUCCESS. Android Lint estaba en ejecución al corte; build debug, APK de instrumentación, KVM y smoke instrumentado aún no habían comenzado. No se declara CI global aprobada.
+- SEC-13A continúa abierto hasta incorporar fixtures históricos verificables 1–5 y pruebas de migración/preservación de datos. No se modificó el esquema de producción.
