@@ -59,6 +59,23 @@ def test_route_batches_are_stored_in_order_and_deduplicated(client, user_factory
     assert [p["sequence"] for p in route] == [0, 1, 2]
 
 
+def test_route_batches_deduplicate_repeated_point_ids_within_same_batch(client, user_factory, auth_headers):
+    user = user_factory()
+    headers = auth_headers(user)
+    repeated = point(0)
+    batch = {"client_trip_id": TRIP["client_trip_id"], "points": [repeated, repeated]}
+    response = client.post("/sync", json={"operations": [
+        op("trip-op-0001", "trip_summary", TRIP),
+        op("route-op-0001", "route_points", batch),
+    ]}, headers=headers)
+
+    assert response.status_code == 200
+    assert response.json()["rejected"] == []
+    route = client.get(f"/trips/{TRIP['client_trip_id']}/route", headers=headers).json()
+    assert len(route) == 1
+    assert route[0]["point_id"] == repeated["point_id"]
+
+
 def test_expired_trip_keeps_statistics_but_rejects_and_hides_gps(client, db_session, user_factory, auth_headers):
     user = user_factory()
     headers = auth_headers(user)
