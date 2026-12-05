@@ -79,3 +79,16 @@ Este registro resume decisiones que afectan arquitectura, seguridad, producto o 
 - **Riesgos y mitigaciones:** fijar el plazo a 90 días en backend, exigir mantenimiento activo en producción, sanear outbox antes de cada envío, filtrar lectura/exportación y probar aislamiento por propietario.
 - **Áreas/documentos afectados:** backend maintenance/API/config, Android Room/WorkManager/outbox, política in-app, pruebas, auditoría y changelog.
 - **Evidencia:** CI #249 [run 47433160711](https://github.com/Pipex2110/track-life/actions/runs/47433160711); CI #252 [run 47433817110](https://github.com/Pipex2110/track-life/actions/runs/47433817110); [Auditoría técnica H-05](AUDITORIA_TECNICA_0.32.19.md).
+### DEC-008 — Propuesta de persistencia local aislada por cuenta (SEC-13)
+
+- **Fecha:** 2026-12-05.
+- **Estado:** propuesta técnica; no aprobada para migración de datos.
+- **Contexto:** Room y DataStore globales permiten que viajes, GPS, alertas, lugares y estado de seguimiento se mezclen al cambiar de cuenta. SEC-12 protege credenciales y respuestas tardías, pero no particiona almacenamiento.
+- **Alternativas:** DB global con accountId completo; DB Room por cuenta; separación lógica por repositorios.
+- **Recomendación provisional:** evaluar una DB Room por cuenta, abierta por un proveedor central a partir de un subject autenticado y validado, con nombre de archivo derivado de hash criptográfico versionado. Namespacing equivalente para estado personal. Workers account-bound y retención que recorra todas las DB sin requerir login.
+- **Protección legacy:** la DB global actual debe permanecer separada; no asignar registros a la primera cuenta, no borrarlos ni importarlos automáticamente. El acceso/importación/eliminación requiere flujo explícito y aprobación.
+- **Consecuencias:** frontera física más fuerte, a cambio de mayor complejidad de ciclo de vida, retención, workers y migración. Se exige prueba de todas las versiones Room soportadas y escenarios A→B→A.
+- **Riesgos:** subject no canónico, workers tardíos, fugas por caché, retención incompleta, migración parcial y datos legacy sin propietario.
+- **Áreas afectadas:** Room, DataStore, DAO, repositorios, MainActivity, TrackingService, WorkManager, cachés, mapas, exportación, backups y retención.
+- **Evidencia:** [ADR SEC-13 — Aislamiento por cuenta](ADR_SEC13_AISLAMIENTO_POR_CUENTA.md); [Auditoría SEC-13](AUDITORIA_SEC13_AISLAMIENTO_LOCAL.md).
+- **Restricción:** SEC-13 permanece abierto; no se habilita el cambio de cuenta multiusuario en el mismo dispositivo hasta cumplir sus criterios de salida.
