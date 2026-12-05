@@ -166,16 +166,53 @@ jobs:
             exit 1
           fi
           echo "Confirmed: release build is blocked when production configuration is absent."
-      - name: Verify release configuration accepts complete synthetic values
-        run: >-
-          ./gradlew
-          -PLIFETRACK_API_URL=https://staging.example.test
-          -PMAPS_API_KEY=synthetic-maps-key-for-validation-only
-          -PFIREBASE_API_KEY=synthetic-firebase-api-key
-          -PFIREBASE_APP_ID=1:1234567890:android:synthetic
-          -PFIREBASE_PROJECT_ID=lifetrack-validation-only
-          -PFIREBASE_SENDER_ID=1234567890
-          :app:preReleaseBuild --no-daemon --stacktrace
+      - name: Verify release is blocked without signing credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          log_file="$(mktemp)"
+          if ./gradlew \
+            -PLIFETRACK_API_URL=https://staging.example.test \
+            -PMAPS_API_KEY=synthetic-maps-key-for-validation-only \
+            -PFIREBASE_API_KEY=synthetic-firebase-api-key \
+            -PFIREBASE_APP_ID=1:1234567890:android:synthetic \
+            -PFIREBASE_PROJECT_ID=lifetrack-validation-only \
+            -PFIREBASE_SENDER_ID=1234567890 \
+            :app:preReleaseBuild --no-daemon --stacktrace >"$log_file" 2>&1; then
+            cat "$log_file"
+            echo "::error::Release guard unexpectedly accepted missing signing credentials."
+            exit 1
+          fi
+          if ! grep -F "Release blocked: define LIFETRACK_KEYSTORE" "$log_file"; then
+            cat "$log_file"
+            echo "::error::Release failed, but not for the expected missing-signing guard."
+            exit 1
+          fi
+          echo "Confirmed: release build is blocked when signing credentials are absent."
+      - name: Verify release accepts complete synthetic configuration and signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          keystore="$RUNNER_TEMP/lifetrack-ci-signing.jks"
+          keytool -genkeypair -noprompt \
+            -keystore "$keystore" \
+            -storepass changeit \
+            -keypass changeit \
+            -alias lifetrack-ci \
+            -keyalg RSA -keysize 2048 -validity 2 \
+            -dname "CN=Life Track CI Validation"
+          ./gradlew \
+            -PLIFETRACK_API_URL=https://staging.example.test \
+            -PMAPS_API_KEY=synthetic-maps-key-for-validation-only \
+            -PFIREBASE_API_KEY=synthetic-firebase-api-key \
+            -PFIREBASE_APP_ID=1:1234567890:android:synthetic \
+            -PFIREBASE_PROJECT_ID=lifetrack-validation-only \
+            -PFIREBASE_SENDER_ID=1234567890 \
+            -PLIFETRACK_KEYSTORE="$keystore" \
+            -PLIFETRACK_KEYSTORE_PASSWORD=changeit \
+            -PLIFETRACK_KEY_ALIAS=lifetrack-ci \
+            -PLIFETRACK_KEY_PASSWORD=changeit \
+            :app:preReleaseBuild :app:validateSigningRelease --no-daemon --stacktrace
 
   backend-postgres-integration:
     name: Backend PostgreSQL + Alembic integration
