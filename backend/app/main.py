@@ -132,9 +132,14 @@ class LiveHub:
             self.leave(circle_id, ws)
 hub = LiveHub()
 
-def token_for(user_id: int):
+def token_for(user_id: int, session_id: int):
+    """Issue an access JWT bound to one durable refresh-session record."""
     exp = datetime.now(timezone.utc) + timedelta(minutes=settings.access_token_minutes)
-    return jwt.encode({"sub": str(user_id), "exp": exp, "type": "access"}, settings.jwt_secret, algorithm="HS256")
+    return jwt.encode(
+        {"sub": str(user_id), "sid": session_id, "exp": exp, "type": "access"},
+        settings.jwt_secret,
+        algorithm="HS256",
+    )
 
 def refresh_hash(value: str) -> str:
     # Refresh tokens and socket tickets have high entropy; an ordinary digest is
@@ -168,8 +173,9 @@ def token_pair(user_id: int, db: Session):
     )
     db.add(session)
     db.commit()
+    db.refresh(session)
     return {
-        "access_token": token_for(user_id),
+        "access_token": token_for(user_id, session.id),
         "refresh_token": raw,
         "token_type": "bearer",
         "expires_in": settings.access_token_minutes * 60
@@ -178,10 +184,22 @@ def token_pair(user_id: int, db: Session):
 def current_user(creds: HTTPAuthorizationCredentials = Depends(bearer), db: Session = Depends(get_db)):
     try:
         payload = jwt.decode(creds.credentials, settings.jwt_secret, algorithms=["HS256"])
-        if payload.get("type") != "access": raise ValueError()
-        user = db.get(models.User, int(payload["sub"]))
-    except Exception: raise HTTPException(status_code=401, detail="Sesión inválida o vencida")
-    if not user or not user.active: raise HTTPException(status_code=401, detail="Cuenta no disponible")
+        if payload.get("type") != "access":
+            raise ValueError()
+        user_id = int(payload["sub"])
+        session_id = int(payload["sid"])
+        session = db.scalar(select(models.RefreshSession).where(
+            models.RefreshSession.id == session_id,
+            models.RefreshSession.user_id == user_id,
+            models.RefreshSession.revoked_at.is_(None),
+        ))
+        if not session or _as_utc(session.expires_at) <= datetime.now(timezone.utc):
+            raise ValueError()
+        user = db.get(models.User, user_id)
+    except Exception:
+        raise HTTPException(status_code=401, detail="Sesión inválida o vencida")
+    if not user or not user.active:
+        raise HTTPException(status_code=401, detail="Cuenta no disponible")
     return user
 
 def issue_auth_code(db: Session, user: models.User, purpose: str) -> str:
