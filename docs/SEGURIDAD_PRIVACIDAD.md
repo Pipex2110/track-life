@@ -98,3 +98,6 @@ La prueba determinista `test_offline_location_sync_waits_for_sharing_revocation`
 La ruta de incorporación utiliza `SELECT ... FOR UPDATE` sobre la invitación no utilizada antes de marcarla como consumida y crear la membresía. La protección depende de las garantías de bloqueo transaccional de PostgreSQL; SQLite no ofrece una validación equivalente para esta carrera.
 
 Se añade una prueba de integración exclusiva para PostgreSQL que inicia dos intentos concurrentes con la misma invitación y verifica que exactamente uno se incorpora, el otro recibe 404 y solo existe una membresía nueva. La prueba se omite en SQLite y debe aprobar en el job PostgreSQL de CI.
+
+
+La prueba de eliminación de cuenta también verifica la eliminación explícita de membresías, ubicaciones, operaciones de sincronización, tokens FCM y sesiones de renovación. Se comprueba además que el propietario no pueda borrar su cuenta mientras conserve círculos a su nombre (HTTP 409), evitando dejar círculos huérfanos.
