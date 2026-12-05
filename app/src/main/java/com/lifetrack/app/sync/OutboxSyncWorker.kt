@@ -16,6 +16,9 @@ import org.json.JSONObject
 
 private const val MAX_RETRYABLE_ATTEMPTS = 10
 
+/** Never upload legacy/unowned outbox rows without a verified local account subject. */
+internal fun hasAuthenticatedSyncAccount(accountId: String?): Boolean = !accountId.isNullOrBlank()
+
 /** Sends durable outbox operations in bounded batches; accepted rows are deleted only after server ACK. */
 class OutboxSyncWorker(
     appContext: Context,
@@ -25,6 +28,9 @@ class OutboxSyncWorker(
         val sessions = SessionStore(applicationContext)
         val session = sessions.read() ?: return@withContext Result.success()
         val accountId = com.lifetrack.app.account.AccessTokenClaims.userId(session.first)
+        // A null subject would select accountId IS NULL rows in Room. Fail closed instead:
+        // preserve the queue and wait for a valid account session rather than risk cross-account upload.
+        if (!hasAuthenticatedSyncAccount(accountId)) return@withContext Result.success()
         val db = LifeTrackDatabase.create(applicationContext)
 
         try {
