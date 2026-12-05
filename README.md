@@ -1,11 +1,11 @@
-## Estado verificado — CI #356 y auditoría de seguridad (2026-12-04)
+## Estado verificado — continuación de auditoría de seguridad (2026-12-05)
 
-- HEAD validado: `d265738c4ad8d901efb2bc9c79346643a54ed5f3`.
-- [CI #356 PR](https://github.com/Pipex2110/track-life/actions/runs/47463626733): **SUCCESS, 4/4 jobs**. Android unit tests, Lint, APK debug, APK AndroidTest y smoke instrumentado en emulador API 35: SUCCESS. Backend SQLite: 82 passed, 4 skipped; PostgreSQL 16/Alembic: 86 passed; guard Release positivo/negativo: SUCCESS.
-- La ejecución push #355 tuvo un fallo transitorio al descargar Robolectric desde Maven Central (HTTP 429); la ejecución PR #356 validó completamente el mismo SHA, por lo que no se atribuye el fallo de descarga a código.
-- Auditoría adicional: se bloquea GPS vencido en `POST /locations`, se filtran coordenadas vencidas en consultas de viajes y ubicaciones de círculos, y se revocan sockets WebSocket al eliminar cuentas o círculos.
-- H-05 continúa cerrado en código y CI, con las limitaciones de producción ya documentadas. H-04 conserva PostgreSQL/fencing validado; SMTP real congelado y FCM real pendiente de staging y autorización.
-- No equivale a pruebas en teléfonos físicos, validación de servicios reales ni aprobación de producción. PR #3 sigue draft; `main` intacta; sin release ni APK/AAB oficial.
+- Rama de trabajo: import/0.32.19-dev-integrated; PR #3 sigue abierto como borrador hacia develop.
+- CI PR para el commit e923c687: SUCCESS, 4/4 jobs. Backend, PostgreSQL + Alembic, Android y guard Release aprobados.
+- Nueva corrección en curso de validación: códigos de invitación de círculos almacenados como SHA-256; migración 0008_hash_invite_codes para transformar valores existentes y prueba de regresión para almacenamiento no reversible.
+- Una primera ejecución encontró un fixture ausente en la prueba añadida; corregido en d28df97. La CI del SHA más reciente sigue en curso, por lo que todavía no se atribuye aprobación a esta corrección.
+- H-04: validación técnica automatizada previa correcta; FCM real pendiente de staging y autorización. SMTP permanece congelado por decisión del proyecto.
+- Sin merge, main intacta, sin Release ni APK/AAB oficial. No equivale a aprobación de producción ni a pruebas físicas.
 
 ---
 
