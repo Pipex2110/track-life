@@ -210,3 +210,20 @@ def test_sos_outbox_rejects_incomplete_coordinates(client, user_factory, auth_he
     assert response.status_code == 200
     assert response.json()["accepted"] == []
     assert response.json()["rejected"][0]["operation_id"] == "sos-op-000003"
+
+def test_direct_location_endpoint_rejects_expired_gps(client, db_session, user_factory, circle_factory, membership_factory, auth_headers):
+    user = user_factory()
+    circle = circle_factory(owner_id=user.id)
+    membership_factory(circle_id=circle.id, user_id=user.id, role="owner", sharing_enabled=True)
+    stale_location = {
+        "latitude": 9.9,
+        "longitude": -84.1,
+        "activity": "A pie",
+        "recorded_at": (datetime.now(timezone.utc) - timedelta(days=91)).isoformat(),
+    }
+
+    response = client.post("/locations", json=stale_location, headers=auth_headers(user))
+
+    assert response.status_code == 422
+    assert "retención GPS" in response.json()["detail"]
+    assert db_session.query(models.Location).filter_by(user_id=user.id).count() == 0
