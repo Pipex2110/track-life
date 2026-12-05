@@ -1,3 +1,15 @@
+> ## Actualización verificada — 2026-12-04: CI #356
+>
+> - Commit: `d265738c4ad8d901efb2bc9c79346643a54ed5f3`.
+> - [CI #356 PR](https://github.com/Pipex2110/track-life/actions/runs/47463626733): **SUCCESS, 4/4 jobs**.
+> - Android: unit tests, Lint, build debug APK, build AndroidTest APK y smoke instrumentado en emulador API 35, todos SUCCESS.
+> - Backend SQLite: 82 passed, 4 skipped. PostgreSQL 16 + Alembic: 86 passed. Guard Release negativo/positivo: SUCCESS.
+> - Pruebas de regresión incluidas en el commit: rechazo de GPS vencido por endpoint directo, filtrado de coordenadas vencidas en consultas de viajes/círculos y revocación de WebSockets al borrar cuenta/círculo.
+> - CI #355 (push del mismo SHA) encontró HTTP 429 de Maven Central al descargar un artefacto Robolectric. #356 volvió a ejecutar el job Android y completó todas las etapas; clasificar #355 como incidencia transitoria externa, no como fallo de código.
+> - Alcance: CI automatizada aprobada. No acredita pruebas físicas, backup/restore real, staging Firebase/FCM, entrega SOS real ni despliegue de producción.
+>
+> ---
+>
 > **Actualización verificada — 2026-12-05.** Esta evidencia prevalece sobre las matrices históricas más abajo.
 >
 > - [CI #335 push](https://github.com/Pipex2110/track-life/actions/runs/47461561112) y [#336 PR](https://github.com/Pipex2110/track-life/actions/runs/47461563280), commit `1f00293715922e813b8874e8ffe729eb7d49f28f`: **SUCCESS, 4/4 jobs**. Backend SQLite: 78 passed, 4 skipped, 1 warning; PostgreSQL 16/Alembic: 82 passed, 1 warning; Android unit tests, Lint, debug APK, AndroidTest APK y smoke instrumentado API 35: SUCCESS. El guard Release positivo/negativo también quedó aprobado en [#332](https://github.com/Pipex2110/track-life/actions/runs/47460861148) y [#333](https://github.com/Pipex2110/track-life/actions/runs/47460867234), 4/4 jobs.
