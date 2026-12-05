@@ -1,6 +1,6 @@
 # SEC-13A — Exportación y validación de esquemas Room
 
-**Estado:** preparación implementada; snapshot y fixtures históricos pendientes de validar  
+**Estado:** snapshot Room v6 generado por CI y versionado; fixtures históricos 1–5 pendientes  
 **Versión Room actual:** 6  
 **Alcance:** solo preparación de esquema. No modifica datos de usuarios ni habilita aislamiento por cuenta.
 
@@ -9,7 +9,7 @@
 - `LifeTrackDatabase` pasa a declarar `exportSchema = true`.
 - Room Gradle Plugin 2.6.1 recibe `schemaDirectory("$projectDir/schemas")` y coordina la salida de esquemas de Room/KSP bajo `app/schemas`.
 - El CI busca recursivamente `6.json` y comprueba que sea JSON válido después de las pruebas unitarias Android.
-- El CI conserva recursivamente `app/schemas/**/*.json` como artefacto para inspección y posterior incorporación controlada al repositorio.
+- El CI conserva recursivamente `app/schemas/**/*.json` como artefacto. El snapshot autenticado está versionado en `app/schemas/com.lifetrack.app.data.LifeTrackDatabase/6.json`.
 
 ## Por qué es una etapa previa obligatoria
 
@@ -18,7 +18,7 @@ Las migraciones actuales cubren Room 1→2→3→4→5→6. Antes de modificar e
 ## Siguiente secuencia
 
 1. Confirmar que CI genera y valida `app/schemas/6.json`.
-2. Recuperar el snapshot del artefacto y versionarlo en `app/schemas/6.json`.
+2. Revisar el snapshot v6 ya recuperado del artefacto CI y versionado en `app/schemas/com.lifetrack.app.data.LifeTrackDatabase/6.json`.
 3. Obtener o construir fixtures SQLite representativos para versiones 1 a 6, basados en esquemas históricos verificables; no inventar columnas ni índices.
 4. Ejecutar migraciones de cada fixture hasta la versión 6 y validar tablas, columnas, índices, tipos, nulabilidad, claves y conteos.
 5. Añadir casos con viajes, muestras GPS, outbox, alertas y lugares; verificar que `tripId` mantiene su correspondencia.
@@ -61,3 +61,19 @@ El paso CI ya no se limita a comprobar que el archivo sea JSON sintácticamente 
 ## Conservación temprana del artefacto
 
 El artefacto `room-schema-snapshots` se carga inmediatamente después de validar el esquema y antes de Lint, compilaciones y emulador. De este modo, un fallo posterior de la job Android no elimina la evidencia del esquema ya generado. La carga utiliza el patrón recursivo `app/schemas/**/*.json`; la presencia del artefacto y su contenido se verificarán en la siguiente ejecución del workflow.
+
+
+## Snapshot Room v6 incorporado — evidencia
+
+- Fuente: artefacto `room-schema-snapshots` del run [47484445565](https://github.com/Pipex2110/track-life/actions/runs/47484445565), generado por Room Gradle Plugin 2.6.1 en CI.
+- Commit de código Android que generó el snapshot: `b5c1d8b88e734c20ca1df8b0dc8fa23082dba3cb`. La comparación con el HEAD documental previo a la incorporación confirmó que entre ambos solo cambiaron CI y documentación; las fuentes Android del esquema no cambiaron.
+- Ruta versionada: `app/schemas/com.lifetrack.app.data.LifeTrackDatabase/6.json`.
+- Identidad Room: `a8a40c49f0495deec892af68b5d60f51`.
+- Versión: 6; entidades: 6 (`location_samples`, `trips`, `sync_operations`, `alert_rules`, `alert_history`, `frequent_places`).
+- Validación independiente del artefacto descargado: JSON válido, versión 6, identidad presente, seis entidades y metadatos de nulabilidad comprobados.
+- El esquema exportado no declara claves foráneas. `location_samples.tripId` es nullable y funciona como referencia lógica; no existe una FK Room/SQLite que garantice integridad referencial. Las pruebas de migración deben comprobar explícitamente muestras huérfanas y correspondencia de IDs.
+- El snapshot representa únicamente el esquema v6 actual. No reconstruye ni sustituye los snapshots/fixtures históricos 1–5.
+
+## Estado de cierre SEC-13A
+
+La exportación y conservación del esquema actual queda documentada y versionada. SEC-13A no se cierra todavía: faltan fixtures históricos verificables, pruebas instrumentadas de migración desde cada versión soportada y comprobación de preservación de datos. No se han modificado entidades ni migraciones de producción.
