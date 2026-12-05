@@ -1,5 +1,6 @@
 from datetime import datetime
 import json
+from typing import ClassVar
 from pydantic import BaseModel, EmailStr, Field, model_validator
 
 # 2100-01-01 en milisegundos desde epoch; evita valores absurdos.
@@ -34,7 +35,7 @@ class SosIn(BaseModel):
 class SyncIn(BaseModel):
     # Bound the aggregate payload, not only operation count: a small number of
     # oversized nested payloads must not monopolize memory or database work.
-    MAX_PAYLOAD_BYTES = 1_048_576
+    MAX_PAYLOAD_BYTES: ClassVar[int] = 1_048_576
 
     operations: list[dict] = Field(max_length=500)
 
