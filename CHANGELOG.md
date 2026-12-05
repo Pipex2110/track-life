@@ -1,3 +1,8 @@
+## Unreleased — aislamiento de cuenta en sincronización offline Android
+- El OutboxSyncWorker ahora falla de forma cerrada si el access token no contiene un sujeto de cuenta no vacío; evita seleccionar y transmitir filas legacy con `accountId IS NULL` bajo una sesión distinta.
+- La cola se conserva sin transmisión cuando no puede identificarse la cuenta; se añade prueba unitaria para sujetos nulos, vacíos y válidos.
+- Validación CI del cambio pendiente; no atribuir aprobación hasta completar Android unit tests y smoke instrumentado.
+
 ## Unreleased — auditoría de consentimiento, invitaciones y eliminación de cuenta (2026-12-04/05)
 - Se serializó la sincronización GPS offline con cambios de consentimiento usando el bloqueo por usuario; el consentimiento se revalida dentro de la sección crítica y ubicación + clave de idempotencia se confirman juntas.
 - Se añadió prueba determinista de sincronización offline concurrente con revocación; confirma que una operación que queda detrás de la revocación no persiste GPS ni se marca como procesada.
