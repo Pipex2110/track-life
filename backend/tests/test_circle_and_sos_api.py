@@ -564,6 +564,7 @@ def test_deleting_account_revokes_its_realtime_connections(
     client, db_session, user_factory, circle_factory, membership_factory,
     auth_headers, monkeypatch
 ):
+    from app.models import User
     owner, member = user_factory(), user_factory()
     circle = circle_factory(owner_id=owner.id)
     membership_factory(circle_id=circle.id, user_id=owner.id, role="owner")
@@ -584,4 +585,4 @@ def test_deleting_account_revokes_its_realtime_connections(
     broadcast.assert_awaited_once_with(
         circle.id, {"type": "member_left", "user_id": member.id, "circle_id": circle.id}
     )
-    assert db_session.get(models.User, member.id) is None
+    assert db_session.get(User, member.id) is None
