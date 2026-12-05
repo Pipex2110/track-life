@@ -41,13 +41,15 @@ class SosAcknowledgementWorker(appContext: Context, params: WorkerParameters) :
                     accessToken = refreshed.getString("access_token")
                     refreshToken = refreshed.getString("refresh_token")
                     if (AccessTokenClaims.userId(accessToken) != expectedAccountId) return@withContext Result.success()
-                    sessions.save(accessToken, refreshToken)
+                    if (!SessionStore.matchesSession(sessions.read(), initialSession.first, initialSession.second) ||
+                        !sessions.saveIfCurrent(initialSession.first, initialSession.second, accessToken, refreshToken)
+                    ) return@withContext Result.success()
                     api.acknowledgeSos(eventId)
                     Result.success()
                 } catch (refreshError: Exception) {
                     if ((refreshError as? com.lifetrack.app.account.ApiException)?.statusCode in listOf(403, 404)) Result.success()
                     else if (refreshError.isUnauthorized()) {
-                        sessions.clear()
+                        sessions.clearIfCurrent(accessToken, refreshToken)
                         Result.success()
                     } else Result.retry()
                 }
