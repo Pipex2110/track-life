@@ -77,12 +77,26 @@ jobs:
           test -n "$schema_file"
           python - "$schema_file" <<'PY'
           import json
+          import subprocess
           import sys
           from pathlib import Path
 
           path = Path(sys.argv[1])
           with path.open(encoding="utf-8") as stream:
               schema = json.load(stream)
+
+          tracked_schema = json.loads(
+              subprocess.check_output(
+                  ["git", "show", f"HEAD:{path.as_posix()}"],
+                  text=True,
+                  encoding="utf-8",
+              )
+          )
+          if schema != tracked_schema:
+              raise SystemExit(
+                  "Generated Room schema differs from the committed v6 snapshot; "
+                  "review and commit the intentional schema change."
+              )
 
           database = schema.get("database")
           if not isinstance(database, dict):
