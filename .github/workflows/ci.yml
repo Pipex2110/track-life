@@ -63,6 +63,13 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
       - name: Android unit tests
         run: bash .github/scripts/gradle-with-network-retry.sh :app:testDebugUnitTest --stacktrace --info
+      - name: Verify Room schema export
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s app/schemas/6.json
+          python -m json.tool app/schemas/6.json >/dev/null
+          echo "Room schema 6 exported and valid JSON."
       - name: Android lint
         run: bash .github/scripts/gradle-with-network-retry.sh :app:lintDebug --stacktrace
       - name: Build debug APK
@@ -122,6 +129,12 @@ jobs:
             adb devices -l
             adb -s "emulator-${EMULATOR_PORT:-5554}" shell getprop sys.boot_completed
             bash .github/scripts/gradle-with-network-retry.sh :app:connectedDebugAndroidTest --stacktrace
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: room-schema-snapshots
+          path: app/schemas/*.json
+          if-no-files-found: warn
       - uses: actions/upload-artifact@v4
         if: always()
         with:
