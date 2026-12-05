@@ -1,15 +1,26 @@
+## Unreleased — auditoría y mejoras de calidad del 2026-12-05
+
+- Snapshot Room v6 generado por Room Gradle Plugin 2.6.1, recuperado del artefacto CI e incorporado al repositorio en `app/schemas/com.lifetrack.app.data.LifeTrackDatabase/6.json`.
+- Inspección: seis entidades, identityHash presente y cero claves foráneas declaradas. `location_samples.tripId` es nullable y representa una relación lógica, no una FK; se corrigieron las notas de auditoría/ADR para reflejarlo.
+- CI compara el esquema generado con el snapshot versionado mediante igualdad JSON semántica, para detectar deriva no revisada.
+- CI evita duplicar push + pull_request en ramas de trabajo; valida PR hacia `develop`/`main` y pushes directos a ramas protegidas.
+- Smoke test del run [47484445565](https://github.com/Pipex2110/track-life/actions/runs/47484445565): 9 pruebas instrumentadas finalizaron en emulador API 35; 58 unit tests Android, Lint, compilaciones debug/AndroidTest y los cuatro jobs del workflow aprobaron.
+- Backend: 91 passed / 5 skipped; PostgreSQL + Alembic: 96 passed; guard de configuración Release: SUCCESS.
+- Se añadió validación explícita de `sys.boot_completed`, verificación de XML instrumentado no vacío y sin fallos, y carga de reportes conectados. Estas nuevas puertas están pendientes de CI del HEAD actual.
+- No se cambiaron entidades ni migraciones de producción. Fixtures Room históricos 1–5 y migración SEC-13 siguen pendientes. Sin merge, Release ni APK/AAB oficial.
+
 ## Unreleased — corrección exportación Room con plugin oficial (2026-12-05)
 - CI: el artefacto de esquemas Room ahora recoge JSON de forma recursiva bajo `app/schemas`, alineado con la salida jerárquica del plugin; el guard Release registra diagnóstico Gradle `--info` para distinguir fallos de resolución de plugins de fallos reales de configuración.
 - La primera CI confirmó que KSP ejecutaba Room y generaba implementaciones, pero no exportaba JSON con la configuración directa anterior.
 - Se adopta Room Gradle Plugin 2.6.1 y `room.schemaDirectory("$projectDir/schemas")`, con salida de esquema declarada y gestionada por Gradle.
 - La verificación CI busca el esquema v6 dentro de la estructura real de salida y valida el JSON; queda pendiente demostrarlo en CI.
-- No se inventó ni versionó un snapshot; SEC-13 sigue abierto y no se modificaron entidades ni migraciones.
+- El snapshot Room v6 auténtico se recuperó del artefacto CI y se versionó en `app/schemas/com.lifetrack.app.data.LifeTrackDatabase/6.json`; fixtures históricos 1–5 siguen pendientes. SEC-13 permanece abierto; no se modificaron entidades ni migraciones.
 
 ## Unreleased — preparación SEC-13A y exportación de Room (2026-12-05)
 - Activado `exportSchema = true` en `LifeTrackDatabase` (Room versión 6) y configurada la salida KSP en `app/schemas`.
-- CI comprueba que `app/schemas/6.json` exista y sea JSON válido después de las pruebas unitarias Android; conserva los snapshots como artefacto.
+- CI comprueba recursivamente la exportación Room v6 y conserva `app/schemas/**/*.json` como artefacto; el snapshot v6 ya está versionado en `app/schemas/com.lifetrack.app.data.LifeTrackDatabase/6.json`.
 - Añadida la guía `docs/SEC13A_ESQUEMAS_ROOM.md` con la secuencia obligatoria para validar fixtures históricos y migraciones 1→6.
-- El snapshot aún no se ha confirmado como generado ni incorporado al repositorio; depende del CI del commit actual.
+- El snapshot v6 se generó en CI, se recuperó y se incorporó al repositorio; faltan fixtures históricos y pruebas de migración.
 - No se modificaron entidades, DAO ni migraciones; no se reasignaron ni borraron datos legacy. SEC-13 sigue abierto.
 - Sin merge de PR #3, sin cambios en `main`, sin Release ni APK/AAB oficial.
 
