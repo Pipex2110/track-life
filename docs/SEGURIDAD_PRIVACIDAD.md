@@ -39,6 +39,7 @@ La auditoría de 0.32.19 documentó los siguientes controles en el código inspe
 | SEC-05 | Retención y tratamiento del historial de ubicación | Política fija de 90 días implementada en backend y Android y cubierta por CI; falta verificar purga operativa real en producción y pruebas físicas. SOS queda fuera de la purga GPS. |
 | SEC-06 | SOS es una función sensible y dependiente de red/servicios externos | No declarar crítica para emergencias ni lista para producción sin validación integral, FCM staging y pruebas físicas. |
 | SEC-07 | Los códigos de invitación se almacenaban en texto claro | Corregido con SHA-256 en reposo y migración `0008_hash_invite_codes`; backend y PostgreSQL CI aprobaron el commit `0e304fd658f08452d7fe9dccab156a32d5a8d056`, incluida la verificación del formato de los hashes. |
+| SEC-08 | Carrera entre publicación de ubicación y revocación de compartición en tiempo real | Corregido con un bloqueo por usuario compartido por ambos flujos: se revalidan membresías después de adquirirlo y se mantiene hasta completar el broadcast. Dos pruebas deterministas cubren ambos órdenes; backend SQLite y PostgreSQL + Alembic CI aprobaron el commit `56e44677f787d352526abce0f895f036fcbfbdcd`. La garantía depende del despliegue single-process actual; una arquitectura multiworker requiere coordinación distribuida y fan-out compartido. |
 
 ## 4. Autenticación y secretos
 
@@ -56,6 +57,7 @@ Criterios que deben mantenerse:
 - La app debe explicar qué comparte, con quién y cuándo.
 - El usuario debe poder pausar/desactivar la compartición.
 - La revocación debe impedir nuevas publicaciones autorizadas; el tratamiento del historial debe seguir una política explícita.
+- La publicación y la revocación deben tener un orden consistente también en WebSocket: una ubicación ya en curso se entrega antes del evento de revocación, y una publicación posterior se rechaza. La sincronización actual es por proceso y presupone el despliegue single-process documentado en SEC-01.
 - Las respuestas del backend no deben filtrar ubicaciones de usuarios que no comparten.
 - Revisar permisos en segundo plano y notificaciones según versión de Android.
 
