@@ -1,3 +1,9 @@
+## Unreleased — endurecimiento de firma Release y actualización de estado (2026-12-04)
+- El guard de Release ahora exige keystore existente y credenciales explícitas de firma; evita aceptar una configuración que solo permita compilar una variante sin firma de distribución.
+- CI añade un caso negativo para ausencia de credenciales de firma y un caso positivo con keystore efímero generado en el runner. No usa secretos reales ni publica artefactos.
+- README y documentos de estado/pruebas se sincronizan con los runs CI #323/#324, el cierre de H-05 y el aplazamiento de integraciones reales H-04.
+- Validación de esta actualización: PENDIENTE de CI sobre el nuevo commit.
+
 # CHANGELOG — Life Track
 
 Los cambios se agrupan por versión. Unreleased registra cambios funcionales y documentales que todavía no forman parte de una publicación estable.
