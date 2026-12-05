@@ -574,6 +574,19 @@ def test_deleting_account_revokes_its_realtime_connections(
     circle = circle_factory(owner_id=owner.id)
     membership_factory(circle_id=circle.id, user_id=owner.id, role="owner")
     membership_factory(circle_id=circle.id, user_id=member.id, role="member")
+    # Seed representative private records and a device token so account deletion
+    # proves it removes server-side state, not only the user row and sockets.
+    db_session.add_all([
+        models.Location(user_id=member.id, latitude=9.9, longitude=-84.1),
+        models.SyncOperation(
+            user_id=member.id, operation_id="delete-account-sync-op",
+            operation_type="location", result_json="{}",
+        ),
+        models.DeviceToken(
+            user_id=member.id, token="delete-account-fcm-token", platform="android",
+        ),
+    ])
+    db_session.commit()
     disconnect = AsyncMock()
     broadcast = AsyncMock()
     monkeypatch.setattr("app.main.hub.disconnect_user", disconnect)
@@ -591,6 +604,11 @@ def test_deleting_account_revokes_its_realtime_connections(
         circle.id, {"type": "member_left", "user_id": member.id, "circle_id": circle.id}
     )
     assert db_session.get(User, member.id) is None
+    assert db_session.query(models.Membership).filter_by(user_id=member.id).count() == 0
+    assert db_session.query(models.Location).filter_by(user_id=member.id).count() == 0
+    assert db_session.query(models.SyncOperation).filter_by(user_id=member.id).count() == 0
+    assert db_session.query(models.DeviceToken).filter_by(user_id=member.id).count() == 0
+    assert db_session.query(models.RefreshSession).filter_by(user_id=member.id).count() == 0
 
 def test_location_broadcast_finishes_before_sharing_revocation(
     db_session, user_factory, circle_factory, membership_factory, monkeypatch,
@@ -801,3 +819,19 @@ def test_concurrent_invite_consumption_is_single_use_postgresql(
         models.Membership.role == "member",
     ).all()
     assert len(joined_members) == 1
+
+
+def test_circle_owner_must_transfer_or_delete_circle_before_account_deletion(
+    client, user_factory, circle_factory, membership_factory, auth_headers,
+):
+    owner = user_factory()
+    circle = circle_factory(owner_id=owner.id)
+    membership_factory(circle_id=circle.id, user_id=owner.id, role="owner")
+
+    response = client.post(
+        "/users/me/delete",
+        headers=auth_headers(owner),
+        json={"password": "contraseña-segura-123"},
+    )
+
+    assert response.status_code == 409
