@@ -1,3 +1,25 @@
+> ## Estado vigente — validación CI y corrección H-05 (2026-12-05)
+>
+> **Esta sección prevalece sobre los snapshots históricos.**
+>
+> - Rama: `import/0.32.19-dev-integrated`. PR #3 continúa draft hacia `develop`; `main` no se modificó ni se fusionó nada.
+> - HEAD de código probado: `1f00293715922e813b8874e8ffe729eb7d49f28f`.
+> - [CI #335 push](https://github.com/Pipex2110/track-life/actions/runs/47461561112) y [#336 PR](https://github.com/Pipex2110/track-life/actions/runs/47461563280): SUCCESS, 4/4 jobs. SQLite 78 passed/4 skipped; PostgreSQL 16/Alembic 82 passed; Android unit tests, Lint, debug APK, AndroidTest APK y smoke instrumentado API 35 aprobados.
+> - [CI #332](https://github.com/Pipex2110/track-life/actions/runs/47460861148) y [#333](https://github.com/Pipex2110/track-life/actions/runs/47460867234): guard Release positivo/negativo aprobado, 4/4 jobs. Keystore de CI efímero; ninguna clave real ni artefacto Release.
+> - H-05: corregido y probado un bypass adicional: `POST /locations` rechazaba GPS vencido fuera de `/sync`. Ahora rechaza registros anteriores a 90 días con HTTP 422; prueba comprueba que no se almacena. Política H-05 sigue sin purga real de producción ni pruebas físicas.
+> - Warning no bloqueante: Starlette TestClient referencia alias obsoleto `anyio.abc.BlockingPortal`. Registrar para actualización de dependencia compatible; no suprimir.
+> - H-04 parcial: FCM real pendiente de staging/autorización; SMTP real congelado.
+> - H-01 single-process, H-02 infraestructura real y H-03 pruebas físicas backup/restore continúan pendientes en sus alcances indicados.
+> - Sin aprobación para merge PR #3, modificar `main`, publicar Release ni distribuir APK/AAB oficial.
+>
+> ### Próximos objetivos
+> 1. Continuar auditoría estática focalizada de autenticación, permisos, WebSocket y aislamiento de datos.
+> 2. Atender advertencias de dependencias únicamente con análisis de compatibilidad y pruebas pertinentes.
+> 3. Preparar pruebas físicas H-03 y seguimiento Android cuando haya dispositivos disponibles.
+> 4. Mantener FCM real pendiente de staging y autorización; SMTP congelado.
+>
+> ---
+>
 > ## Estado vigente y correcciones de continuidad — 2026-12-04
 >
 > **Esta sección es la referencia de estado actual y prevalece sobre los snapshots históricos posteriores que contengan resultados antiguos.** El resto del documento conserva decisiones y evidencia histórica; no interpretar sus listas antiguas de pendientes como estado vigente sin contrastarlas con esta sección.
