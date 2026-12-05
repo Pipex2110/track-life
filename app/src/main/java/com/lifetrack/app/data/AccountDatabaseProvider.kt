@@ -14,6 +14,9 @@ object AccountDatabaseProvider {
     private val lock = Any()
     private val instances = mutableMapOf<String, LifeTrackDatabase>()
 
+    /** Opens the preserved, unowned legacy database only for a signed-out local session. */
+    fun legacy(context: Context): LifeTrackDatabase = getOrOpen(context, LifeTrackDatabase.NAME)
+
     fun forAccount(context: Context, accountId: String): LifeTrackDatabase {
         require(accountId.isNotBlank() && accountId.length <= 512) { "Invalid account identity" }
         return getOrOpen(context, accountDatabaseName(accountId))

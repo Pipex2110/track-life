@@ -80,6 +80,7 @@ class AccountRepository(context: Context, private val baseUrl: String) {
     suspend fun logout() = withContext(Dispatchers.IO) {
         val current = sessions.read()
         if (current != null) {
+            val accountId = AccessTokenClaims.userId(current.first)
             val accountApi = LifeTrackApi(baseUrl) { current.first }
             runCatching { accountApi.logout(current.second) }
             if (com.lifetrack.app.notifications.FirebaseBootstrap.initialize(appContext)) {
@@ -89,9 +90,12 @@ class AccountRepository(context: Context, private val baseUrl: String) {
                 }
             }
             // A concurrent login may have installed a different account while logout
-            // was waiting on the network. Clear only the session that was logged out.
+            // was waiting on the network. Clear and discard only the exact old account.
             if (sessions.clearIfCurrent(current.first, current.second)) {
-                contextPrefs().edit().putBoolean(sharingPreferenceKey(AccessTokenClaims.userId(current.first)), false).apply()
+                contextPrefs().edit().putBoolean(sharingPreferenceKey(accountId), false).apply()
+                if (!accountId.isNullOrBlank()) {
+                    withAccountDb(accountId) { it.syncOperationDao().deleteAll() }
+                }
             }
         } else {
             contextPrefs().edit().putBoolean(sharingPreferenceKey(null), false).apply()

@@ -151,11 +151,17 @@ class MainActivity : ComponentActivity() {
         window.navigationBarColor = android.graphics.Color.rgb(18, 16, 26)
         // Authenticated profiles never open the historical, unowned lifetrack.db.
         // That database remains preserved as a separate legacy store.
-        val accountId = SessionStore(this).read()?.first?.let(AccessTokenClaims::userId)
-        db = accountId?.takeIf { it.isNotBlank() }?.let {
-            AccountDatabaseProvider.forAccount(this, it)
-        } ?: LifeTrackDatabase.create(this)
-        stateStore = ActivityStateStore(this, accountId)
+        val session = SessionStore(this).read()
+        val accountId = session?.first?.let { AccessTokenClaims.userId(it) }?.takeIf { it.isNotBlank() }
+        // A malformed/unverifiable session must never fall back to the unowned legacy store.
+        val localScopeId = when {
+            session == null -> null
+            accountId != null -> accountId
+            else -> "unidentified-session"
+        }
+        db = localScopeId?.let { AccountDatabaseProvider.forAccount(this, it) }
+            ?: AccountDatabaseProvider.legacy(this)
+        stateStore = ActivityStateStore(this, localScopeId)
         accountRepository = AccountRepository(this, BuildConfig.API_BASE_URL)
         requestSosNotificationPermissionIfNeeded()
         SyncScheduler.schedulePeriodic(this)
@@ -173,7 +179,11 @@ class MainActivity : ComponentActivity() {
                 routeForTrip = { tripId -> db.locationDao().observeForTrip(tripId) },
                 loadRemoteRoute = { clientTripId -> accountRepository.tripRoute(clientTripId).toLocationSamples() },
                 onToggle = ::toggleTracking,
-                onSessionChanged = { recreate() }
+                onSessionChanged = {
+                    // Stop the old profile's foreground tracker before switching account scopes.
+                    startService(Intent(this, TrackingService::class.java).setAction(TrackingService.ACTION_STOP))
+                    recreate()
+                }
             )
         }
     }
@@ -862,6 +872,7 @@ private fun speedColor(mps: Double): Color {
             "privacy" -> PrivacyAndDataPanel(accountRepository) { notice ->
                 authMessage = notice
                 section = "access"
+                onSessionChanged()
             }
             else -> LazyColumn(Modifier.fillMaxSize().padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 item { Text("Perfil", color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold) }

@@ -162,13 +162,19 @@ class TrackingService : Service() {
         locationClient = LocationServices.getFusedLocationProviderClient(this)
         activityClient = ActivityRecognition.getClient(this)
         sessionStore = SessionStore(this)
-        val initialAccountId = sessionStore.read()?.first?.let(AccessTokenClaims::userId)
+        val initialSession = sessionStore.read()
+        val initialAccountId = initialSession?.first?.let { AccessTokenClaims.userId(it) }
             ?.takeIf { it.isNotBlank() }
         databaseAccountId = initialAccountId
         if (initialAccountId != null) {
             db = AccountDatabaseProvider.forAccount(this, initialAccountId)
         }
-        stateStore = ActivityStateStore(this, initialAccountId)
+        val localScopeId = when {
+            initialSession == null -> null
+            initialAccountId != null -> initialAccountId
+            else -> "unidentified-session"
+        }
+        stateStore = ActivityStateStore(this, localScopeId)
         api = LifeTrackApi(BuildConfig.API_BASE_URL) { activeAccessToken }
         createChannel()
         ContextCompat.registerReceiver(this, activityHintReceiver, IntentFilter(ACTION_ACTIVITY_HINT), ContextCompat.RECEIVER_NOT_EXPORTED)

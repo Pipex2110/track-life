@@ -287,7 +287,6 @@ fun PrivacyAndDataPanel(repository: AccountRepository, onSignedOut: (String) -> 
                     busy = true
                     try {
                         repository.logout()
-                        repository.discardPendingSync()
                         onSignedOut("Sesión cerrada.")
                     } catch (e: Exception) {
                         message = "Error: ${e.userMessage("No se pudo cerrar la sesión")}"

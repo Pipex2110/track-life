@@ -21,7 +21,7 @@ class TripReconciliationWorker(appContext: Context, params: WorkerParameters) : 
                 .setBackoffCriteria(androidx.work.BackoffPolicy.EXPONENTIAL, 30, java.util.concurrent.TimeUnit.SECONDS)
                 .build()
             val accountId = SessionStore(context.applicationContext).read()?.first
-                ?.let(com.lifetrack.app.account.AccessTokenClaims::userId)
+                ?.let { com.lifetrack.app.account.AccessTokenClaims.userId(it) }
                 ?: return
             val workName = "lifetrack_trip_reconciliation_" +
                 java.security.MessageDigest.getInstance("SHA-256")
