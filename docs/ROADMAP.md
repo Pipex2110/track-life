@@ -7,6 +7,18 @@
 
 Este plan ordena el trabajo por dependencias, riesgo, seguridad y calidad. No representa fechas comprometidas ni declara tareas implementadas. Cada fase se cierra únicamente con evidencia verificable.
 
+## Estado de ejecución vigente — 2026-12-04/05
+
+- Rama activa: `import/0.32.19-dev-integrated`; PR #3 draft hacia `develop`, no fusionado.
+- CI completa [47478604153](https://github.com/Pipex2110/track-life/actions/runs/47478604153) aprobada 4/4 para el commit `3b71665507e536eb655947cc8e4c9be8d89d9263`.
+- Correcciones posteriores en validación: SEC-09 (sincronización GPS offline frente a revocación), prueba PostgreSQL SEC-10 (consumo concurrente de invitaciones) y pruebas de eliminación de cuenta. No considerar cerradas hasta que CI del HEAD actual apruebe.
+- H-01: seguridad y privacidad reforzadas, pero operación limitada a single-process; coordinación distribuida pendiente.
+- H-02: guardas de configuración implementadas; infraestructura real HTTPS/Maps/Firebase pendiente.
+- H-03: reglas de backup implementadas; validación física de backup/restore y transferencia pendiente.
+- H-04: backend/outbox y adaptadores probados; FCM real pendiente de staging/autorización; SMTP real congelado.
+- H-05: cerrado funcionalmente en código/CI; pruebas físicas y purga/operación real pendientes.
+- No generar APK/AAB oficial ni publicar hasta completar auditorías, infraestructura, aceptación y pruebas físicas.
+
 ## 1. Decisiones de alcance aprobadas
 
 El propietario confirmó expresamente:
