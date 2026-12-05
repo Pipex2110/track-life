@@ -192,3 +192,44 @@ Cada etapa debe compilar y ejecutar pruebas específicas antes de avanzar. No ej
 - No hay aún proveedor central account-scoped ni contrato de identidad de DB implementado.
 - No hay pruebas instrumentadas A→B→A, de cambio de cuenta durante collector/worker, ni de retención en múltiples DB.
 - Por lo anterior, SEC-13 sigue abierto y el cambio de cuenta en el mismo dispositivo no puede considerarse validado.
+
+
+## 10. Verificación del código fuente en HEAD 1ecf2d2
+
+Revisión estática adicional realizada contra el árbol de la rama de integración el 2026-12-05. Esta sección registra evidencia de código; no representa ejecución de pruebas Android.
+
+### 10.1 Accesos globales confirmados
+
+- `LifeTrackDatabase.create(context)` construye siempre `lifetrack.db`; no recibe identidad ni contexto de cuenta.
+- `MainActivity.onCreate()` abre esa base global, crea `ActivityStateStore` global y conecta observadores de ubicaciones, viajes, distancias, conteos y muestras recientes directamente a sus DAO.
+- `MainActivity` entrega además el DAO de ubicaciones a la pantalla para resolver rutas por viaje. Por tanto, cambiar únicamente el repositorio de sincronización no aislaría la interfaz.
+- `TrackingService.onCreate()` abre otra instancia de la misma base global y crea el mismo `ActivityStateStore`. Inicializa reglas de alertas y el tracking consulta/restaura viajes y muestras desde esa base.
+- `LocalRetentionWorker` construye la base mediante el mismo factory global. La política de retención no conoce un catálogo de bases por cuenta.
+- `ActivityStateStore` usa el DataStore fijo `lifetrack_state`; las claves `last_activity`, `tracking_enabled` y `active_trip_id` carecen de namespace de identidad.
+- `TripSyncRepository` recibe una instancia concreta de `LifeTrackDatabase`, pero sus operaciones leen y escriben viajes en esa base sin partición interna. El callback de sesión reduce respuestas tardías, pero no constituye una frontera de persistencia.
+- `MainActivity.onDestroy()` cierra su instancia Room mientras `TrackingService` mantiene otra instancia propia. El nuevo proveedor deberá coordinar referencias/leases y no cerrar una base todavía utilizada por un servicio o worker.
+
+### 10.2 Riesgos de migración detectados
+
+- Room declara `version = 6` y `exportSchema = false`. No hay exportación de snapshots de esquema desde esta anotación; antes de ampliar migraciones se debe habilitar versionado de esquemas y almacenar los JSON en el repositorio.
+- Las migraciones explícitas cubren 1→2→3→4→5→6. El plan de aceptación debe probar fixtures reales para cada versión soportada y verificar conteos, índices, constraints y relación `location_samples.tripId → trips.id`.
+- La migración 5→6 agrega `accountId` nullable a `sync_operations`; esto no demuestra propiedad fiable de las filas antiguas. Las filas legacy deben seguir en cuarentena y no ser enviadas bajo la sesión actual.
+- La migración de legacy no puede ejecutarse como una copia automática en el primer login. Primero se requiere una política de recuperación aprobada y un flujo explícito, cancelable y auditable.
+
+### 10.3 Decisiones de implementación obligatorias antes del primer cambio de esquema
+
+1. Incorporar Room schema export y fixtures de versiones 1 a 6, con pruebas de migración Android.
+2. Implementar un contexto tipado de cuenta y un proveedor central de DB con apertura/cierre seguros; prohibir el uso directo de `LifeTrackDatabase.create` fuera del proveedor y del almacén legacy explícito.
+3. Hacer que la programación de cada worker incluya un identificador inmutable de cuenta; los workers sin identidad válida deben fallar de forma segura o tratarse como mantenimiento global explícito.
+4. Diseñar el registro de bases conocidas para que la retención de 90 días cubra todas las cuentas aun con sesión cerrada, sin abrir una base bajo identidad incorrecta.
+5. Separar DataStore y SharedPreferences personales, y cancelar collectors/flows y limpiar estado efímero al cambiar de cuenta.
+6. Probar la coordinación entre MainActivity, TrackingService, workers, logout y eliminación de cuenta; no cerrar una base que tenga operaciones activas.
+7. Mantener legacy intacto hasta que exista decisión de producto sobre recuperación o eliminación. No atribuir, fusionar ni purgar datos históricos por inferencia.
+
+### 10.4 Resultado de esta revisión
+
+**Hallazgo confirmado:** el aislamiento local no está implementado. Se confirma que Activity, servicio de tracking, estado de actividad, sincronización y retención siguen usando el almacén global.
+
+**Acción deliberadamente no realizada:** no se modificaron entidades, migraciones, nombres de bases ni datos existentes. Hacerlo antes de resolver el ciclo de vida compartido y las pruebas de migración podría provocar pérdida de historial, muestras huérfanas o cierre prematuro de Room.
+
+**Gate:** no habilitar cambio de cuenta con datos locales ni cerrar SEC-13 hasta completar los puntos 1–7 y obtener evidencia Android instrumentada para el mismo commit candidato.
