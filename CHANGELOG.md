@@ -1,3 +1,13 @@
+## Unreleased — auditoría de consentimiento, invitaciones y eliminación de cuenta (2026-12-04/05)
+- Se serializó la sincronización GPS offline con cambios de consentimiento usando el bloqueo por usuario; el consentimiento se revalida dentro de la sección crítica y ubicación + clave de idempotencia se confirman juntas.
+- Se añadió prueba determinista de sincronización offline concurrente con revocación; confirma que una operación que queda detrás de la revocación no persiste GPS ni se marca como procesada.
+- Se añadió prueba PostgreSQL concurrente para demostrar que dos intentos de incorporación con la misma invitación producen exactamente una incorporación y un rechazo.
+- Se amplió la verificación de eliminación de cuenta para comprobar limpieza de membresías, ubicaciones, operaciones de sincronización, tokens FCM y sesiones; también se prueba que un propietario no puede borrar su cuenta mientras mantenga círculos.
+- Evidencia y alcance documentados en docs/SEGURIDAD_PRIVACIDAD.md. Los bloqueos por usuario siguen siendo locales al proceso; despliegues multiworker/multinstancia requieren coordinación distribuida.
+- CI completo [47478604153](https://github.com/Pipex2110/track-life/actions/runs/47478604153) aprobó 4/4 jobs para `3b71665507e536eb655947cc8e4c9be8d89d9263`, incluyendo Android smoke test.
+- Las nuevas pruebas de invitaciones y eliminación de cuenta están en validación CI en el SHA actual `35dd3740045e857797c5111194eeca10e9be15f7`; no atribuirles aprobación hasta completar [CI PR](https://github.com/Pipex2110/track-life/actions/runs/47479045004) y [CI Push](https://github.com/Pipex2110/track-life/actions/runs/47479042765).
+- PR #3 permanece draft y sin fusionar. `main` intacta. SMTP real congelado; FCM real pendiente de staging y autorización. No Release ni APK/AAB oficial.
+
 ## Unreleased — protección de códigos de invitación y seguimiento H-04 (2026-12-05)
 - Los códigos de invitación de círculos se generan aleatoriamente, se entregan una sola vez y se almacenan como SHA-256; el endpoint de unión calcula el digest antes de buscar la invitación.
 - Nueva migración 0008_hash_invite_codes transforma los códigos ya existentes. Es irreversible por diseño porque no se puede reconstruir el secreto original desde el hash.
