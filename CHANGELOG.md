@@ -1,3 +1,13 @@
+## Unreleased — SEC-09 a SEC-11 y auditoría de cuenta (2026-12-05)
+
+- SEC-09: sincronización GPS offline sincronizada con revocación de consentimiento bajo el bloqueo por usuario; revalidación del consentimiento y persistencia atómica de ubicación + idempotencia; prueba determinista de carrera.
+- SEC-10: prueba PostgreSQL de dos incorporaciones simultáneas con una invitación de un solo uso; exactamente una debe crear membresía. Se amplían pruebas de eliminación de cuenta y prevención de círculos huérfanos.
+- SEC-11: OutboxSyncWorker requiere un subject de cuenta válido antes de consultar operaciones offline; ante ausencia conserva la cola y no transmite. Prueba unitaria incluida.
+- Commits SEC-11: `3bd9fc7a1f73979cefa820c12609eb71f47dc2b8` (código), `d8c29bfb5808d3f4bbbc1dfa05fec7144e85c57d` (prueba), `c69f719482ac54622fd6ab350f2f690d9baff4ce` (seguridad), `4256bdbc58c76f2e352ee3b479abd205dc1134fa` (changelog).
+- Backend, PostgreSQL + Alembic y guard Release aprobaron en los runs recientes. Un intento Android falló al descargar una dependencia desde Maven Central por HTTP 429; otros intentos seguían en ejecución. No declarar CI completa hasta Android SUCCESS en el HEAD.
+- [Push 47479803733](https://github.com/Pipex2110/track-life/actions/runs/47479803733), [PR 47479808117](https://github.com/Pipex2110/track-life/actions/runs/47479808117), [Push 47479820656](https://github.com/Pipex2110/track-life/actions/runs/47479820656), [PR 47479824551](https://github.com/Pipex2110/track-life/actions/runs/47479824551).
+- PR #3 continúa draft; sin cambios en `main`, sin Release ni APK/AAB oficial. FCM real pendiente de staging/autorización; SMTP real congelado.
+
 ## Unreleased — aislamiento de cuenta en sincronización offline Android
 - El OutboxSyncWorker ahora falla de forma cerrada si el access token no contiene un sujeto de cuenta no vacío; evita seleccionar y transmitir filas legacy con `accountId IS NULL` bajo una sesión distinta.
 - La cola se conserva sin transmisión cuando no puede identificarse la cuenta; se añade prueba unitaria para sujetos nulos, vacíos y válidos.
