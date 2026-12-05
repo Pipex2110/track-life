@@ -91,3 +91,10 @@ Reportar vulnerabilidades de forma responsable y evitar publicar datos personale
 La ruta `/sync` serializa ahora la ingesta de operaciones GPS con el mismo bloqueo por usuario utilizado por el cambio de consentimiento y la publicación en tiempo real. La comprobación de `sharing_enabled`, la validación de retención y el commit de la ubicación junto con su clave de idempotencia ocurren dentro de esa sección crítica. Una sincronización que espera detrás de una revocación vuelve a comprobar el consentimiento y se rechaza sin persistir GPS ni marcar la operación como procesada.
 
 La prueba determinista `test_offline_location_sync_waits_for_sharing_revocation` fuerza el orden revocación → sincronización concurrente y verifica que no se persiste ubicación ni registro de idempotencia. Esta coordinación, al igual que SEC-08, es local al proceso; un despliegue multiworker/multinstancia necesita coordinación distribuida.
+
+
+## SEC-10 — Consumo concurrente de invitaciones
+
+La ruta de incorporación utiliza `SELECT ... FOR UPDATE` sobre la invitación no utilizada antes de marcarla como consumida y crear la membresía. La protección depende de las garantías de bloqueo transaccional de PostgreSQL; SQLite no ofrece una validación equivalente para esta carrera.
+
+Se añade una prueba de integración exclusiva para PostgreSQL que inicia dos intentos concurrentes con la misma invitación y verifica que exactamente uno se incorpora, el otro recibe 404 y solo existe una membresía nueva. La prueba se omite en SQLite y debe aprobar en el job PostgreSQL de CI.
