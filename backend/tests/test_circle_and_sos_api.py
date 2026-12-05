@@ -591,3 +591,95 @@ def test_deleting_account_revokes_its_realtime_connections(
         circle.id, {"type": "member_left", "user_id": member.id, "circle_id": circle.id}
     )
     assert db_session.get(User, member.id) is None
+
+def test_location_broadcast_finishes_before_sharing_revocation(
+    db_session, user_factory, circle_factory, membership_factory, monkeypatch,
+):
+    """A location already being sent must precede the revocation event."""
+    import asyncio
+    from app import main, schemas
+
+    user = user_factory()
+    circle = circle_factory(owner_id=user.id)
+    membership_factory(
+        circle_id=circle.id, user_id=user.id, role="owner", sharing_enabled=True
+    )
+
+    async def scenario():
+        events = []
+        location_started = asyncio.Event()
+        release_location = asyncio.Event()
+
+        async def controlled_broadcast(circle_id, payload):
+            events.append(payload["type"])
+            if payload["type"] == "location":
+                location_started.set()
+                await release_location.wait()
+
+        monkeypatch.setattr(main.hub, "broadcast", controlled_broadcast)
+        publish = asyncio.create_task(main.publish_location(
+            schemas.LocationIn(latitude=9.9, longitude=-84.1),
+            db_session, user,
+        ))
+        await asyncio.wait_for(location_started.wait(), timeout=2)
+
+        revoke = asyncio.create_task(main.set_sharing(
+            circle.id, False, db_session, user,
+        ))
+        await asyncio.sleep(0)
+        assert not revoke.done(), "La revocación adelantó al broadcast en curso"
+
+        release_location.set()
+        await asyncio.wait_for(asyncio.gather(publish, revoke), timeout=2)
+        assert events == ["location", "sharing_revoked"]
+
+    asyncio.run(scenario())
+
+
+def test_location_started_after_sharing_revocation_is_not_broadcast(
+    db_session, user_factory, circle_factory, membership_factory, monkeypatch,
+):
+    """A location waiting behind a committed revocation must be rejected."""
+    import asyncio
+    from fastapi import HTTPException
+    from app import main, schemas
+
+    user = user_factory()
+    circle = circle_factory(owner_id=user.id)
+    membership_factory(
+        circle_id=circle.id, user_id=user.id, role="owner", sharing_enabled=True
+    )
+
+    async def scenario():
+        events = []
+        revoke_started = asyncio.Event()
+        release_revoke = asyncio.Event()
+
+        async def controlled_broadcast(circle_id, payload):
+            events.append(payload["type"])
+            if payload["type"] == "sharing_revoked":
+                revoke_started.set()
+                await release_revoke.wait()
+
+        monkeypatch.setattr(main.hub, "broadcast", controlled_broadcast)
+        revoke = asyncio.create_task(main.set_sharing(
+            circle.id, False, db_session, user,
+        ))
+        await asyncio.wait_for(revoke_started.wait(), timeout=2)
+
+        publish = asyncio.create_task(main.publish_location(
+            schemas.LocationIn(latitude=9.9, longitude=-84.1),
+            db_session, user,
+        ))
+        await asyncio.sleep(0)
+        assert not publish.done(), "La publicación ignoró la revocación en curso"
+
+        release_revoke.set()
+        await asyncio.wait_for(revoke, timeout=2)
+        with pytest.raises(HTTPException) as error:
+            await asyncio.wait_for(publish, timeout=2)
+        assert error.value.status_code == 403
+        assert events == ["sharing_revoked"]
+
+    asyncio.run(scenario())
+
