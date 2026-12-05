@@ -1,3 +1,32 @@
+> **Estado vigente — actualización 2026-12-04.** Esta sección prevalece sobre snapshots y matrices históricas más abajo cuando indiquen estados anteriores.
+>
+> - Runs [#323 / 47446127070](https://github.com/Pipex2110/track-life/actions/runs/47446127070) y [#324 / 47446134224](https://github.com/Pipex2110/track-life/actions/runs/47446134224), commit probado `46df04c8942e0168822ba77af028bfc66e9d6d93`: **SUCCESS, 4/4 jobs** en ambos.
+> - Android: unit tests, Lint, debug APK, AndroidTest APK y smoke test instrumentado API 35 aprobados.
+> - Backend: compileall/pytest aprobado. PostgreSQL 16 + Alembic: migraciones, downgrade/re-upgrade y suite de integración aprobados.
+> - Release guard anterior: pruebas positiva/negativa de configuración aprobadas; no validaban keystore ni firma real.
+> - H-05: cerrado y validado en CI; no hay prueba de purga real en producción ni pruebas físicas Android.
+> - H-04: PostgreSQL/concurrencia y adaptadores con mocks validados; FCM real pendiente. SMTP real congelado por decisión expresa; no ejecutar envíos.
+> - H-01: mitigación single-process solamente. H-02: guard de configuración implementado, infraestructura real pendiente. H-03: exclusiones de backup implementadas, prueba física pendiente.
+> - Nuevo endurecimiento de firma Release y sus casos CI: **PENDIENTES** de ejecución sobre el nuevo commit.
+>
+> ## Matriz vigente de validación
+>
+> | Área | Estado | Alcance / límite |
+> |---|---|---|
+> | CI Android/backend/PostgreSQL, commit `46df04c` | APROBADO | Runs #323/#324, 4/4 jobs |
+> | Smoke instrumentado API 35 | APROBADO | Emulador CI; no teléfono físico |
+> | H-05 retención local/backend | CERRADO | Política 90 días validada; producción no probada |
+> | H-04 PostgreSQL/Alembic/concurrencia | VALIDADO EN CI | Integraciones de proveedor real pendientes |
+> | FCM real | PENDIENTE | Requiere Firebase staging y autorización de envío |
+> | SMTP real | CONGELADO | No contratar/configurar proveedor ni ejecutar pruebas |
+> | H-01 multiinstancia | MITIGADO OPERATIVAMENTE | Mantener un único proceso; no escalar |
+> | H-02 infraestructura real | PENDIENTE | Endpoint HTTPS, Maps y Firebase de entorno real |
+> | H-03 backup/restore físico | PENDIENTE | Reglas implementadas; falta probar en dispositivos |
+> | Pruebas físicas Android 10/14/16 | PENDIENTE | Requiere acceso a los teléfonos |
+> | Firma Release obligatoria | PENDIENTE DE CI | Nuevo guard y keystore efímero aún no ejecutados |
+>
+> ---
+>
 # Plan y estado de pruebas — Life Track
 
 **Baseline documental:** 2026-12-04  
