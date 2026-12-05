@@ -5,6 +5,7 @@ This integration smoke check complements (but does not replace) the backend test
 from __future__ import annotations
 
 import sys
+import re
 from pathlib import Path
 
 # Running this file directly sets sys.path to backend/scripts; add backend root.
@@ -42,6 +43,13 @@ def main() -> None:
         raise SystemExit(
             f"Unexpected Alembic revision: expected {EXPECTED_REVISION}, got {revision}"
         )
+
+    with engine.connect() as connection:
+        invite_codes = connection.execute(
+            text("SELECT code FROM invites")
+        ).scalars().all()
+    if any(re.fullmatch(r"[0-9a-f]{64}", code) is None for code in invite_codes):
+        raise SystemExit("One or more invitation codes are not stored as SHA-256 digests")
 
     socket_columns = {
         column["name"] for column in inspector.get_columns("socket_tickets")
