@@ -1,3 +1,18 @@
+> ## Estado vigente — protección de sesión y seguimiento Android (2026-12-05)
+>
+> - SEC-12 ampliado: SessionStore usa lock compartido de proceso y compare-and-set de access/refresh; AccountRepository evita que refresh/logout/cambio de contraseña/eliminación borren o sobrescriban otra sesión; errores transitorios de refresh conservan credenciales.
+> - Registro FCM asíncrono comprueba la sesión solicitante y revierte una asociación tardía si hubo cambio de cuenta.
+> - OutboxSyncWorker y SosAcknowledgementWorker fijan credenciales a la instantánea del worker y condicionan rotación/limpieza a que siga vigente.
+> - TrackingService se vincula al subject de la cuenta inicial, detiene el GPS al detectar logout/cambio de cuenta, fija el token a esa cuenta y no guarda nuevas ubicaciones bajo otro perfil. La persistencia de viajes usa el accountId de la sesión que inició el servicio.
+> - TripReconciliationWorker usa token de la instantánea inicial y TripSyncRepository descarta respuestas si detecta que la sesión cambió antes/durante la reconciliación.
+> - Pruebas añadidas: SessionStoreConcurrencyTest (comparación de instantáneas) y SessionStoreInstrumentedTest (compare-and-set con Android Keystore real en emulador). Pendiente demostrar CI del HEAD final.
+> - SEC-13 sigue abierto: Room todavía usa tablas compartidas sin accountId para TripEntity y LocationSample. Los guards reducen carreras de workers, pero no reemplazan la partición completa de datos locales. Antes de permitir cambio de cuenta multiusuario en un dispositivo, implementar aislamiento/migración y pruebas A→B→A. No borrar ni reasignar automáticamente datos legacy.
+> - Auditoría de batería: perfiles adaptativos existentes —detenido 5 min (10 min en ahorro), caminando 90 s (3 min en ahorro), vehículo 15 s alta precisión—. No declarar consumo optimizado hasta pruebas físicas de duración, GPS, pantalla apagada, ahorro energético y fabricantes distintos.
+> - CI para el código reciente: [push 47480994570](https://github.com/Pipex2110/track-life/actions/runs/47480994570) y [PR 47480997994](https://github.com/Pipex2110/track-life/actions/runs/47480997994) estaban en cola al corte. En ejecuciones anteriores backend, PostgreSQL + Alembic y Release guard aprobaron; un Android run falló por HTTP 429 de Maven Central al descargar Robolectric. No se declara 4/4 verde para el HEAD.
+> - Rama de integración; PR #3 draft hacia develop, sin merge. main intacta. Sin Release ni APK/AAB oficial.
+>
+> ---
+>
 > ## Estado vigente — auditoría de sesión y aislamiento local (2026-12-05)
 >
 > - SEC-12 implementado en Android: SessionStore comparte lock de proceso y mutaciones compare-and-set; refresh/logout/cambio de contraseña/eliminación de cuenta condicionados a la sesión original; FCM registration tardío verifica snapshot; Outbox y SOS ACK fijan credenciales y protegen rotación/limpieza. Prueba unitaria de comparación añadida.
