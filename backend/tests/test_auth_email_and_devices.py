@@ -154,8 +154,7 @@ def test_logout_revokes_the_access_token_bound_to_its_refresh_session(
     ))
     db_session.commit()
     disconnect = AsyncMock()
-    monkeypatch.setattr(main.hub, "disconnect_all_user", disconnect)
-    tokens = main.token_pair(user.id, db_session)
+    monkeypatch.setattr(main.hub, "disconnect_session", disconnect)
     headers = {"Authorization": f"Bearer {tokens['access_token']}"}
 
     assert client.get("/users/me", headers=headers).status_code == 200
@@ -163,4 +162,24 @@ def test_logout_revokes_the_access_token_bound_to_its_refresh_session(
     assert logout.status_code == 204
     assert client.get("/users/me", headers=headers).status_code == 401
     assert db_session.query(models.SocketTicket).filter_by(user_id=user.id).count() == 0
-    disconnect.assert_awaited_once_with(user.id)
+    disconnect.assert_awaited_once_with(user.id, db_session.query(models.RefreshSession).filter_by(user_id=user.id).order_by(models.RefreshSession.id.desc()).first().id)
+
+
+def test_live_hub_disconnect_session_preserves_other_device_connections():
+    import asyncio
+    from unittest.mock import AsyncMock
+
+    async def scenario():
+        hub = main.LiveHub()
+        first = AsyncMock()
+        second = AsyncMock()
+        first.close = AsyncMock()
+        second.close = AsyncMock()
+        assert await hub.join(7, first, 42, 1001)
+        assert await hub.join(7, second, 42, 1002)
+        await hub.disconnect_session(42, 1001)
+        first.close.assert_awaited_once()
+        second.close.assert_not_awaited()
+        assert hub.connections[7][second] == (42, 1002)
+
+    asyncio.run(scenario())

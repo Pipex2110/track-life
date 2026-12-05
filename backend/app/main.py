@@ -307,21 +307,29 @@ def login(data: schemas.LoginIn, db: Session=Depends(get_db)):
     return token_pair(user.id, db)
 
 @app.post("/auth/refresh", dependencies=[Depends(auth_rate_limit)])
-def refresh(data: schemas.RefreshIn, db: Session = Depends(get_db)):
-    session = db.scalar(select(models.RefreshSession).where(
-        models.RefreshSession.token_hash == refresh_hash(data.refresh_token),
-        models.RefreshSession.revoked_at.is_(None)
-    ).with_for_update())
-    now = datetime.now(timezone.utc)
-    if not session or _as_utc(session.expires_at) <= now:
+async def refresh(data: schemas.RefreshIn, db: Session = Depends(get_db)):
+    candidate = db.scalar(select(models.RefreshSession).where(
+        models.RefreshSession.token_hash == refresh_hash(data.refresh_token)
+    ))
+    if not candidate:
         raise HTTPException(401, "Sesión de renovación inválida o vencida")
-    user = db.get(models.User, session.user_id)
-    if not user or not user.active:
-        raise HTTPException(401, "Cuenta no disponible")
-    # Rotate refresh token: the old one cannot be reused.
-    session.revoked_at = now
-    db.commit()
-    return token_pair(user.id, db)
+    user_id, session_id = candidate.user_id, candidate.id
+    async with _user_session_lock(user_id):
+        session = db.scalar(select(models.RefreshSession).where(
+            models.RefreshSession.id == session_id,
+            models.RefreshSession.revoked_at.is_(None)
+        ).with_for_update())
+        now = datetime.now(timezone.utc)
+        if not session or _as_utc(session.expires_at) <= now:
+            raise HTTPException(401, "Sesión de renovación inválida o vencida")
+        user = db.get(models.User, user_id)
+        if not user or not user.active:
+            raise HTTPException(401, "Cuenta no disponible")
+        # Rotation revokes only this device/session and its realtime sockets.
+        session.revoked_at = now
+        db.commit()
+        await hub.disconnect_session(user_id, session_id)
+        return token_pair(user.id, db)
 
 @app.post("/auth/logout", status_code=204)
 async def logout(data: schemas.RefreshIn, db: Session = Depends(get_db)):
