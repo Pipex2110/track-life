@@ -11,7 +11,7 @@ Este plan ordena el trabajo por dependencias, riesgo, seguridad y calidad. No re
 
 - SEC-09 a SEC-11: correcciones de consentimiento offline, invitaciones concurrentes, eliminación de cuenta y outbox sin sujeto válido documentadas.
 - SEC-12: mutaciones de sesión compare-and-set incorporadas en SessionStore, AccountRepository, Outbox y SOS ACK. CI y pruebas de integración de carreras pendientes.
-- SEC-13: hallazgo abierto. Room no particiona viajes ni muestras GPS por accountId; requiere migración segura, consultas y workers por cuenta, y pruebas A→B→A. No aprobar cambio de cuenta multiusuario en un mismo dispositivo hasta resolverlo.
+- SEC-13: hallazgo ampliado y documentado en [Auditoría SEC-13](AUDITORIA_SEC13_AISLAMIENTO_LOCAL.md). El aislamiento pendiente incluye viajes/GPS, alertas, historial, lugares frecuentes y DataStore global; requiere migración legacy segura y pruebas A→B→A. No aprobar cambio de cuenta multiusuario en un mismo dispositivo hasta resolverlo.
 - CI del HEAD más reciente pendiente de confirmar Android + backend/PostgreSQL + guard Release.
 - H-01 single-process; H-02 infraestructura real HTTPS/Maps/Firebase pendiente; H-03 backup/restore físico pendiente; H-04 FCM real pendiente de staging/autorización y SMTP congelado; H-05 cerrado funcionalmente con pruebas físicas/operación pendientes.
 - No generar APK/AAB oficial ni publicar hasta completar auditorías, infraestructura, aceptación y pruebas físicas.
