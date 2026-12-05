@@ -46,3 +46,8 @@ La primera ejecución confirmó que KSP procesaba las entidades y generaba imple
 ## Evidencia de ejecución — 2026-12-05
 
 En el run [47484073663](https://github.com/Pipex2110/track-life/actions/runs/47484073663), las pruebas unitarias Android finalizaron correctamente y el paso `Verify Room schema export` también terminó en SUCCESS. Esto confirma que el control recursivo encontró un `6.json` generado durante el build y que su contenido pasó la validación JSON. El run global continuaba en ejecución al registrar esta nota; lint, construcción y smoke instrumentado todavía no deben marcarse como aprobados. La carga del artefacto de esa ejecución usaba el patrón antiguo no recursivo y no garantizó conservar el snapshot; el patrón de carga se corrigió en el commit `ed9793f` y queda pendiente verificarlo en una ejecución posterior.
+
+
+## Segunda validación CI — 2026-12-05
+
+En el run [47484445565](https://github.com/Pipex2110/track-life/actions/runs/47484445565), correspondiente al commit `b5c1d8b88e734c20ca1df8b0dc8fa23082dba3cb`, Android unit tests y `Verify Room schema export` terminaron en SUCCESS. En el mismo run, backend, PostgreSQL/Alembic y el guard de configuración Release también terminaron en SUCCESS. Android Lint seguía en ejecución al consultar el estado; no se atribuye aprobación a lint, compilaciones debug/instrumentation ni smoke test instrumentado hasta que sus pasos concluyan. El artefacto `room-schema-snapshots` todavía no estaba publicado porque la job Android no había llegado a los pasos de subida. El snapshot generado aún debe recuperarse e inspeccionarse antes de incorporarlo al repositorio.
