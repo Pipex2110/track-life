@@ -119,8 +119,8 @@ La auditoría encontró que un refresh, logout, cambio de contraseña o registro
 
 **Estado:** corrección de código incorporada; pendiente de CI Android en el HEAD actual y de pruebas de integración deterministas con cambios de cuenta durante operaciones de red. La prueba unitaria de comparación de instantáneas no sustituye esas pruebas.
 
-## SEC-13 — Aislamiento de datos locales entre cuentas (bloqueante antes de multiusuario en un mismo dispositivo)
+## SEC-13 — Aislamiento de datos locales entre cuentas (bloqueante)
 
-La auditoría de Room encontró que TripEntity y LocationSample no tienen accountId; sus DAO consultan tablas globales y TripSyncRepository reconcilia viajes remotos con esas tablas compartidas. Aunque la outbox ya se filtra por cuenta, las tablas locales de viajes y muestras GPS no están particionadas por usuario. En un dispositivo que cambie de cuenta, el historial local podría mostrarse mezclado entre perfiles.
+La auditoría ampliada confirma que el aislamiento pendiente excede viajes y GPS: Room usa un único archivo `lifetrack.db`; `TripEntity`, `LocationSample`, reglas e historial de alertas y lugares frecuentes se consultan desde tablas globales sin `accountId`. El DataStore `lifetrack_state` también es global y conserva actividad, tracking y viaje activo. La outbox sí tiene `accountId`, pero esto solo resuelve una parte del almacenamiento local.
 
-**No se considera resuelto.** Antes de habilitar cambios de cuenta/múltiples usuarios en el mismo dispositivo, migrar y particionar datos locales por cuenta (incluyendo viajes, muestras GPS y cualquier agregado derivado), actualizar todas las consultas y trabajadores, y añadir pruebas de aislamiento A→B→A y migración de datos legacy. No borrar datos existentes automáticamente ni asignarlos a una cuenta sin una política de migración aprobada.
+**Estado: ABIERTO; no habilitar cambio de cuenta/multiusuario local como comportamiento aprobado.** Se documentó inventario, riesgos, estrategia y matriz de aceptación en [Auditoría SEC-13](AUDITORIA_SEC13_AISLAMIENTO_LOCAL.md). No se modificó el esquema ni se atribuyeron datos legacy a ninguna cuenta. La migración debe preservar el historial sin reasignarlo silenciosamente; requiere resolver su tratamiento antes de implementar.
