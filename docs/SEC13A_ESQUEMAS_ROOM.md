@@ -37,3 +37,7 @@ Las migraciones actuales cubren Room 1→2→3→4→5→6. Antes de modificar e
 ## Límites actuales
 
 No se ha modificado ninguna entidad, DAO ni migración de Room. No se ha copiado, reasignado ni borrado información local. SEC-13 continúa abierto y el cambio de cuenta en un mismo dispositivo no debe considerarse validado.
+
+
+## Ajuste tras la primera ejecución CI
+La primera ejecución confirmó que KSP procesaba las entidades y generaba implementaciones DAO, pero no produjo ningún JSON de esquema con la configuración directa anterior. Se migra la configuración al Room Gradle Plugin 2.6.1, recomendado por Android para declarar la carpeta como salida de compilación reproducible/cacheable. La verificación CI localiza el archivo v6 dentro de la estructura de carpetas administrada por el plugin; no presupone que quede directamente en la raíz de `app/schemas`. El cambio solo se considera validado cuando CI encuentre y valide el JSON real.
