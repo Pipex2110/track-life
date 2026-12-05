@@ -85,3 +85,26 @@ def test_sos_payload_validates_coordinates_and_circle():
         SosIn(longitude=-84.1)
     with pytest.raises(ValidationError):
         SosIn(message="")
+
+
+
+def test_sync_rejects_payload_over_one_mib():
+    from app.schemas import SyncIn
+
+    with pytest.raises(ValidationError, match="1 MiB"):
+        SyncIn(operations=[{
+            "operation_id": "large-payload-001",
+            "type": "sos",
+            "payload": {"message": "x" * (1024 * 1024)},
+        }])
+
+
+def test_sync_accepts_payload_within_one_mib():
+    from app.schemas import SyncIn
+
+    result = SyncIn(operations=[{
+        "operation_id": "small-payload-001",
+        "type": "sos",
+        "payload": {"message": "Necesito ayuda"},
+    }])
+    assert len(result.operations) == 1
