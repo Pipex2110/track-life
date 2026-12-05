@@ -1,3 +1,13 @@
+> ## Actualización — concurrencia de sesión y aislamiento local (2026-12-05)
+>
+> - SessionStoreConcurrencyTest verifica que solo una instantánea exacta (access + refresh) se considera vigente; cambio de cuenta y rotación invalidan la instantánea anterior.
+> - SEC-12: código actualizado para mutaciones compare-and-set en SessionStore; AccountRepository protege refresh/logout/cambio de contraseña/eliminación de cuenta; workers Outbox y SOS fijan credenciales y no deben sobrescribir sesiones posteriores. FCM token registration tardío verifica que la sesión original siga activa.
+> - Cobertura pendiente: pruebas de integración Robolectric/Android con dos operaciones de red concurrentes y cambio A→B mientras refresh/logout/worker está suspendido. La prueba pura de comparación no demuestra por sí sola el comportamiento de Android Keystore/SharedPreferences.
+> - SEC-13: hallazgo pendiente, Room mantiene TripEntity y LocationSample sin accountId; DAO y reconciliación son globales. Se requiere migración/partición y pruebas A→B→A antes de considerar seguro el multiusuario local.
+> - No se repiten suites aprobadas sin motivo. La CI de este HEAD debe confirmar compilación, Android unit tests, PostgreSQL/backend y guard Release.
+>
+> ---
+>
 > ## Evidencia vigente — auditoría SEC-09 a SEC-11 (2026-12-05)
 >
 > - SEC-09: prueba determinista `test_offline_location_sync_waits_for_sharing_revocation`; verifica que una sincronización que espera detrás de la revocación no persiste ubicación ni idempotencia.
