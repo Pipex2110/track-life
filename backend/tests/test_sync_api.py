@@ -227,3 +227,33 @@ def test_direct_location_endpoint_rejects_expired_gps(client, db_session, user_f
     assert response.status_code == 422
     assert "retención GPS" in response.json()["detail"]
     assert db_session.query(models.Location).filter_by(user_id=user.id).count() == 0
+
+def test_trip_list_hides_expired_coordinates_but_keeps_metrics(client, db_session, user_factory, auth_headers):
+    user = user_factory()
+    expired_start_ms = int((datetime.now(timezone.utc) - timedelta(days=120)).timestamp() * 1000)
+    db_session.add(models.TripSummary(
+        user_id=user.id,
+        client_trip_id="legacy-expired-trip",
+        start_time_ms=expired_start_ms,
+        end_time_ms=expired_start_ms + 600_000,
+        distance_meters=5200.0,
+        duration_seconds=600,
+        average_speed_kmh=31.2,
+        max_speed_kmh=58.0,
+        start_latitude=9.9,
+        start_longitude=-84.1,
+        end_latitude=9.8,
+        end_longitude=-84.2,
+    ))
+    db_session.commit()
+
+    response = client.get("/trips/me", headers=auth_headers(user))
+
+    assert response.status_code == 200
+    trip = next(item for item in response.json() if item["client_trip_id"] == "legacy-expired-trip")
+    assert trip["distance_meters"] == 5200.0
+    assert trip["duration_seconds"] == 600
+    assert trip["average_speed_kmh"] == 31.2
+    assert trip["max_speed_kmh"] == 58.0
+    assert trip["start_latitude"] is None and trip["start_longitude"] is None
+    assert trip["end_latitude"] is None and trip["end_longitude"] is None
