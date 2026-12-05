@@ -1,3 +1,19 @@
+> ## Estado vigente — CI #356 y auditoría de seguridad (2026-12-04)
+>
+> **Esta sección prevalece sobre snapshots históricos anteriores.**
+>
+> - Rama: `import/0.32.19-dev-integrated`. HEAD de código validado: `d265738c4ad8d901efb2bc9c79346643a54ed5f3`.
+> - [CI #356 PR](https://github.com/Pipex2110/track-life/actions/runs/47463626733): **SUCCESS, 4/4 jobs**. Android unit/Lint/build debug/build instrumentado/smoke API 35: SUCCESS. Backend SQLite: 82 passed, 4 skipped. PostgreSQL 16/Alembic: 86 passed. Guard Release positivo/negativo: SUCCESS.
+> - CI #355 del mismo SHA falló únicamente al descargar una dependencia de Robolectric desde Maven Central (HTTP 429). #356 validó Android completamente; el incidente se registra como transitorio externo.
+> - Auditoría H-05 adicional: rechazo de GPS vencido en `POST /locations`; filtrado de coordenadas vencidas en `GET /trips/me` y `GET /circles/{circle_id}/members/locations` incluso antes del mantenimiento periódico.
+> - Auditoría realtime: eliminar un círculo cierra sus sockets; eliminar una cuenta revoca sus conexiones WebSocket antes del evento de salida. Pruebas de regresión añadidas.
+> - H-05: cerrado en código y CI; no implica prueba de purga real en producción ni pruebas físicas Android.
+> - H-04: fencing/concurrencia PostgreSQL y adaptadores mock validados. SMTP real congelado por decisión del propietario; FCM real pendiente de staging y autorización expresa.
+> - H-01 sigue limitado a un solo proceso/instancia. H-02 requiere configuración real de staging. H-03 requiere prueba física de backup/restore/transferencia en Android 10/14/16.
+> - PR #3 permanece draft y sin fusionar; `main` intacta. No se generó ni publicó APK/AAB Release; no existe aprobación de producción.
+>
+> ---
+>
 > ## Estado vigente — validación CI y corrección H-05 (2026-12-05)
 >
 > **Esta sección prevalece sobre los snapshots históricos.**
