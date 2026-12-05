@@ -1,3 +1,18 @@
+> ## Estado vigente — SEC-09 a SEC-11 y evidencia CI (2026-12-05)
+>
+> **Esta sección prevalece sobre snapshots históricos anteriores.**
+>
+> - Rama: `import/0.32.19-dev-integrated`; HEAD documental al registrar este estado: `749d8aaf1a40cd7f57aae1385914acf33a4137e6`. PR #3 sigue draft y abierto hacia `develop`; no fusionado. `main` intacta.
+> - SEC-09: la sincronización GPS offline y la revocación de consentimiento comparten el bloqueo por usuario; se revalida el consentimiento dentro del bloqueo y se confirman ubicación + idempotencia en la misma transacción. Prueba determinista de carrera.
+> - SEC-10: prueba de integración PostgreSQL para dos consumos simultáneos de una invitación; exactamente uno crea membresía. Pruebas de eliminación de cuenta ampliadas para limpieza de membresías, GPS, operaciones sync, tokens FCM y refresh sessions; el propietario no puede borrar su cuenta mientras conserva círculos.
+> - SEC-11: OutboxSyncWorker requiere un subject de cuenta no vacío antes de consultar la outbox. Si falta, no transmite ni borra operaciones; prueba unitaria para null, vacío, whitespace y válido. Commits: código `3bd9fc7a1f73979cefa820c12609eb71f47dc2b8`, test `d8c29bfb5808d3f4bbbc1dfa05fec7144e85c57d`.
+> - CI: backend, PostgreSQL + Alembic y guard Release aprobaron en los runs recientes. Un intento Android falló al descargar una dependencia por HTTP 429 de Maven Central; otros intentos estaban en ejecución. No se declara 4/4 aprobado para el HEAD documental.
+> - Evidencia: [47479803733](https://github.com/Pipex2110/track-life/actions/runs/47479803733), [47479808117](https://github.com/Pipex2110/track-life/actions/runs/47479808117), [47479820656](https://github.com/Pipex2110/track-life/actions/runs/47479820656), [47479824551](https://github.com/Pipex2110/track-life/actions/runs/47479824551).
+> - Riesgos/pendientes: locks de consentimiento process-local; multiinstancia requiere coordinación distribuida. H-04 FCM real pendiente de staging/autorización y SMTP congelado. H-05 cerrado funcionalmente, pruebas físicas/operación pendientes. H-01 single-process; H-02 infraestructura real pendiente; H-03 backup/restore físico pendiente.
+> - No Release, APK/AAB oficial, merge ni publicación.
+>
+> ---
+>
 > ## Estado vigente — auditoría de privacidad y concurrencia (2026-12-04/05)
 >
 > **Esta sección prevalece sobre snapshots históricos anteriores.**
