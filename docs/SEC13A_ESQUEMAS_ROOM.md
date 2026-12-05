@@ -56,3 +56,8 @@ En el run [47484445565](https://github.com/Pipex2110/track-life/actions/runs/474
 ## Endurecimiento del guard de esquema
 
 El paso CI ya no se limita a comprobar que el archivo sea JSON sintácticamente válido: verifica que exista el objeto `database`, que `database.version` sea exactamente 6, que `identityHash` esté presente y que la lista de entidades no esté vacía. Así se evita aceptar un JSON ajeno o un snapshot incompleto como evidencia de exportación Room. Esta validación se introdujo en `5d61a4d`; su resultado queda pendiente de la ejecución CI asociada.
+
+
+## Conservación temprana del artefacto
+
+El artefacto `room-schema-snapshots` se carga inmediatamente después de validar el esquema y antes de Lint, compilaciones y emulador. De este modo, un fallo posterior de la job Android no elimina la evidencia del esquema ya generado. La carga utiliza el patrón recursivo `app/schemas/**/*.json`; la presencia del artefacto y su contenido se verificarán en la siguiente ejecución del workflow.
