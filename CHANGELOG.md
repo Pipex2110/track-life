@@ -1,4 +1,5 @@
 ## Unreleased — corrección exportación Room con plugin oficial (2026-12-05)
+- CI: el artefacto de esquemas Room ahora recoge JSON de forma recursiva bajo `app/schemas`, alineado con la salida jerárquica del plugin; el guard Release registra diagnóstico Gradle `--info` para distinguir fallos de resolución de plugins de fallos reales de configuración.
 - La primera CI confirmó que KSP ejecutaba Room y generaba implementaciones, pero no exportaba JSON con la configuración directa anterior.
 - Se adopta Room Gradle Plugin 2.6.1 y `room.schemaDirectory("$projectDir/schemas")`, con salida de esquema declarada y gestionada por Gradle.
 - La verificación CI busca el esquema v6 dentro de la estructura real de salida y valida el JSON; queda pendiente demostrarlo en CI.
