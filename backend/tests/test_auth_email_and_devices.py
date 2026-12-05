@@ -102,9 +102,15 @@ def test_refresh_token_rotates_and_cannot_be_reused(client, db_session, user_fac
     user = user_factory()
     initial = main.token_pair(user.id, db_session)
 
+    # The access JWT belongs to the old refresh-session row and must stop working
+    # as soon as rotation revokes that row.
+    old_access = {"Authorization": f"Bearer {initial['access_token']}"}
+    assert client.get("/users/me", headers=old_access).status_code == 200
+
     rotated = client.post("/auth/refresh", json={"refresh_token": initial["refresh_token"]})
     assert rotated.status_code == 200
     assert rotated.json()["refresh_token"] != initial["refresh_token"]
+    assert client.get("/users/me", headers=old_access).status_code == 401
 
     replay = client.post("/auth/refresh", json={"refresh_token": initial["refresh_token"]})
     assert replay.status_code == 401
