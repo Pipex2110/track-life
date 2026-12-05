@@ -7,9 +7,9 @@
 ## Cambios introducidos
 
 - `LifeTrackDatabase` pasa a declarar `exportSchema = true`.
-- KSP recibe `room.schemaLocation` y debe generar `app/schemas/6.json`.
-- El CI ejecuta una comprobación de existencia y validez JSON después de las pruebas unitarias Android.
-- El CI conserva `app/schemas/*.json` como artefacto para inspección y posterior incorporación controlada al repositorio.
+- Room Gradle Plugin 2.6.1 recibe `schemaDirectory("$projectDir/schemas")` y coordina la salida de esquemas de Room/KSP bajo `app/schemas`.
+- El CI busca recursivamente `6.json` y comprueba que sea JSON válido después de las pruebas unitarias Android.
+- El CI conserva recursivamente `app/schemas/**/*.json` como artefacto para inspección y posterior incorporación controlada al repositorio.
 
 ## Por qué es una etapa previa obligatoria
 
@@ -41,3 +41,8 @@ No se ha modificado ninguna entidad, DAO ni migración de Room. No se ha copiado
 
 ## Ajuste tras la primera ejecución CI
 La primera ejecución confirmó que KSP procesaba las entidades y generaba implementaciones DAO, pero no produjo ningún JSON de esquema con la configuración directa anterior. Se migra la configuración al Room Gradle Plugin 2.6.1, recomendado por Android para declarar la carpeta como salida de compilación reproducible/cacheable. La verificación CI localiza el archivo v6 dentro de la estructura de carpetas administrada por el plugin; no presupone que quede directamente en la raíz de `app/schemas`. El cambio solo se considera validado cuando CI encuentre y valide el JSON real.
+
+
+## Evidencia de ejecución — 2026-12-05
+
+En el run [47484073663](https://github.com/Pipex2110/track-life/actions/runs/47484073663), las pruebas unitarias Android finalizaron correctamente y el paso `Verify Room schema export` también terminó en SUCCESS. Esto confirma que el control recursivo encontró un `6.json` generado durante el build y que su contenido pasó la validación JSON. El run global continuaba en ejecución al registrar esta nota; lint, construcción y smoke instrumentado todavía no deben marcarse como aprobados. La carga del artefacto de esa ejecución usaba el patrón antiguo no recursivo y no garantizó conservar el snapshot; el patrón de carga se corrigió en el commit `ed9793f` y queda pendiente verificarlo en una ejecución posterior.
