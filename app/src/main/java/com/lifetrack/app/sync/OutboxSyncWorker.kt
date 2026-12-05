@@ -47,7 +47,11 @@ class OutboxSyncWorker(
                 return@withContext Result.success()
             }
 
-            val api = LifeTrackApi(BuildConfig.API_BASE_URL) { sessions.read()?.first }
+            var activeAccessToken = session.first
+            var activeRefreshToken = session.second
+            // Bind this work attempt to its initial account snapshot. A later login must
+            // not change the Authorization header of an already-running worker.
+            val api = LifeTrackApi(BuildConfig.API_BASE_URL) { activeAccessToken }
             val payload = JSONArray()
             batch.forEach { operation ->
                 payload.put(
@@ -62,23 +66,35 @@ class OutboxSyncWorker(
                 api.sync(payload)
             } catch (firstError: Exception) {
                 if (firstError.isUnauthorized()) {
-                    val currentRefresh = sessions.read()?.second
-                    if (!currentRefresh.isNullOrBlank()) {
+                    if (!SessionStore.matchesSession(sessions.read(), activeAccessToken, activeRefreshToken)) {
+                        // Another login/logout owns the current session. Leave this account's
+                        // queue untouched; a future login for that account can resume it.
+                        return@withContext Result.success()
+                    }
+                    if (activeRefreshToken.isNotBlank()) {
                         try {
-                            val refreshed = api.refresh(currentRefresh)
-                            sessions.save(refreshed.getString("access_token"), refreshed.getString("refresh_token"))
+                            val refreshed = api.refresh(activeRefreshToken)
+                            val nextAccess = refreshed.getString("access_token")
+                            val nextRefresh = refreshed.getString("refresh_token")
+                            if (com.lifetrack.app.account.AccessTokenClaims.userId(nextAccess) != accountId ||
+                                !sessions.saveIfCurrent(activeAccessToken, activeRefreshToken, nextAccess, nextRefresh)
+                            ) {
+                                return@withContext Result.success()
+                            }
+                            activeAccessToken = nextAccess
+                            activeRefreshToken = nextRefresh
                             api.sync(payload)
                         } catch (refreshError: Exception) {
                             if (refreshError.isUnauthorized()) {
-                                // Expired/revoked credentials: preserve pending rows until next login.
-                                sessions.clear()
+                                // Clear only the credentials used by this failed refresh.
+                                sessions.clearIfCurrent(activeAccessToken, activeRefreshToken)
                                 return@withContext Result.success()
                             }
                             // Transient refresh failure: keep rows and retry with backoff.
                             return@withContext Result.retry()
                         }
                     } else {
-                        sessions.clear()
+                        sessions.clearIfCurrent(activeAccessToken, activeRefreshToken)
                         return@withContext Result.success()
                     }
                 } else {
