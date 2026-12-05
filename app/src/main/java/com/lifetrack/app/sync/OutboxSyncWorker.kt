@@ -15,9 +15,14 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 private const val MAX_RETRYABLE_ATTEMPTS = 10
+internal const val OUTBOX_INPUT_ACCOUNT_ID = "account_id"
 
 /** Never upload legacy/unowned outbox rows without a verified local account subject. */
 internal fun hasAuthenticatedSyncAccount(accountId: String?): Boolean = !accountId.isNullOrBlank()
+
+/** Periodic work has no expected subject; one-shot work must match its scheduling account. */
+internal fun isScheduledSyncAccountCurrent(expectedAccountId: String?, activeAccountId: String): Boolean =
+    expectedAccountId == null || (expectedAccountId.isNotBlank() && expectedAccountId == activeAccountId)
 
 /** Sends durable outbox operations in bounded batches; accepted rows are deleted only after server ACK. */
 class OutboxSyncWorker(
@@ -32,6 +37,11 @@ class OutboxSyncWorker(
         // preserve the queue and wait for a valid account session rather than risk cross-account upload.
         if (!hasAuthenticatedSyncAccount(accountId)) return@withContext Result.success()
         val authenticatedAccountId = accountId ?: return@withContext Result.success()
+        val scheduledAccountId = inputData.getString(OUTBOX_INPUT_ACCOUNT_ID)
+        if (!isScheduledSyncAccountCurrent(scheduledAccountId, authenticatedAccountId)) {
+            // A delayed one-shot from account A must never be reinterpreted as account B work.
+            return@withContext Result.success()
+        }
         val db = AccountDatabaseProvider.forAccount(applicationContext, authenticatedAccountId)
 
         try {
@@ -41,7 +51,7 @@ class OutboxSyncWorker(
             val batch = dao.pending(authenticatedAccountId, 50)
             if (batch.isEmpty()) {
                 try {
-                    TripReconciliationWorker.runNow(applicationContext)
+                    TripReconciliationWorker.runNow(applicationContext, authenticatedAccountId)
                 } catch (_: Exception) {
                     // Reconciliation is best-effort; the outbox remains healthy.
                 }
@@ -143,7 +153,7 @@ class OutboxSyncWorker(
                 Result.retry()
             } else {
                 try {
-                    TripReconciliationWorker.runNow(applicationContext)
+                    TripReconciliationWorker.runNow(applicationContext, authenticatedAccountId)
                 } catch (_: Exception) {
                     // Trip reconciliation can be retried independently.
                 }

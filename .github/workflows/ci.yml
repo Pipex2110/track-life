@@ -230,6 +230,8 @@ jobs:
         with:
           name: android-test-reports
           path: |
+            app/build/outputs/androidTest-results/connected/**/*.xml
+            app/build/reports/androidTests/connected/**
             app/build/test-results/**/*.xml
             app/build/reports/tests/**
             app/build/reports/lint-results-debug.html

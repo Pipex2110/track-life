@@ -155,12 +155,12 @@ class MainActivity : ComponentActivity() {
         val accountId = session?.first?.let { AccessTokenClaims.userId(it) }?.takeIf { it.isNotBlank() }
         // A malformed/unverifiable session must never fall back to the unowned legacy store.
         val localScopeId = when {
-            session == null -> null
+            session == null -> AccountDatabaseProvider.GUEST_SCOPE_ID
             accountId != null -> accountId
             else -> "unidentified-session"
         }
-        db = localScopeId?.let { AccountDatabaseProvider.forAccount(this, it) }
-            ?: AccountDatabaseProvider.legacy(this)
+        db = if (session == null) AccountDatabaseProvider.guest(this)
+            else AccountDatabaseProvider.forAccount(this, localScopeId)
         stateStore = ActivityStateStore(this, localScopeId)
         accountRepository = AccountRepository(this, BuildConfig.API_BASE_URL)
         requestSosNotificationPermissionIfNeeded()

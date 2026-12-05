@@ -1,7 +1,7 @@
 # ADR SEC-13 — Aislamiento de persistencia local por cuenta
 
 **Fecha:** 2026-12-05  
-**Estado:** PROPUESTA TÉCNICA — no implementada ni aprobada como política de migración  
+**Estado:** DECISIÓN DE IMPLEMENTACIÓN APROBADA — legacy permanece aislado; su importación/eliminación requiere decisión separada  
 **Rama de referencia:** `import/0.32.19-dev-integrated`  
 **Hallazgo relacionado:** [Auditoría SEC-13](AUDITORIA_SEC13_AISLAMIENTO_LOCAL.md)
 
@@ -240,3 +240,16 @@ Revisión estática adicional realizada contra el árbol de la rama de integraci
 El snapshot generado en CI fue recuperado e inspeccionado. Confirma seis entidades y cero claves foráneas declaradas. En particular, `location_samples.tripId` es una columna nullable sin FK; la integridad muestra→viaje es lógica y debe verificarse mediante pruebas y validación de datos, no suponerse garantizada por SQLite.
 
 La exportación actual está configurada con Room Gradle Plugin 2.6.1 y `exportSchema = true`. El JSON v6 ya está versionado. Esta evidencia actualiza los apartados anteriores que indicaban que el schema export estaba desactivado. No existen todavía fixtures históricos verificables para 1–5, ni pruebas instrumentadas completas de migración; por eso SEC-13A y SEC-13 continúan abiertos.
+
+
+## 14. Implementación inicial — 2026-12-05
+
+La decisión arquitectónica de DB por cuenta se implementó en la rama de integración:
+- `AccountDatabaseProvider` crea una DB por subject autenticado con nombre SHA-256.
+- La DB original `lifetrack.db` permanece en cuarentena como almacén legacy no atribuido; la UI signed-out usa una DB guest nueva. No se migra ni elimina el legacy.
+- DataStore, caché de compartición, AccountRepository, Outbox, reconciliación y retención fueron adaptados al ámbito de cuenta. Los trabajos one-shot transportan y verifican el subject programador.
+- MainActivity recrea el ámbito al cambiar sesión y detiene el servicio del ámbito anterior.
+- TrackingService captura subject y no cambia de propietario durante su vida.
+- Backup excluye DB, estado DataStore y caché de compartición.
+
+La validación automática instrumentada se añadió para A→B→A y migraciones SQL desde 1–5. **Los fixtures de migración son reconstruidos desde el contrato de SQL, no exports históricos de Room**; se mantienen pendientes los JSON originales 1–5. El CI del commit `afec8a1` está pendiente de resultado. SEC-13 no se cierra hasta que la ejecución sea verde y la auditoría de worker tardío/cambio de cuenta se complete.

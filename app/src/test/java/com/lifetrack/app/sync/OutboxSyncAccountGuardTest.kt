@@ -14,4 +14,11 @@ class OutboxSyncAccountGuardTest {
     @Test fun acceptsAResolvedAccountSubject() {
         assertTrue(hasAuthenticatedSyncAccount("42"))
     }
+
+    @Test fun delayedOneShotWorkCannotSwitchToAnotherSignedInAccount() {
+        assertTrue(isScheduledSyncAccountCurrent("A", "A"))
+        assertFalse(isScheduledSyncAccountCurrent("A", "B"))
+        assertFalse(isScheduledSyncAccountCurrent("", "B"))
+        assertTrue(isScheduledSyncAccountCurrent(null, "B")) // periodic work resolves at execution time
+    }
 }

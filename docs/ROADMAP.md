@@ -11,8 +11,8 @@ Este plan ordena el trabajo por dependencias, riesgo, seguridad y calidad. No re
 
 - SEC-09 a SEC-11: correcciones de consentimiento offline, invitaciones concurrentes, eliminación de cuenta y outbox sin sujeto válido documentadas.
 - SEC-12: mutaciones de sesión compare-and-set incorporadas en SessionStore, AccountRepository, Outbox y SOS ACK. CI y pruebas de integración de carreras pendientes.
-- SEC-13: hallazgo ampliado y documentado en [Auditoría SEC-13](AUDITORIA_SEC13_AISLAMIENTO_LOCAL.md). El aislamiento pendiente incluye viajes/GPS, alertas, historial, lugares frecuentes y DataStore global; requiere migración legacy segura y pruebas A→B→A. No aprobar cambio de cuenta multiusuario en un mismo dispositivo hasta resolverlo.
-- SEC-13A: Room Gradle Plugin 2.6.1 ya genera el esquema v6; el snapshot auténtico se recuperó del artefacto CI y se versionó en `app/schemas/com.lifetrack.app.data.LifeTrackDatabase/6.json`. La inspección confirma seis entidades y ninguna FK declarada; `location_samples.tripId` es referencia lógica nullable. Fixtures históricos 1–5 y pruebas instrumentadas de migración siguen pendientes. No se modificaron entidades ni migraciones. Ver [SEC-13A](SEC13A_ESQUEMAS_ROOM.md).
+- SEC-13: proveedor Room por subject, DB guest signed-out, legacy en cuarentena, DataStore namespaced, workers one-shot account-bound, retención multi-DB y backup exclusions incorporados; CI instrumentado del HEAD pendiente.
+- SEC-13A: snapshot Room v6 auténtico versionado; prueba de migración 1–5 añadida con fixtures SQL reconstruidos desde el contrato. Los JSON Room históricos 1–5 no están disponibles y no se han inventado. Ver [SEC-13A](SEC13A_ESQUEMAS_ROOM.md).
 - CI ahora evita duplicar eventos push + pull_request en ramas de trabajo con PR; los PR se validan contra `develop`/`main` y los pushes directos se validan en ramas protegidas. Los runs completados conservan evidencia y los supersedidos se cancelan. La validación del cambio de workflow y del HEAD actual queda pendiente.
 - H-01 single-process; H-02 infraestructura real HTTPS/Maps/Firebase pendiente; H-03 backup/restore físico pendiente; H-04 FCM real pendiente de staging/autorización y SMTP congelado; H-05 cerrado funcionalmente con pruebas físicas/operación pendientes.
 - No generar APK/AAB oficial ni publicar hasta completar auditorías, infraestructura, aceptación y pruebas físicas.
@@ -166,17 +166,17 @@ Life Track no se considera terminado por compilar o generar un APK. Se requiere 
 
 ## 5. Seguimiento
 Consultar [Estado maestro](ESTADO_MAESTRO_PROYECTO_LIFE_TRACK.md), [Plan de pruebas](PRUEBAS.md), [Decisiones](DECISIONES.md), [Auditoría técnica](AUDITORIA_TECNICA_0.32.19.md) y expedientes en `releases/`. Una tarea se cierra solo con commit identificable, pruebas pertinentes ejecutadas, revisión de impactos, documentación actualizada y riesgos residuales registrados.
-- Diseño SEC-13 ampliado en [ADR de aislamiento por cuenta](ADR_SEC13_AISLAMIENTO_POR_CUENTA.md): propuesta de DB por cuenta, DataStore namespaced, workers account-bound y preservación del almacén legacy. **Es una propuesta, no una implementación ni una política aprobada de importación legacy.**
-### SEC-13 — Aislamiento local por cuenta (ABIERTO / BLOQUEANTE)
+- ADR SEC-13: decisión de DB por cuenta implementada; legacy en cuarentena y sin importación automática. La política de recuperación/importación legacy permanece pendiente.
+### SEC-13 — Aislamiento local por cuenta (IMPLEMENTACIÓN EN VALIDACIÓN / BLOQUEANTE PARA CIERRE)
 
 **No habilitar cambio de cuenta en el mismo dispositivo hasta cerrar todas las etapas.** El inventario confirmado cubre Room v6, DataStore, SharedPreferences, collectors Compose, tracking, realtime y workers.
 
-- [ ] SEC-13A: habilitar exportación/versionado de schemas Room y fixtures de migración 1–6.
-- [ ] SEC-13B: proveedor central de DB/DataStore por subject autenticado; DB actual preservada como legacy en cuarentena.
-- [ ] SEC-13C: AccountRepository y workers account-bound; retención multi-DB signed-out.
-- [ ] SEC-13D: TrackingService, MainActivity, Compose, mapas, estadísticas, alertas, lugares, cachés y realtime aislados.
-- [ ] SEC-13E: pruebas A→B→A, worker tardío, cierre/reinicio, migración con fallo, retención, exportación y backup/restore.
-- [ ] SEC-13F: auditoría final y habilitación controlada tras validar política legacy.
+- [x] SEC-13A parcial: snapshot Room v6 exportado y versionado; añadida prueba de migración 1–5 con fixtures SQL reconstruidos. Siguen faltando los JSON Room históricos 1–5 auténticos.
+- [x] SEC-13B implementado en código: AccountDatabaseProvider por subject, guest separado y legacy en cuarentena; DataStore namespaced.
+- [x] SEC-13C implementado en código: AccountRepository, Outbox y TripReconciliation account-bound; jobs one-shot verifican el subject programador; retención multi-DB.
+- [x] SEC-13D implementado en el núcleo local: MainActivity, TrackingService, alertas, lugares, GPS, viajes, cachés de compartición y backup exclusions por ámbito. La validación completa de realtime/collectors queda dentro de la auditoría final.
+- [ ] SEC-13E: CI instrumentado del HEAD; pruebas de worker tardío, cierre/reinicio, fallo de migración, retención y backup/restore físico.
+- [ ] SEC-13F: auditoría final y habilitación controlada; política explícita para recuperación/importación legacy sigue pendiente.
 
 **Restricciones:** no asignar legacy a la primera cuenta; no borrarlo ni importarlo automáticamente; no usar email/token como nombre de DB; no permitir que workers consulten la cuenta activa para reinterpretar su propietario; no declarar SEC-13 cerrado por compilación solamente.
 

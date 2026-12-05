@@ -119,8 +119,19 @@ La auditoría encontró que un refresh, logout, cambio de contraseña o registro
 
 **Estado:** corrección de código incorporada; pendiente de CI Android en el HEAD actual y de pruebas de integración deterministas con cambios de cuenta durante operaciones de red. La prueba unitaria de comparación de instantáneas no sustituye esas pruebas.
 
-## SEC-13 — Aislamiento de datos locales entre cuentas (bloqueante)
+## SEC-13 — Aislamiento de datos locales entre cuentas (IMPLEMENTACIÓN EN VALIDACIÓN)
 
-La auditoría ampliada confirma que el aislamiento pendiente excede viajes y GPS: Room usa un único archivo `lifetrack.db`; `TripEntity`, `LocationSample`, reglas e historial de alertas y lugares frecuentes se consultan desde tablas globales sin `accountId`. El DataStore `lifetrack_state` también es global y conserva actividad, tracking y viaje activo. La outbox sí tiene `accountId`, pero esto solo resuelve una parte del almacenamiento local.
+La auditoría inicial confirmó que Room y DataStore eran globales. En la rama de integración se incorporó separación por subject autenticado:
 
-**Estado: ABIERTO; no habilitar cambio de cuenta/multiusuario local como comportamiento aprobado.** Se documentó inventario, riesgos, estrategia y matriz de aceptación en [Auditoría SEC-13](AUDITORIA_SEC13_AISLAMIENTO_LOCAL.md). No se modificó el esquema ni se atribuyeron datos legacy a ninguna cuenta. La migración debe preservar el historial sin reasignarlo silenciosamente; requiere resolver su tratamiento antes de implementar.
+- `AccountDatabaseProvider` abre `lifetrack_account_<SHA-256(subject)>.db` por cuenta.
+- Las sesiones signed-out utilizan `lifetrack_guest.db`; el antiguo `lifetrack.db` queda en cuarentena y no se muestra en la UI.
+- `ActivityStateStore` y la caché de compartición usan namespace por subject.
+- `MainActivity` cambia de ámbito tras login/logout/cambio de contraseña/eliminación; una sesión malformada nunca cae al legacy.
+- `TrackingService` captura el subject inicial y detiene el tracking si cambia la sesión.
+- `AccountRepository`, Outbox y TripReconciliation usan la DB de la cuenta capturada. Los jobs one-shot llevan el subject programador y se descartan si ya no coincide.
+- `LocalRetentionWorker` recorre todas las bases existentes: cuentas, guest y legacy.
+- Backup excluye Room, DataStore de estado y caché de compartición tanto en cloud como en device transfer.
+
+**Estado:** implementación de código incorporada; pruebas instrumentadas y CI del HEAD actual pendientes de resultado. No cerrar SEC-13 hasta que CI confirme aislamiento A→B→A, migraciones, workers y smoke; después quedan pruebas físicas de backup/restore y cambio de cuenta en dispositivos.
+
+**Riesgo legacy:** la recuperación/importación de datos antiguos sigue sin política aprobada. El historial se conserva aislado y oculto; no se atribuye a la primera cuenta que inicie sesión.

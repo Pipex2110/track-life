@@ -1,3 +1,15 @@
+## Unreleased — aislamiento local SEC-13 y pruebas de migración (2026-12-05)
+- Añadido `AccountDatabaseProvider`: base Room por subject autenticado con nombre SHA-256; `lifetrack.db` queda preservada como legacy aislada, sin reasignación automática.
+- MainActivity cambia de ámbito al iniciar/cerrar sesión, cambio de contraseña o eliminación de cuenta; detiene el TrackingService del perfil anterior.
+- TrackingService queda ligado a la identidad inicial y se detiene si cambia la sesión.
+- AccountRepository, Outbox, TripReconciliation y LocalRetentionWorker usan bases por cuenta; la retención recorre legacy, guest y cuentas sin requerir login. Los jobs one-shot verifican el subject que los programó.
+- ActivityStateStore y caché de compartición namespaced por cuenta.
+- Backup excluye las bases Room, el DataStore de estado y la caché de compartición.
+- Añadidas pruebas instrumentadas A/B/legacy, aislamiento de GPS/viajes/alertas/lugares/outbox, DataStore y retorno A→B→A.
+- Añadida prueba instrumentada de migraciones 1–5 hacia v6 con fixtures SQL reconstruidos. No se presentan como snapshots Room históricos; los JSON 1–5 originales siguen pendientes.
+- CI del commit `afec8a1b2850cef091861563cd4b6579ed32f327` pendiente. No cerrar SEC-13 hasta validar Android, smoke instrumentado y auditoría final.
+- Corregido el arranque del emulador: la espera de `sys.boot_completed` se movió a un script Bash dedicado porque el runner separa las líneas del bloque `script`.
+
 ## Unreleased — revalidación de esquema y CI parcial (2026-12-05)
 - En el commit `178a5539ce502016b58bbddc3916c0f79cc9b344`, el run PR [47485712957](https://github.com/Pipex2110/track-life/actions/runs/47485712957) volvió a generar Room v6 y verificó igualdad semántica con el JSON versionado.
 - Artefacto `room-schema-snapshots` ID `15918532214`: ZIP SHA-256 `5b055e4418ecdaafb422c14cddfbb7d748fdf4ff2a494af34c2ad5e56949b771`; JSON extraído SHA-256 `84610fd258ce065bce6dc7eb454fdcc602ca61bdb4d15f7d12275ca63d83a496`.

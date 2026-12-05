@@ -1,3 +1,14 @@
+> ## Actualización — SEC-13 y pruebas de aislamiento/migración (2026-12-05)
+>
+> - Añadido `AccountDataIsolationInstrumentedTest`: comprueba que A, B y legacy usan bases distintas; valida GPS, viajes, alertas, lugares frecuentes, outbox, estado DataStore y retorno A→B→A.
+> - Añadido `RoomLegacyMigrationInstrumentedTest`: aplica las migraciones reales 1→2→3→4→5→6 sobre fixtures SQLite reconstruidos desde el SQL versionado; comprueba preservación de muestras/viajes, outbox SOS en cuarentena, alertas, lugares y ausencia de FK en `tripId`.
+> - Importante: estos fixtures son reconstrucciones de contrato, no snapshots Room históricos 1–5. Los JSON originales no están en el historial/archivos accesibles y no se han inventado.
+> - CI del commit `afec8a1` pendiente; no afirmar aún que las pruebas instrumentadas se ejecutaron.
+> - Los trabajos one-shot de outbox y reconciliación ahora transportan el subject programador y terminan sin operar si la sesión activa cambió. El trabajo periódico, sin subject fijo, usa la cuenta vigente al ejecutarse.
+> - El smoke anterior falló por el modo en que `android-emulator-runner` separa las líneas del script. Se movió la espera del emulador a `.github/scripts/wait-for-android-emulator.sh`; el siguiente CI debe demostrar su corrección.
+>
+> ---
+>
 > ## Actualización — concurrencia de sesión y aislamiento local (2026-12-05)
 >
 > - SessionStoreConcurrencyTest verifica que solo una instantánea exacta (access + refresh) se considera vigente; cambio de cuenta y rotación invalidan la instantánea anterior.

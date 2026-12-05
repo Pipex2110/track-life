@@ -9,6 +9,10 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.workDataOf
+import com.lifetrack.app.account.AccessTokenClaims
+import com.lifetrack.app.account.SessionStore
+import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 
 object SyncScheduler {
@@ -40,12 +44,20 @@ object SyncScheduler {
     }
 
     fun enqueueNow(context: Context) {
+        val appContext = context.applicationContext
+        val session = SessionStore(appContext).read() ?: return
+        val accountId = AccessTokenClaims.userId(session.first)?.takeIf { it.isNotBlank() } ?: return
+        val accountHash = MessageDigest.getInstance("SHA-256")
+            .digest(accountId.toByteArray())
+            .take(8)
+            .joinToString("") { "%02x".format(it) }
         val request = OneTimeWorkRequestBuilder<OutboxSyncWorker>()
+            .setInputData(workDataOf(OUTBOX_INPUT_ACCOUNT_ID to accountId))
             .setConstraints(constraints())
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
-        WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
-            IMMEDIATE_WORK, ExistingWorkPolicy.APPEND_OR_REPLACE, request
+        WorkManager.getInstance(appContext).enqueueUniqueWork(
+            "${IMMEDIATE_WORK}_$accountHash", ExistingWorkPolicy.APPEND_OR_REPLACE, request
         )
     }
 }

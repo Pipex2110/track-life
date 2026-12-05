@@ -15,6 +15,7 @@ abstract class LifeTrackDatabase : RoomDatabase() {
 
     companion object {
         const val NAME = "lifetrack.db"
+        const val GUEST_NAME = "lifetrack_guest.db"
 
         /**
          * Opens only the unowned legacy store. Authenticated code must use AccountDatabaseProvider.
@@ -24,7 +25,7 @@ abstract class LifeTrackDatabase : RoomDatabase() {
 
         /** Opens a validated database filename with every registered Room migration. */
         internal fun createNamed(context: Context, databaseName: String): LifeTrackDatabase {
-            require(databaseName == NAME || databaseName.matches(Regex("lifetrack_account_[a-f0-9]{64}\\.db"))) {
+            require(databaseName == NAME || databaseName == GUEST_NAME || databaseName.matches(Regex("lifetrack_account_[a-f0-9]{64}\\.db"))) {
                 "Unsupported Life Track database name"
             }
             return Room.databaseBuilder(

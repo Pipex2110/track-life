@@ -118,3 +118,25 @@ Hallazgos:
 - El snapshot generado se incorporó al repositorio en `app/schemas/com.lifetrack.app.data.LifeTrackDatabase/6.json`.
 
 Esta comprobación corrige la suposición de que la relación `tripId` estaba protegida por una FK. No demuestra que las bases históricas tengan datos íntegros ni sustituye fixtures de migración. No se modificaron datos, entidades ni migraciones de producción. SEC-13 permanece abierto.
+
+
+## 9. Implementación SEC-13 en la rama de integración — 2026-12-05
+
+**Commit de implementación inicial:** `3b5cf52a605ef2ca89a093b1fc46ad431595f1ec`  
+**Commit de corrección de nulabilidad:** `b75d5852aa1e9a599e7998273e4437483b8fd486`  
+**Commit de pruebas/backup/CI en validación:** `afec8a1b2850cef091861563cd4b6579ed32f327`.
+
+Cambios incorporados:
+- Base Room por subject autenticado con nombre derivado de SHA-256; base legacy `lifetrack.db` preservada en cuarentena; el ámbito signed-out utiliza `lifetrack_guest.db` y no ve el historial legacy.
+- DataStore namespaced por subject, sin migrar automáticamente las claves legacy.
+- MainActivity cambia el ámbito de DB al autenticar/desautenticar y fuerza la detención del servicio anterior.
+- TrackingService captura la identidad al crearse; si la sesión cambia, deja de registrar/publicar. La instancia Room es compartida por proceso para evitar que Activity cierre una DB aún usada por Service/Worker.
+- AccountRepository usa la DB capturada de la cuenta para SOS/outbox, logout y eliminación; logout descarta solo la cola de la cuenta cerrada.
+- Outbox y TripReconciliation usan DB por cuenta; los trabajos one-shot transportan el subject que los programó y se descartan si la sesión cambia antes de ejecutarse.
+- LocalRetentionWorker recorre todas las bases existentes sin requerir sesión.
+- Caché de consentimiento de compartición y estado de tracking separados por cuenta.
+- Backup excluye bases Room, DataStore de estado y SharedPreferences de caché de compartición tanto en cloud backup como device transfer.
+- Pruebas Android instrumentadas de aislamiento A/B/legacy, persistencia A→B→A y DataStore.
+- Prueba de migración 1–5 hacia v6 con fixtures SQL reconstruidos desde el contrato de migraciones.
+
+**Límites:** no se cambiaron entidades ni versión Room; el esquema productivo continúa en v6. Los fixtures SQL son reconstruidos y no equivalen a JSON Room históricos 1–5. Los snapshots originales no estaban presentes en el historial Git ni en los archivos accesibles. La CI del commit `afec8a1` aún debe validar compilación y ejecución; no se declara SEC-13 cerrado.

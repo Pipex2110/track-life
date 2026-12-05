@@ -85,7 +85,8 @@ class RoomLegacyMigrationInstrumentedTest {
                 assertEquals(if (sourceVersion < 5) 2L else 3L, scalar(db, "SELECT COUNT(*) FROM alert_rules"))
                 assertEquals(if (sourceVersion < 5) 0L else 1L, scalar(db, "SELECT COUNT(*) FROM alert_history"))
                 assertEquals(if (sourceVersion < 5) 0L else 1L, scalar(db, "SELECT COUNT(*) FROM frequent_places"))
-                assertEquals(0L, scalar(db, "SELECT COUNT(*) FROM pragma_foreign_key_list('location_samples')"))
+                val foreignKeyCount = db.query("PRAGMA foreign_key_list('location_samples')").use { it.count.toLong() }
+                assertEquals(0L, foreignKeyCount)
                 assertTrue("v6 must expose the nullable accountId column", hasColumn(db, "sync_operations", "accountId"))
             } finally {
                 helper.close()

@@ -1,10 +1,10 @@
-## Estado verificado — sesión y aislamiento de cuentas (2026-12-05)
+## Estado verificado — aislamiento local por cuenta (2026-12-05)
 
-- SEC-12: protección compare-and-set para refresh/logout/cambio de contraseña/eliminación; workers fijan credenciales a la sesión original. Pruebas de integración de carreras aún pendientes.
-- SEC-13: riesgo abierto. Historial local de viajes y GPS en Room no está particionado por cuenta; requiere migración y pruebas A→B→A antes de habilitar uso multiusuario en un dispositivo.
-- SEC-09 a SEC-11 continúan documentados en seguridad, changelog y estado maestro.
-- No declarar el HEAD aprobado hasta que CI complete Android, backend, PostgreSQL y Release guard.
-- PR #3 sigue draft; sin merge, sin Release ni APK/AAB oficial.
+- SEC-13: implementación inicial en la rama de integración. Room usa una base independiente por subject autenticado; el almacén histórico `lifetrack.db` permanece en cuarentena y no se muestra al cerrar sesión; el usuario signed-out utiliza una base guest nueva. No hay asignación ni borrado automático.
+- ActivityStateStore y caché de compartición usan namespace por cuenta; los trabajos one-shot llevan el subject que los programó y descartan ejecuciones obsoletas tras un cambio de cuenta; MainActivity, TrackingService, AccountRepository, Outbox, reconciliación y retención utilizan el ámbito de base correspondiente.
+- Se añadieron pruebas instrumentadas A→B→A y fixtures SQL de migración desde versiones 1–5. Los fixtures SQL se reconstruyen desde el contrato de migraciones; no se presentan como exportaciones históricas Room.
+- El smoke instrumentado y el CI del nuevo HEAD siguen pendientes. La implementación no se declara aprobada hasta completar CI y revisión de fallos.
+- PR #3 permanece draft; sin merge, sin Release ni APK/AAB oficial.
 
 [Estado maestro](docs/ESTADO_MAESTRO_PROYECTO_LIFE_TRACK.md) · [Seguridad](docs/SEGURIDAD_PRIVACIDAD.md) · [Pruebas](docs/PRUEBAS.md) · [Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md)
 

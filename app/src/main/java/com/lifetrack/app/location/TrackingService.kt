@@ -170,7 +170,7 @@ class TrackingService : Service() {
             db = AccountDatabaseProvider.forAccount(this, initialAccountId)
         }
         val localScopeId = when {
-            initialSession == null -> null
+            initialSession == null -> AccountDatabaseProvider.GUEST_SCOPE_ID
             initialAccountId != null -> initialAccountId
             else -> "unidentified-session"
         }

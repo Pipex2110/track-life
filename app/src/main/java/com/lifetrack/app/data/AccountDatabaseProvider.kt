@@ -10,11 +10,15 @@ import java.security.MessageDigest
  * Room object and cannot close a database that another component is still using.
  */
 object AccountDatabaseProvider {
+    const val GUEST_SCOPE_ID = "__lifetrack_guest_local_scope__"
     private const val ACCOUNT_PREFIX = "lifetrack_account_"
     private val lock = Any()
     private val instances = mutableMapOf<String, LifeTrackDatabase>()
 
-    /** Opens the preserved, unowned legacy database only for a signed-out local session. */
+    /** New signed-out personal data goes to a fresh guest store, never to unowned legacy history. */
+    fun guest(context: Context): LifeTrackDatabase = getOrOpen(context, LifeTrackDatabase.GUEST_NAME)
+
+    /** Opens the preserved, unowned legacy database only for explicit recovery/maintenance. */
     fun legacy(context: Context): LifeTrackDatabase = getOrOpen(context, LifeTrackDatabase.NAME)
 
     fun forAccount(context: Context, accountId: String): LifeTrackDatabase {
@@ -25,7 +29,8 @@ object AccountDatabaseProvider {
     /** Opens existing stores only; retention never creates a database for a missing account. */
     fun existingDatabases(context: Context): List<LifeTrackDatabase> {
         val names = context.applicationContext.databaseList()
-            .filter { it == LifeTrackDatabase.NAME || (it.startsWith(ACCOUNT_PREFIX) && it.endsWith(".db")) }
+            .filter { it == LifeTrackDatabase.NAME || it == LifeTrackDatabase.GUEST_NAME ||
+                (it.startsWith(ACCOUNT_PREFIX) && it.endsWith(".db")) }
             .sorted()
         return names.map { getOrOpen(context, it) }
     }

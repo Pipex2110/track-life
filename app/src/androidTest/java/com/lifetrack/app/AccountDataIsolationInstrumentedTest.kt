@@ -44,15 +44,19 @@ class AccountDataIsolationInstrumentedTest {
         val databaseA = AccountDatabaseProvider.forAccount(context, accountA)
         val databaseB = AccountDatabaseProvider.forAccount(context, accountB)
         val legacyDatabase = AccountDatabaseProvider.legacy(context)
+        val guestDatabase = AccountDatabaseProvider.guest(context)
 
         assertTrue("Each account must have a distinct Room instance", databaseA !== databaseB)
         assertTrue("Account stores must never reuse the unowned legacy database", databaseA !== legacyDatabase && databaseB !== legacyDatabase)
+        assertTrue("Guest data must never reuse the quarantined legacy database", guestDatabase !== legacyDatabase)
+        assertTrue("Guest data must never reuse an authenticated account database", guestDatabase !== databaseA && guestDatabase !== databaseB)
         assertTrue("Database filenames must not expose the raw account identity",
             !AccountDatabaseProvider.accountDatabaseName(accountA).contains(accountA))
         val existingStores = AccountDatabaseProvider.existingDatabases(context)
         assertTrue(existingStores.contains(databaseA))
         assertTrue(existingStores.contains(databaseB))
         assertTrue(existingStores.contains(legacyDatabase))
+        assertTrue(existingStores.contains(guestDatabase))
         assertSame(databaseA, AccountDatabaseProvider.forAccount(context, accountA))
 
         databaseA.locationDao().insert(
@@ -88,32 +92,36 @@ class AccountDataIsolationInstrumentedTest {
             SyncOperationEntity("B-operation", "location", "{}", 2L, accountId = accountB)
         )
 
-        assertEquals(1_000L, databaseA.locationDao().latestSampleTimestamp())
-        assertEquals(2_000L, databaseB.locationDao().latestSampleTimestamp())
-        assertEquals(10.0, databaseA.locationDao().latestSample()!!.latitude, 0.0)
-        assertEquals(-10.0, databaseB.locationDao().latestSample()!!.latitude, 0.0)
-        assertEquals(null, databaseA.tripDao().activeTrip())
-        assertEquals(20L, databaseB.tripDao().activeTrip()!!.startTime)
-        assertEquals(1, databaseA.alertDao().enabledRules().size)
-        assertEquals(0, databaseB.alertDao().enabledRules().size)
-        assertEquals("A home", databaseA.frequentPlaceDao().findNear(10.0, 20.0)!!.name)
-        assertEquals(null, databaseB.frequentPlaceDao().findNear(10.0, 20.0))
-        assertEquals(listOf("A-operation"), databaseA.syncOperationDao().pending(accountA).map { it.operationId })
-        assertEquals(listOf("B-operation"), databaseB.syncOperationDao().pending(accountB).map { it.operationId })
+        assertEquals("A must retain its own latest GPS sample", 1_000L, databaseA.locationDao().latestSampleTimestamp() ?: -1L)
+        assertEquals("B must retain its own latest GPS sample", 2_000L, databaseB.locationDao().latestSampleTimestamp() ?: -1L)
+        assertEquals("A must not read B coordinates", 10.0, databaseA.locationDao().latestSample()!!.latitude, 0.0)
+        assertEquals("B must not read A coordinates", -10.0, databaseB.locationDao().latestSample()!!.latitude, 0.0)
+        assertEquals("Account A must retain its own active trip", 10L, databaseA.tripDao().activeTrip()!!.startTime)
+        assertEquals("Account B must see only its own active trip", 20L, databaseB.tripDao().activeTrip()!!.startTime)
+        assertEquals("A must retain its own alert rule", 1, databaseA.alertDao().enabledRules().size)
+        assertEquals("B must not see A's alert rule", 0, databaseB.alertDao().enabledRules().size)
+        assertEquals("A must retain its own frequent place", "A home", databaseA.frequentPlaceDao().findNear(10.0, 20.0)!!.name)
+        assertEquals("B must not see A's frequent place", null, databaseB.frequentPlaceDao().findNear(10.0, 20.0))
+        assertEquals("A outbox must contain only A operations", listOf("A-operation"), databaseA.syncOperationDao().pending(accountA).map { it.operationId })
+        assertEquals("B outbox must contain only B operations", listOf("B-operation"), databaseB.syncOperationDao().pending(accountB).map { it.operationId })
 
         // Switching A -> B -> A must reopen the same account store and retain A's history.
         assertSame(databaseA, AccountDatabaseProvider.forAccount(context, accountA))
-        assertEquals(1_000L, AccountDatabaseProvider.forAccount(context, accountA).locationDao().latestSampleTimestamp())
+        assertEquals("A→B→A must preserve A history", 1_000L, AccountDatabaseProvider.forAccount(context, accountA).locationDao().latestSampleTimestamp() ?: -1L)
     }
 
     @Test fun activityAndTrackingStateAreNamespacedByAccount() = runBlocking {
         val stateA = ActivityStateStore(context, accountA)
         val stateB = ActivityStateStore(context, accountB)
+        val guestState = ActivityStateStore(context, AccountDatabaseProvider.GUEST_SCOPE_ID)
 
         stateA.save(ActivityState.IN_VEHICLE)
         stateA.setTracking(true)
         stateA.saveActiveTripId(77L)
         stateB.save(ActivityState.ON_FOOT)
+        guestState.save(ActivityState.IN_VEHICLE)
+        guestState.setTracking(true)
+        guestState.saveActiveTripId(88L)
 
         assertEquals(ActivityState.IN_VEHICLE, stateA.load())
         assertTrue(stateA.isTracking())
@@ -122,5 +130,8 @@ class AccountDataIsolationInstrumentedTest {
         assertEquals(ActivityState.ON_FOOT, stateB.load())
         assertEquals(false, stateB.isTracking())
         assertEquals(null, stateB.activeTripId())
+        assertEquals(ActivityState.IN_VEHICLE, guestState.load())
+        assertTrue(guestState.isTracking())
+        assertEquals(88L, guestState.activeTripId() ?: -1L)
     }
 }

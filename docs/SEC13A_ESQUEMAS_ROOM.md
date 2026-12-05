@@ -1,6 +1,6 @@
 # SEC-13A — Exportación y validación de esquemas Room
 
-**Estado:** snapshot Room v6 generado por CI y versionado; fixtures históricos 1–5 pendientes  
+**Estado:** snapshot Room v6 generado y versionado; prueba de migración con fixtures SQL reconstruidos añadida; JSON históricos 1–5 aún no disponibles  
 **Versión Room actual:** 6  
 **Alcance:** solo preparación de esquema. No modifica datos de usuarios ni habilita aislamiento por cuenta.
 
@@ -94,3 +94,15 @@ El workflow se ajustó para ejecutar validación de PR contra `develop`/`main` y
 - El snapshot conserva versión 6, identityHash `a8a40c49f0495deec892af68b5d60f51` y las seis entidades documentadas. No declara claves foráneas; `location_samples.tripId` sigue siendo nullable y sin FK.
 - En el mismo run, backend, PostgreSQL + Alembic y Release configuration guard terminaron en SUCCESS. Android Lint estaba en ejecución al corte; build debug, APK de instrumentación, KVM y smoke instrumentado aún no habían comenzado. No se declara CI global aprobada.
 - SEC-13A continúa abierto hasta incorporar fixtures históricos verificables 1–5 y pruebas de migración/preservación de datos. No se modificó el esquema de producción.
+
+
+## Fixtures SQL de migración — 2026-12-05
+
+Se añadió `RoomLegacyMigrationInstrumentedTest`, que crea fixtures SQLite deterministas para las versiones 1–5 y aplica los objetos `Migration` de producción hasta v6. Se añadieron además pruebas de que el ámbito guest no comparte DB ni DataStore con cuentas autenticadas. Comprueba:
+- preservación de muestras GPS y referencias lógicas `tripId`;
+- conservación de viajes y columnas `clientTripId/syncStatus`;
+- cuarentena de filas SOS antiguas sin propietario (`FAILED`, intento incrementado), sin asignarlas a otra cuenta;
+- preservación de operaciones no SOS, alertas, historial y lugares;
+- presencia de `accountId` nullable y ausencia de FK en `location_samples.tripId`.
+
+**Advertencia de procedencia:** los fixtures se reconstruyen a partir del SQL de migraciones versionado; no son snapshots JSON históricos exportados por Room. No se inventaron archivos `1.json`–`5.json`. Para validar identidad Room histórica exacta todavía se necesitan esos snapshots originales o bases reales de cada versión. La prueba instrumentada añadida debe aprobar en CI antes de cerrar la cobertura de migración.
