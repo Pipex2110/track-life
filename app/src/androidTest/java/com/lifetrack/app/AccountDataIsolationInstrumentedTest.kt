@@ -52,11 +52,16 @@ class AccountDataIsolationInstrumentedTest {
         assertTrue("Guest data must never reuse an authenticated account database", guestDatabase !== databaseA && guestDatabase !== databaseB)
         assertTrue("Database filenames must not expose the raw account identity",
             !AccountDatabaseProvider.accountDatabaseName(accountA).contains(accountA))
+        // Room opens lazily; force each database file to exist before checking the catalogue.
+        databaseA.locationDao().latestSampleTimestamp()
+        databaseB.locationDao().latestSampleTimestamp()
+        legacyDatabase.locationDao().latestSampleTimestamp()
+        guestDatabase.locationDao().latestSampleTimestamp()
         val existingStores = AccountDatabaseProvider.existingDatabases(context)
-        assertTrue(existingStores.contains(databaseA))
-        assertTrue(existingStores.contains(databaseB))
-        assertTrue(existingStores.contains(legacyDatabase))
-        assertTrue(existingStores.contains(guestDatabase))
+        assertTrue("Retention catalogue must include account A", existingStores.contains(databaseA))
+        assertTrue("Retention catalogue must include account B", existingStores.contains(databaseB))
+        assertTrue("Retention catalogue must include legacy", existingStores.contains(legacyDatabase))
+        assertTrue("Retention catalogue must include guest", existingStores.contains(guestDatabase))
         assertSame(databaseA, AccountDatabaseProvider.forAccount(context, accountA))
 
         databaseA.locationDao().insert(

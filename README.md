@@ -3,7 +3,7 @@
 - SEC-13: implementación inicial en la rama de integración. Room usa una base independiente por subject autenticado; el almacén histórico `lifetrack.db` permanece en cuarentena y no se muestra al cerrar sesión; el usuario signed-out utiliza una base guest nueva. No hay asignación ni borrado automático.
 - ActivityStateStore y caché de compartición usan namespace por cuenta; los trabajos one-shot llevan el subject que los programó y descartan ejecuciones obsoletas tras un cambio de cuenta; MainActivity, TrackingService, AccountRepository, Outbox, reconciliación y retención utilizan el ámbito de base correspondiente.
 - Se añadieron pruebas instrumentadas A→B→A y fixtures SQL de migración desde versiones 1–5. Los fixtures SQL se reconstruyen desde el contrato de migraciones; no se presentan como exportaciones históricas Room.
-- El smoke instrumentado y el CI del nuevo HEAD siguen pendientes. La implementación no se declara aprobada hasta completar CI y revisión de fallos.
+- Run [47489657227](https://github.com/Pipex2110/track-life/actions/runs/47489657227): Android unit tests, Room export, Lint, debug y APK instrumentado pasaron; 11/12 pruebas instrumentadas pasaron. La única falla fue una aserción del catálogo de retención antes de forzar la apertura lazy de Room; se corrigió y el CI nuevo está pendiente.
 - PR #3 permanece draft; sin merge, sin Release ni APK/AAB oficial.
 
 [Estado maestro](docs/ESTADO_MAESTRO_PROYECTO_LIFE_TRACK.md) · [Seguridad](docs/SEGURIDAD_PRIVACIDAD.md) · [Pruebas](docs/PRUEBAS.md) · [Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md)

@@ -140,3 +140,12 @@ Cambios incorporados:
 - Prueba de migración 1–5 hacia v6 con fixtures SQL reconstruidos desde el contrato de migraciones.
 
 **Límites:** no se cambiaron entidades ni versión Room; el esquema productivo continúa en v6. Los fixtures SQL son reconstruidos y no equivalen a JSON Room históricos 1–5. Los snapshots originales no estaban presentes en el historial Git ni en los archivos accesibles. La CI del commit `afec8a1` aún debe validar compilación y ejecución; no se declara SEC-13 cerrado.
+
+
+## 10. Evidencia CI intermedia — run 47489657227
+
+- Android unit tests, Room schema export, Android Lint, debug build y test APK: SUCCESS.
+- Backend, PostgreSQL + Alembic y Release configuration guard: SUCCESS.
+- Emulador API 35 arrancó correctamente y ejecutó 12 instrumented tests. 11 pasaron; RoomLegacyMigrationInstrumentedTest y AppLaunchSmokeTest pasaron.
+- Única falla: AccountDataIsolationInstrumentedTest comprobó el catálogo databaseList() antes de que Room abriera físicamente las DB (Room abre de forma lazy). No fue una mezcla de datos ni un fallo de migración. Se añadió apertura explícita de las cuatro bases antes de verificar el catálogo; nueva CI pendiente.
+- El artefacto android-test-reports conserva XML conectado y HTML de cada clase para que las siguientes auditorías no dependan solo del resumen del job.

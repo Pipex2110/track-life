@@ -7,7 +7,7 @@
 - Backup excluye las bases Room, el DataStore de estado y la caché de compartición.
 - Añadidas pruebas instrumentadas A/B/legacy, aislamiento de GPS/viajes/alertas/lugares/outbox, DataStore y retorno A→B→A.
 - Añadida prueba instrumentada de migraciones 1–5 hacia v6 con fixtures SQL reconstruidos. No se presentan como snapshots Room históricos; los JSON 1–5 originales siguen pendientes.
-- CI del commit `afec8a1b2850cef091861563cd4b6579ed32f327` pendiente. No cerrar SEC-13 hasta validar Android, smoke instrumentado y auditoría final.
+- Run [47489657227](https://github.com/Pipex2110/track-life/actions/runs/47489657227): unit tests Android, Room export, Lint, debug/test APK, backend, PostgreSQL y Release guard aprobaron. Smoke: 11/12 instrumentadas; migración 1–5→6 y launch smoke pasaron. Se corrigió el test del catálogo Room (apertura lazy antes de databaseList()); falta nueva ejecución verde. No cerrar SEC-13 hasta validar el nuevo smoke y auditoría final.
 - Corregido el arranque del emulador: la espera de `sys.boot_completed` se movió a un script Bash dedicado porque el runner separa las líneas del bloque `script`.
 
 ## Unreleased — revalidación de esquema y CI parcial (2026-12-05)

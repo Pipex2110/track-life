@@ -9,9 +9,15 @@ import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.workDataOf
 import java.util.concurrent.TimeUnit
+import java.security.MessageDigest
 
 object SosAcknowledgementScheduler {
     fun enqueue(context: Context, eventId: Long, recipientAccountId: String) {
+        if (eventId <= 0L || recipientAccountId.isBlank()) return
+        val accountHash = MessageDigest.getInstance("SHA-256")
+            .digest(recipientAccountId.toByteArray())
+            .take(8)
+            .joinToString("") { "%02x".format(it) }
         val request = OneTimeWorkRequestBuilder<SosAcknowledgementWorker>()
             .setInputData(workDataOf(
                 SosAcknowledgementWorker.KEY_EVENT_ID to eventId,
@@ -21,7 +27,7 @@ object SosAcknowledgementScheduler {
             .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
             .build()
         WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
-            "lifetrack_sos_ack_$eventId", ExistingWorkPolicy.KEEP, request
+            "lifetrack_sos_ack_${accountHash}_$eventId", ExistingWorkPolicy.KEEP, request
         )
     }
 }

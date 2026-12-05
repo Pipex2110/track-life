@@ -29,8 +29,11 @@ object AccountDatabaseProvider {
     /** Opens existing stores only; retention never creates a database for a missing account. */
     fun existingDatabases(context: Context): List<LifeTrackDatabase> {
         val names = context.applicationContext.databaseList()
-            .filter { it == LifeTrackDatabase.NAME || it == LifeTrackDatabase.GUEST_NAME ||
-                (it.startsWith(ACCOUNT_PREFIX) && it.endsWith(".db")) }
+            .filter {
+                it == LifeTrackDatabase.NAME ||
+                    it == LifeTrackDatabase.GUEST_NAME ||
+                    it.matches(Regex("lifetrack_account_[a-f0-9]{64}\\.db"))
+            }
             .sorted()
         return names.map { getOrOpen(context, it) }
     }

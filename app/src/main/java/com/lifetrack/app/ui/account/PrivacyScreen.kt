@@ -277,7 +277,7 @@ fun PrivacyAndDataPanel(repository: AccountRepository, onSignedOut: (String) -> 
             Text(
                 "Se dejará de compartir tu ubicación desde este teléfono. " +
                     (if (pendingCount > 0) "Hay $pendingCount operaciones sin enviar que se descartarán para que no se suban a otra cuenta. " else "") +
-                    "Tus viajes guardados en el teléfono se conservan."
+                    "Tus viajes guardados en el teléfono se conservan separados y no se mezclarán con otra cuenta."
             )
         },
         confirmButton = {
@@ -289,7 +289,11 @@ fun PrivacyAndDataPanel(repository: AccountRepository, onSignedOut: (String) -> 
                         repository.logout()
                         onSignedOut("Sesión cerrada.")
                     } catch (e: Exception) {
-                        message = "Error: ${e.userMessage("No se pudo cerrar la sesión")}"
+                        if (!repository.hasSession()) {
+                            onSignedOut("Sesión cerrada. La limpieza de la cola local requiere revisión; los datos permanecen aislados.")
+                        } else {
+                            message = "Error: ${e.userMessage("No se pudo cerrar la sesión")}"
+                        }
                     } finally {
                         busy = false
                     }
@@ -358,7 +362,11 @@ fun PrivacyAndDataPanel(repository: AccountRepository, onSignedOut: (String) -> 
                             repository.deleteAccount(password)
                             onSignedOut("Cuenta eliminada. Los datos del servidor se borraron.")
                         } catch (e: Exception) {
-                            message = "Error: ${e.userMessage("No se pudo eliminar la cuenta")}"
+                            if (!repository.hasSession()) {
+                                onSignedOut("Cuenta eliminada del servidor. La limpieza de la cola local requiere revisión; los datos permanecen aislados.")
+                            } else {
+                                message = "Error: ${e.userMessage("No se pudo eliminar la cuenta")}"
+                            }
                         } finally {
                             busy = false
                         }
