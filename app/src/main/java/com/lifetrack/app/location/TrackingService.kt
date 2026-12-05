@@ -33,6 +33,7 @@ import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.lifetrack.app.MainActivity
 import com.lifetrack.app.BuildConfig
+import com.lifetrack.app.account.AccessTokenClaims
 import com.lifetrack.app.account.LifeTrackApi
 import com.lifetrack.app.account.SessionStore
 import com.lifetrack.app.account.isUnauthorized
@@ -67,6 +68,8 @@ class TrackingService : Service() {
     private lateinit var stateStore: ActivityStateStore
     private lateinit var sessionStore: SessionStore
     private lateinit var api: LifeTrackApi
+    @Volatile private var activeAccountId: String? = null
+    @Volatile private var activeAccessToken: String? = null
     private var lastServerPublishAt = 0L
     private val classifier = ActivityClassifier()
     private val tripRecorder = TripRecorder()
@@ -117,6 +120,12 @@ class TrackingService : Service() {
             latestActivities = ActivityCache.activities
             scope.launch {
                 persistMutex.withLock {
+                    // A long-running foreground service must never continue recording or
+                    // publishing after logout or an account switch on this device.
+                    if (!isCurrentAccount()) {
+                        stopTracking()
+                        return@launch
+                    }
                     for (location in locations.sortedBy { it.time }) {
                         if (!isUsableLocation(location)) continue
                         if (location.time <= lastPersistedLocationTime) continue
@@ -153,7 +162,7 @@ class TrackingService : Service() {
         db = LifeTrackDatabase.create(this)
         stateStore = ActivityStateStore(this)
         sessionStore = SessionStore(this)
-        api = LifeTrackApi(BuildConfig.API_BASE_URL) { sessionStore.read()?.first }
+        api = LifeTrackApi(BuildConfig.API_BASE_URL) { activeAccessToken }
         createChannel()
         ContextCompat.registerReceiver(this, activityHintReceiver, IntentFilter(ACTION_ACTIVITY_HINT), ContextCompat.RECEIVER_NOT_EXPORTED)
         ContextCompat.registerReceiver(this, powerStateReceiver, IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED), ContextCompat.RECEIVER_EXPORTED)
@@ -184,6 +193,16 @@ class TrackingService : Service() {
 
     private suspend fun startTracking() {
         if (started) return
+        val session = sessionStore.read()
+        val accountId = session?.let { AccessTokenClaims.userId(it.first) }
+        if (session == null || accountId.isNullOrBlank()) {
+            stateStore.setTracking(false)
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
+            return
+        }
+        activeAccountId = accountId
+        activeAccessToken = session.first
         if (!hasLocationPermission()) {
             // START_STICKY may restart the service after Android revokes a permission.
             // Do not leave a foreground notification claiming tracking is active.
@@ -294,6 +313,15 @@ class TrackingService : Service() {
         }
     }
 
+    /** Updates the request token only while the service remains bound to its original account. */
+    private fun isCurrentAccount(): Boolean {
+        val expectedAccountId = activeAccountId ?: return false
+        val current = sessionStore.read() ?: return false
+        if (AccessTokenClaims.userId(current.first) != expectedAccountId) return false
+        activeAccessToken = current.first
+        return true
+    }
+
     private fun isPowerSaveEnabled(): Boolean =
         (getSystemService(POWER_SERVICE) as? PowerManager)?.isPowerSaveMode == true
 
@@ -358,7 +386,7 @@ class TrackingService : Service() {
     }
 
     private suspend fun enqueueRouteBatches(trip: TripEntity) {
-        val accountId = com.lifetrack.app.account.AccessTokenClaims.userId(sessionStore.read()?.first.orEmpty())
+        val accountId = activeAccountId
             ?: return // Keep route points local until an explicit account-bound sync can be created.
         val samples = db.locationDao().samplesForTrip(trip.id)
         if (samples.isEmpty()) return
@@ -370,6 +398,10 @@ class TrackingService : Service() {
     }
 
     private suspend fun publishLocationIfEnabled(location: android.location.Location, state: ActivityState) {
+        if (!isCurrentAccount()) {
+            stopTracking()
+            return
+        }
         val sharingEnabled = getSharedPreferences("lifetrack_sharing", MODE_PRIVATE)
             .getBoolean("sharing_enabled_any", false)
         if (!sharingEnabled || System.currentTimeMillis() - lastServerPublishAt < 30_000L) return
@@ -390,24 +422,36 @@ class TrackingService : Service() {
             lastServerPublishAt = System.currentTimeMillis()
         } catch (firstError: Exception) {
             var delivered = false
-            // A 401 may mean the short-lived access token expired. Rotate once, then retry.
-            if (firstError.isUnauthorized()) {
-                val refreshToken = sessionStore.read()?.second
-                if (!refreshToken.isNullOrBlank()) {
-                    delivered = runCatching {
-                        val refreshed = api.refresh(refreshToken)
-                        sessionStore.save(refreshed.getString("access_token"), refreshed.getString("refresh_token"))
-                        publish()
-                        lastServerPublishAt = System.currentTimeMillis()
-                        true
-                    }.getOrDefault(false)
+            // Rotate only the refresh token from this service's original account.
+            // A concurrent login must never be overwritten by this late response.
+            if (firstError.isUnauthorized() && isCurrentAccount()) {
+                val current = sessionStore.read()
+                if (current != null && current.second.isNotBlank()) {
+                    try {
+                        val refreshed = api.refresh(current.second)
+                        val nextAccess = refreshed.getString("access_token")
+                        val nextRefresh = refreshed.getString("refresh_token")
+                        if (AccessTokenClaims.userId(nextAccess) == activeAccountId &&
+                            sessionStore.saveIfCurrent(current.first, current.second, nextAccess, nextRefresh)
+                        ) {
+                            activeAccessToken = nextAccess
+                            if (isCurrentAccount()) {
+                                publish()
+                                lastServerPublishAt = System.currentTimeMillis()
+                                delivered = true
+                            }
+                        }
+                    } catch (refreshError: Exception) {
+                        if (refreshError.isUnauthorized()) {
+                            sessionStore.clearIfCurrent(current.first, current.second)
+                        }
+                    }
                 }
             }
-            if (!delivered) {
-                // Preserve only when the original account can be identified. Never create an
-                // unowned location upload that a later user could accidentally transmit.
-                val accountId = com.lifetrack.app.account.AccessTokenClaims.userId(sessionStore.read()?.first.orEmpty())
-                if (accountId != null) {
+            if (!delivered && isCurrentAccount()) {
+                // Persist only under the account that started this foreground service.
+                val accountId = activeAccountId
+                if (!accountId.isNullOrBlank()) {
                     db.syncOperationDao().enqueue(
                         SyncOperationFactory.locationSample(
                             latitude = location.latitude,
@@ -552,6 +596,8 @@ class TrackingService : Service() {
         transitionApiAvailable = false
         initialActivitySampleReceived = false
         started = false
+        activeAccountId = null
+        activeAccessToken = null
         appliedLocationProfile = null
         ActivityCache.activities = emptyList()
         stateStore.setTracking(false)
@@ -596,6 +642,9 @@ class TrackingService : Service() {
         runCatching { unregisterReceiver(activityHintReceiver) }
         runCatching { unregisterReceiver(powerStateReceiver) }
         started = false
+        activeAccountId = null
+        activeAccessToken = null
+        runCatching { stateStore.setTracking(false) }
         ActivityCache.activities = emptyList()
         scope.cancel()
         db.close()
