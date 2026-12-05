@@ -106,3 +106,21 @@ La prueba de eliminación de cuenta también verifica la eliminación explícita
 ## SEC-11 — Aislamiento de cuenta en la cola offline Android
 
 El trabajador de sincronización exige un sujeto de cuenta no vacío extraído del access token antes de consultar la outbox. Esto evita que una sesión malformada o sin `sub` seleccione filas heredadas con `accountId IS NULL` y las intente enviar bajo otra sesión. Ante un sujeto ausente, el worker termina sin transmitir ni borrar la cola; los registros quedan preservados hasta disponer de una sesión válida. La comprobación tiene una prueba unitaria para valores nulos, vacíos y válidos.
+
+
+## SEC-12 — Mutaciones de sesión seguras frente a cambios de cuenta
+
+La auditoría encontró que un refresh, logout, cambio de contraseña o registro FCM podía finalizar después de un cambio de cuenta y mutar la sesión que ya pertenecía a otra operación. Se incorporó en Android un bloqueo compartido por todas las instancias de SessionStore y operaciones compare-and-set (saveIfCurrent / clearIfCurrent) que solo rotan o eliminan credenciales si siguen coincidiendo ambos tokens de la instantánea original. El almacenamiento cifrado se confirma de forma síncrona antes de declarar la mutación persistida.
+
+- AccountRepository.refreshSession conserva la sesión ante fallos transitorios y solo la elimina ante rechazo de autenticación, condicionado a que siga siendo la misma sesión.
+- Logout, cambio de contraseña y eliminación de cuenta usan credenciales capturadas y no borran una sesión posterior. La eliminación descarta únicamente la outbox del usuario eliminado.
+- Registro FCM tardío se cancela si cambió la sesión desde que se solicitó el token.
+- Outbox y ACK SOS fijan el token de acceso a la instantánea del worker y condicionan la rotación/limpieza a que la sesión siga siendo la misma.
+
+**Estado:** corrección de código incorporada; pendiente de CI Android en el HEAD actual y de pruebas de integración deterministas con cambios de cuenta durante operaciones de red. La prueba unitaria de comparación de instantáneas no sustituye esas pruebas.
+
+## SEC-13 — Aislamiento de datos locales entre cuentas (bloqueante antes de multiusuario en un mismo dispositivo)
+
+La auditoría de Room encontró que TripEntity y LocationSample no tienen accountId; sus DAO consultan tablas globales y TripSyncRepository reconcilia viajes remotos con esas tablas compartidas. Aunque la outbox ya se filtra por cuenta, las tablas locales de viajes y muestras GPS no están particionadas por usuario. En un dispositivo que cambie de cuenta, el historial local podría mostrarse mezclado entre perfiles.
+
+**No se considera resuelto.** Antes de habilitar cambios de cuenta/múltiples usuarios en el mismo dispositivo, migrar y particionar datos locales por cuenta (incluyendo viajes, muestras GPS y cualquier agregado derivado), actualizar todas las consultas y trabajadores, y añadir pruebas de aislamiento A→B→A y migración de datos legacy. No borrar datos existentes automáticamente ni asignarlos a una cuenta sin una política de migración aprobada.
