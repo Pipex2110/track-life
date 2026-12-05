@@ -128,6 +128,6 @@ class SessionStore(context: Context) {
             current: Pair<String, String>?,
             expectedAccessToken: String,
             expectedRefreshToken: String
-        ): Boolean = current?.first == expectedAccessToken && current.second == expectedRefreshToken
+        ): Boolean = current != null && current.first == expectedAccessToken && current.second == expectedRefreshToken
     }
 }
