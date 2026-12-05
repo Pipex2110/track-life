@@ -89,9 +89,12 @@ class AccountRepository(context: Context, private val baseUrl: String) {
             }
             // A concurrent login may have installed a different account while logout
             // was waiting on the network. Clear only the session that was logged out.
-            sessions.clearIfCurrent(current.first, current.second)
+            if (sessions.clearIfCurrent(current.first, current.second)) {
+                contextPrefs().edit().putBoolean("sharing_enabled_any", false).apply()
+            }
+        } else {
+            contextPrefs().edit().putBoolean("sharing_enabled_any", false).apply()
         }
-        contextPrefs().edit().putBoolean("sharing_enabled_any", false).apply()
     }
 
     suspend fun currentUser(): JSONObject = withContext(Dispatchers.IO) { api.currentUser() }
