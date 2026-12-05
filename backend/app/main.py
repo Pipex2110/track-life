@@ -486,7 +486,18 @@ async def publish_location(data:schemas.LocationIn, db:Session=Depends(get_db), 
 @app.get("/circles/{circle_id}/members/locations")
 def circle_locations(circle_id:int, db:Session=Depends(get_db), user:models.User=Depends(current_user)):
     require_member(db,circle_id,user.id)
-    rows=db.execute(select(models.User,models.Location).join(models.Location,models.Location.user_id==models.User.id).join(models.Membership,models.Membership.user_id==models.User.id).where(models.Membership.circle_id==circle_id,models.Membership.sharing_enabled==True).order_by(models.Location.recorded_at.desc())).all()
+    retention_cutoff = datetime.now(timezone.utc) - timedelta(days=settings.location_retention_days)
+    rows=db.execute(
+        select(models.User,models.Location)
+        .join(models.Location,models.Location.user_id==models.User.id)
+        .join(models.Membership,models.Membership.user_id==models.User.id)
+        .where(
+            models.Membership.circle_id==circle_id,
+            models.Membership.sharing_enabled==True,
+            models.Location.recorded_at >= retention_cutoff,
+        )
+        .order_by(models.Location.recorded_at.desc())
+    ).all()
     latest={}
     for u,l in rows:
         if u.id not in latest: latest[u.id]={"user_id":u.id,"display_name":u.display_name,"latitude":l.latitude,"longitude":l.longitude,"activity":l.activity,"speed_kmh":l.speed_kmh,"battery_pct":l.battery_pct,"recorded_at":l.recorded_at}
