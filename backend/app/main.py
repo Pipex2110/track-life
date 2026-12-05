@@ -1026,28 +1026,52 @@ async def sync(data: schemas.SyncIn, db: Session = Depends(get_db), user: models
             accepted.append({"operation_id": op.operation_id, "duplicate": True})
             continue
 
-        sos_event = None
         if op.type == "location":
-            sharing = db.scalar(select(models.Membership.id).where(
-                models.Membership.user_id == user.id,
-                models.Membership.sharing_enabled == True
-            ).limit(1))
-            if not sharing:
-                rejected.append({"operation_id": op.operation_id, "reason": "La ubicación compartida no está activada"})
-                continue
-            try:
-                loc_data = schemas.LocationIn.model_validate(op.payload)
-                recorded_at = loc_data.recorded_at or datetime.now(timezone.utc)
-                if settings.location_retention_days > 0 and _as_utc(recorded_at) < datetime.now(timezone.utc) - timedelta(days=settings.location_retention_days):
-                    rejected.append({"operation_id": op.operation_id, "reason": "La ubicación superó el periodo de retención y no puede volver a sincronizarse"})
+            # Serialize offline GPS ingestion with sharing changes. Consent must
+            # still be active at the moment the location and idempotency record
+            # are committed, not merely when a stale pre-lock snapshot was read.
+            async with _user_sharing_lock(user.id):
+                sharing = db.scalar(select(models.Membership.id).where(
+                    models.Membership.user_id == user.id,
+                    models.Membership.sharing_enabled == True
+                ).limit(1))
+                if not sharing:
+                    rejected.append({"operation_id": op.operation_id, "reason": "La ubicación compartida no está activada"})
                     continue
-                loc = models.Location(user_id=user.id, **loc_data.model_dump(exclude={"recorded_at"}), recorded_at=recorded_at)
-                db.add(loc)
-            except Exception:
-                db.rollback()
-                rejected.append({"operation_id": op.operation_id, "reason": "Datos de ubicación inválidos"})
-                continue
-        elif op.type == "trip_summary":
+                try:
+                    loc_data = schemas.LocationIn.model_validate(op.payload)
+                    recorded_at = loc_data.recorded_at or datetime.now(timezone.utc)
+                    if settings.location_retention_days > 0 and _as_utc(recorded_at) < datetime.now(timezone.utc) - timedelta(days=settings.location_retention_days):
+                        rejected.append({"operation_id": op.operation_id, "reason": "La ubicación superó el periodo de retención y no puede volver a sincronizarse"})
+                        continue
+                    loc = models.Location(user_id=user.id, **loc_data.model_dump(exclude={"recorded_at"}), recorded_at=recorded_at)
+                    db.add(loc)
+                    db.add(models.SyncOperation(
+                        user_id=user.id, operation_id=op.operation_id,
+                        operation_type=op.type, result_json="{}"
+                    ))
+                    try:
+                        db.commit()
+                    except Exception:
+                        db.rollback()
+                        duplicate = db.scalar(select(models.SyncOperation).where(
+                            models.SyncOperation.user_id == user.id,
+                            models.SyncOperation.operation_id == op.operation_id
+                        ))
+                        if duplicate:
+                            accepted.append({"operation_id": op.operation_id, "duplicate": True})
+                        else:
+                            rejected.append({"operation_id": op.operation_id, "retryable": True, "reason": "No se pudo guardar; reintenta"})
+                        continue
+                    accepted.append({"operation_id": op.operation_id, "duplicate": False})
+                except Exception:
+                    db.rollback()
+                    rejected.append({"operation_id": op.operation_id, "reason": "Datos de ubicación inválidos"})
+            continue
+
+        sos_event = None
+        if op.type == "trip_summary":
+
             try:
                 trip_data = schemas.TripSummaryPayload.model_validate(op.payload)
                 duplicate_trip = db.scalar(select(models.TripSummary).where(
