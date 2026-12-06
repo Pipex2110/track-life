@@ -68,19 +68,32 @@ class CircleRealtimeClient(
     /** `true` cuando el círculo fue eliminado o el usuario ya no tiene acceso; el cliente deja de reconectar. */
     val circleGone: StateFlow<Boolean> = _circleGone.asStateFlow()
     @Volatile private var stopped = true
+    @Volatile private var sessionSnapshot: Pair<String, String>? = null
+
+    private fun ownsCurrentSession(): Boolean =
+        sessionSnapshot?.let(account::isSessionCurrent) == true
 
     fun start() {
         if (!stopped) return
+        val captured = account.captureSessionSnapshot() ?: run {
+            _connection.value = "Desconectado"
+            return
+        }
+        sessionSnapshot = captured
         stopped = false
         reconnectJob = scope.launch {
             var delayMs = 1_000L
-            while (!stopped) {
+            while (!stopped && ownsCurrentSession()) {
                 try {
                     _connection.value = "Conectando"
                     val ticket = account.createSocketTicket(circleId).getString("ticket")
+                    if (stopped || !ownsCurrentSession()) break
                     val initial = account.memberLocations(circleId)
+                    if (stopped || !ownsCurrentSession()) break
+                    val sos = account.listSos(circleId)
+                    if (stopped || !ownsCurrentSession()) break
                     _members.value = parseLocations(initial)
-                    _sos.value = parseSos(account.listSos(circleId))
+                    _sos.value = parseSos(sos)
                     openSocket(account.circleWebSocketUrl(circleId, ticket))
                     delayMs = 1_000L
                     awaitDisconnect()
@@ -109,6 +122,9 @@ class CircleRealtimeClient(
         socket?.close(1000, "Cliente detenido")
         socket?.cancel()
         socket = null
+        sessionSnapshot = null
+        _members.value = emptyList()
+        _sos.value = emptyList()
         scope.cancel()
         _connection.value = "Desconectado"
     }
@@ -118,6 +134,10 @@ class CircleRealtimeClient(
             val request = Request.Builder().url(url).build()
             socket = http.newWebSocket(request, object : WebSocketListener() {
                 override fun onOpen(webSocket: WebSocket, response: Response) {
+                    if (stopped || !ownsCurrentSession() || socket !== webSocket) {
+                        webSocket.cancel()
+                        return
+                    }
                     _connection.value = "En línea"
                     heartbeatJob?.cancel()
                     heartbeatJob = scope.launch {
@@ -129,6 +149,7 @@ class CircleRealtimeClient(
                     if (continuation.isActive) continuation.resume(Unit)
                 }
                 override fun onMessage(webSocket: WebSocket, text: String) {
+                    if (stopped || !ownsCurrentSession() || socket !== webSocket) return
                     runCatching {
                         val message = JSONObject(text)
                         when (message.optString("type")) {
@@ -164,10 +185,12 @@ class CircleRealtimeClient(
                     }
                 }
                 override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                    if (socket !== webSocket) return
                     heartbeatJob?.cancel()
                     _connection.value = "Desconectado"
                 }
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                    if (socket !== webSocket) return
                     heartbeatJob?.cancel()
                     _connection.value = "Sin conexión"
                     if (continuation.isActive) continuation.resume(Unit)
