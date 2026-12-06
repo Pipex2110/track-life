@@ -251,14 +251,6 @@ class AccountRepository(context: Context, private val baseUrl: String) {
 
     private fun contextPrefs() = prefsContext.getSharedPreferences("lifetrack_sharing", Context.MODE_PRIVATE)
 
-    private fun sharingPreferenceKey(accountId: String?): String {
-        if (accountId.isNullOrBlank()) return "sharing_enabled_legacy"
-        val digest = java.security.MessageDigest.getInstance("SHA-256")
-            .digest(accountId.toByteArray())
-            .take(12)
-            .joinToString("") { "%02x".format(it) }
-        return "sharing_enabled_$digest"
-    }
 
     private fun persistTokens(result: JSONObject) {
         val access = result.getString("access_token")
@@ -266,4 +258,14 @@ class AccountRepository(context: Context, private val baseUrl: String) {
         sessions.save(access, refresh)
         SyncScheduler.enqueueNow(appContext)
     }
+}
+
+/** Shared key derivation for the per-account location-sharing consent cache. */
+internal fun sharingPreferenceKey(accountId: String?): String {
+    if (accountId.isNullOrBlank()) return "sharing_enabled_legacy"
+    val digest = java.security.MessageDigest.getInstance("SHA-256")
+        .digest(accountId.toByteArray(Charsets.UTF_8))
+        .take(12)
+        .joinToString("") { "%02x".format(it) }
+    return "sharing_enabled_$digest"
 }
