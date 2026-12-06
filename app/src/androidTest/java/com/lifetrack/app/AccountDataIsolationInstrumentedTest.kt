@@ -11,6 +11,8 @@ import com.lifetrack.app.data.AlertRuleEntity
 import com.lifetrack.app.data.FrequentPlaceEntity
 import com.lifetrack.app.data.SyncOperationEntity
 import com.lifetrack.app.domain.ActivityState
+import com.lifetrack.app.location.ActivityCache
+import com.google.android.gms.location.DetectedActivity
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -139,4 +141,17 @@ class AccountDataIsolationInstrumentedTest {
         assertTrue(guestState.isTracking())
         assertEquals(88L, guestState.activeTripId() ?: -1L)
     }
+    @Test fun activityRecognitionCacheCannotCrossAccountScopes() {
+        ActivityCache.update(accountA, listOf(DetectedActivity(DetectedActivity.IN_VEHICLE, 100)))
+        assertEquals(1, ActivityCache.forScope(accountA).size)
+        assertTrue("Account B must not inherit A's delayed activity hint", ActivityCache.forScope(accountB).isEmpty())
+        ActivityCache.update(accountB, listOf(DetectedActivity(DetectedActivity.WALKING, 90)))
+        assertEquals(DetectedActivity.IN_VEHICLE, ActivityCache.forScope(accountA).single().type)
+        assertEquals(DetectedActivity.WALKING, ActivityCache.forScope(accountB).single().type)
+        ActivityCache.clear(accountA)
+        assertTrue(ActivityCache.forScope(accountA).isEmpty())
+        assertEquals(DetectedActivity.WALKING, ActivityCache.forScope(accountB).single().type)
+        ActivityCache.clear(accountB)
+    }
+
 }
