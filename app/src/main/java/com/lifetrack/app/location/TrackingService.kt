@@ -37,6 +37,7 @@ import com.lifetrack.app.account.AccessTokenClaims
 import com.lifetrack.app.account.LifeTrackApi
 import com.lifetrack.app.account.SessionStore
 import com.lifetrack.app.account.isUnauthorized
+import com.lifetrack.app.account.sharingPreferenceKey
 import com.lifetrack.app.data.AccountDatabaseProvider
 import com.lifetrack.app.data.ActivityStateStore
 import com.lifetrack.app.data.LifeTrackDatabase
@@ -419,8 +420,9 @@ class TrackingService : Service() {
             stopTracking()
             return
         }
+        val accountId = activeAccountId ?: return
         val sharingEnabled = getSharedPreferences("lifetrack_sharing", MODE_PRIVATE)
-            .getBoolean("sharing_enabled_any", false)
+            .getBoolean(sharingPreferenceKey(accountId), false)
         if (!sharingEnabled || System.currentTimeMillis() - lastServerPublishAt < 30_000L) return
         val batteryPct = currentBatteryPercent()
         val speedKmh = if (location.hasSpeed()) location.speed * 3.6 else 0.0
