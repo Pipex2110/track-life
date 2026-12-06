@@ -11,7 +11,7 @@ Este plan ordena el trabajo por dependencias, riesgo, seguridad y calidad. No re
 
 - SEC-09 a SEC-11: correcciones de consentimiento offline, invitaciones concurrentes, eliminación de cuenta y outbox sin sujeto válido documentadas.
 - SEC-12: mutaciones de sesión compare-and-set incorporadas en SessionStore, AccountRepository, Outbox y SOS ACK. CI y pruebas de integración de carreras pendientes.
-- SEC-13: proveedor Room por subject, DB guest signed-out, legacy en cuarentena, DataStore namespaced, retención multi-DB y backup exclusions incorporados. Revisión adicional encontró y corrigió el scheduler periódico global, el guard que aceptaba trabajos sin subject y una lectura de consentimiento de compartición con clave incorrecta; el refresco de consentimiento ahora queda ligado a la instantánea de sesión. Estas correcciones están pendientes de CI en el HEAD `932e5c97b3e049101775ee20fdd09bec2e67e45c`.
+- SEC-13: proveedor Room por subject, DB guest signed-out, legacy en cuarentena, DataStore namespaced, retención multi-DB y backup exclusions incorporados. Revisión adicional encontró y corrigió el scheduler periódico global, el guard que aceptaba trabajos sin subject y una lectura de consentimiento de compartición con clave incorrecta; el refresco de consentimiento ahora queda ligado a la instantánea de sesión. Se aisló además `ActivityCache` por ámbito de cuenta y se añadieron pruebas instrumentadas; la validación CI del HEAD final está pendiente.
 - SEC-13A: snapshot Room v6 auténtico versionado y validado; prueba de migración 1–5 añadida con fixtures SQL reconstruidos desde el contrato. Los JSON Room históricos 1–5 no están disponibles y no se han inventado. Ver [SEC-13A](SEC13A_ESQUEMAS_ROOM.md).
 - CI ahora evita duplicar eventos push + pull_request en ramas de trabajo con PR; los PR se validan contra `develop`/`main` y los pushes directos se validan en ramas protegidas. Los runs completados conservan evidencia y los supersedidos se cancelan. La validación del cambio de workflow y del HEAD actual queda pendiente.
 - H-01 single-process; H-02 infraestructura real HTTPS/Maps/Firebase pendiente; H-03 backup/restore físico pendiente; H-04 FCM real pendiente de staging/autorización y SMTP congelado; H-05 cerrado funcionalmente con pruebas físicas/operación pendientes.
@@ -193,3 +193,14 @@ Commit de código revisado: `932e5c97b3e049101775ee20fdd09bec2e67e45c`.
 - La lectura/actualización de consentimiento de círculos usa credenciales capturadas y solo persiste el resultado si la instantánea sigue siendo la sesión activa.
 - Añadida prueba unitaria para claves de consentimiento por cuenta y endurecida `OutboxSyncAccountGuardTest`.
 - Validación CI del commit indicado pendiente al registrar esta actualización. SEC-13 sigue abierto: faltan revisión completa de consumidores/estado efímero, prueba A→B→A de flujos reales de aplicación/servicio/workers y evidencias de migración histórica exacta 1–5.
+
+
+### Revisión de estado efímero Android
+
+En el commit `074de9ffe68dc4ff9279b6353316f6e06bc52a26`:
+- `ActivityRecognitionReceiver` etiqueta las señales con el scope de sesión activo (cuenta o guest).
+- `TrackingService` consume únicamente señales del scope capturado al iniciar y limpia ese scope al detenerse.
+- Se eliminaron las lecturas/escrituras del singleton global sin identidad.
+- Se añadió prueba instrumentada para demostrar que las señales de actividad de A no son visibles para B y que limpiar A no elimina B.
+
+Pendiente: revisar el ciclo de vida de `CircleRealtimeClient` al cambiar de sesión y ejecutar una prueba integrada que coordine pantalla, servicio, receiver y workers con cambios de cuenta durante operaciones asíncronas.

@@ -1,7 +1,7 @@
 # Revisión SEC-13 — sincronización y consentimiento por cuenta
 
 **Fecha:** 2026-12-05  
-**Commit de código revisado:** `932e5c97b3e049101775ee20fdd09bec2e67e45c`  
+**Commit de código revisado:** `074de9ffe68dc4ff9279b6353316f6e06bc52a26`  
 **Estado:** correcciones incorporadas; validación CI y auditoría integral pendientes.
 
 ## Hallazgos corregidos
@@ -40,8 +40,8 @@ Corrección:
 ## Riesgos que siguen abiertos
 
 1. La prueba A→B→A actual valida los proveedores/almacenes; todavía falta una prueba integrada que coordine MainActivity, TrackingService, CircleRealtimeClient, ActivityRecognitionReceiver y workers con operaciones de red suspendidas durante el cambio de cuenta.
-2. `ActivityCache` sigue siendo un singleton de proceso. Debe revisarse su asociación explícita a una identidad para descartar señales de actividad tardías después de un cambio de cuenta.
-3. La auditoría de todos los consumidores de preferencias, caches, flows y realtime debe completarse antes de cerrar SEC-13.
+2. `ActivityCache` ya está asociada a un scope de cuenta/guest y tiene prueba instrumentada A/B; falta una prueba integrada que incluya eventos tardíos del receiver durante cambio de cuenta.
+3. La auditoría de todos los consumidores de preferencias, caches, flows y realtime debe completarse; en particular, revisar el ciclo de vida de `CircleRealtimeClient` al cambiar sesión.
 4. Los JSON históricos Room 1–5 no están disponibles. Los fixtures SQL reconstruidos validan las migraciones, pero no sustituyen snapshots originales.
 5. Pruebas físicas de cambio de cuenta, GPS y segundo plano siguen pendientes.
 
@@ -50,3 +50,14 @@ Corrección:
 El commit indicado requiere una ejecución CI completa. La última CI completamente verde anterior corresponde al commit `df67c89de953a140e8826407f6dc563403848204`; no debe atribuirse esa aprobación a cambios posteriores.
 
 **Decisión:** SEC-13 permanece ABIERTO. No fusionar PR #3, no crear Release y no generar APK Beta hasta cerrar los riesgos y obtener evidencia del mismo commit candidato.
+
+
+## Seguimiento ActivityCache — 2026-12-05
+
+La caché de Activity Recognition se corrigió después de la revisión inicial:
+- Snapshot inmutable etiquetado por scope.
+- El receiver determina el scope desde la sesión actual; las sesiones inválidas no actualizan la caché.
+- TrackingService consume únicamente el scope capturado y limpia solo ese scope.
+- La prueba instrumentada A/B verifica que las señales no se crucen.
+
+Esta corrección todavía requiere CI verde sobre el HEAD final y validación física de transiciones/segundo plano.

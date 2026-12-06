@@ -1,3 +1,12 @@
+> ## Revisión adicional — caché de Activity Recognition por cuenta (2026-12-05)
+>
+> - `ActivityRecognitionReceiver` guarda señales con el scope actual de sesión; guest y cuentas autenticadas usan scopes separados.
+> - `TrackingService` solo consume señales del scope capturado al iniciar y limpia su caché al detenerse.
+> - `AccountDataIsolationInstrumentedTest.activityRecognitionCacheCannotCrossAccountScopes` verifica separación A/B y limpieza independiente.
+> - Commit: `074de9ffe68dc4ff9279b6353316f6e06bc52a26`. CI del HEAD final pendiente.
+>
+> ---
+>
 > ## Revisión adicional — sincronización y consentimiento por cuenta (2026-12-05)
 >
 > - `SyncScheduler` programa la outbox periódica con nombre único y subject inmutable por cuenta; cancela el trabajo global legacy.

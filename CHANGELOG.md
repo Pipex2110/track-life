@@ -1,3 +1,9 @@
+## Unreleased — aislamiento de Activity Recognition (2026-12-05)
+- ActivityCache deja de ser un singleton global sin identidad: ahora conserva un snapshot asociado a un scope de cuenta/guest.
+- ActivityRecognitionReceiver etiqueta eventos con la sesión actual; TrackingService consume únicamente el scope con el que inició y limpia su snapshot al detenerse.
+- Añadida prueba instrumentada de aislamiento A/B y limpieza independiente.
+- Commit: `074de9ffe68dc4ff9279b6353316f6e06bc52a26`; CI pendiente.
+
 ## Unreleased — endurecimiento de sincronización y consentimiento SEC-13 (2026-12-05)
 - El scheduler periódico de outbox queda ligado a un subject inmutable y con nombre único por cuenta; se cancela el trabajo global legacy sin identidad.
 - Outbox rechaza trabajos sin account ID y vuelve a comprobar la sesión antes de transmitir y antes de aplicar respuestas a la cola.
