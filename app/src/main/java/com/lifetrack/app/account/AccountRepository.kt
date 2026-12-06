@@ -185,14 +185,31 @@ class AccountRepository(context: Context, private val baseUrl: String) {
     }
 
     suspend fun circles(): org.json.JSONArray = withContext(Dispatchers.IO) {
-        api.listCircles().also(::cacheSharingConsent)
+        val session = sessions.read() ?: throw IllegalStateException("No hay una sesión activa")
+        val accountId = AccessTokenClaims.userId(session.first)
+            ?: throw IllegalStateException("No se pudo identificar la cuenta")
+        val accountApi = LifeTrackApi(baseUrl) { session.first }
+        val result = accountApi.listCircles()
+        if (SessionStore.matchesSession(sessions.read(), session.first, session.second)) {
+            cacheSharingConsent(result, accountId)
+        }
+        result
     }
     suspend fun createInvite(circleId: Long): JSONObject = withContext(Dispatchers.IO) { api.createInvite(circleId) }
     suspend fun listMembers(circleId: Long): org.json.JSONArray = withContext(Dispatchers.IO) { api.listMembers(circleId) }
     suspend fun removeMember(circleId: Long, memberUserId: Long) = withContext(Dispatchers.IO) { api.removeMember(circleId, memberUserId) }
     suspend fun leaveCircle(circleId: Long) = withContext(Dispatchers.IO) { api.leaveCircle(circleId) }
     suspend fun setSharing(circleId: Long, enabled: Boolean): JSONObject = withContext(Dispatchers.IO) {
-        api.setSharing(circleId, enabled).also { cacheSharingConsent(api.listCircles()) }
+        val session = sessions.read() ?: throw IllegalStateException("No hay una sesión activa")
+        val accountId = AccessTokenClaims.userId(session.first)
+            ?: throw IllegalStateException("No se pudo identificar la cuenta")
+        val accountApi = LifeTrackApi(baseUrl) { session.first }
+        val result = accountApi.setSharing(circleId, enabled)
+        val circles = accountApi.listCircles()
+        if (SessionStore.matchesSession(sessions.read(), session.first, session.second)) {
+            cacheSharingConsent(circles, accountId)
+        }
+        result
     }
     suspend fun joinCircle(code: String): JSONObject = withContext(Dispatchers.IO) { api.joinCircle(code) }
     suspend fun publishLocation(lat: Double, lon: Double, accuracy: Float?, speed: Double?, activity: String, battery: Int?) =
@@ -241,11 +258,10 @@ class AccountRepository(context: Context, private val baseUrl: String) {
     suspend fun listTrips(): org.json.JSONArray = withContext(Dispatchers.IO) { api.listTrips() }
     suspend fun tripRoute(clientTripId: String): org.json.JSONArray = withContext(Dispatchers.IO) { api.tripRoute(clientTripId) }
 
-    private fun cacheSharingConsent(circles: org.json.JSONArray) {
+    private fun cacheSharingConsent(circles: org.json.JSONArray, accountId: String) {
         val anyEnabled = (0 until circles.length()).any { index ->
             circles.optJSONObject(index)?.optBoolean("sharing_enabled", false) == true
         }
-        val accountId = AccessTokenClaims.userId(sessions.read()?.first.orEmpty())
         contextPrefs().edit().putBoolean(sharingPreferenceKey(accountId), anyEnabled).apply()
     }
 
