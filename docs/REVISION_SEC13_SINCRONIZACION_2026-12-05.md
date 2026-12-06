@@ -61,3 +61,19 @@ La caché de Activity Recognition se corrigió después de la revisión inicial:
 - La prueba instrumentada A/B verifica que las señales no se crucen.
 
 Esta corrección todavía requiere CI verde sobre el HEAD final y validación física de transiciones/segundo plano.
+
+
+## Seguimiento CircleRealtimeClient — 2026-12-06
+
+La revisión del cliente realtime encontró que su ciclo de reconexión consultaba la sesión dinámica del repositorio y que callbacks de WebSocket podían seguir actualizando los StateFlow tras un cambio de cuenta o una detención.
+
+Correcciones incorporadas:
+- AccountRepository expone internamente una captura exacta de access/refresh token y una comprobación CAS de vigencia para clientes de larga duración.
+- CircleRealtimeClient captura la sesión al arrancar y detiene la reconexión si cambia cualquier credencial o se cierra la sesión.
+- Comprueba la vigencia después de cada consulta de ticket, ubicaciones y SOS; las respuestas tardías no se publican en los StateFlow.
+- Callbacks de WebSocket descartan eventos si el cliente está detenido, la sesión cambió o el socket ya no es el activo.
+- stop() limpia miembros/SOS y elimina la referencia a la sesión capturada.
+
+**Evidencia pendiente:** CI Android del nuevo HEAD, prueba determinista de cambio A→B durante cada request suspendido y prueba de callbacks tardíos después de stop/reconnect. El guard de sesión reduce el riesgo de contaminación, pero no sustituye esas pruebas. Revisar además que MainActivity recree el cliente al cambiar de sesión aunque el ID de círculo seleccionado no cambie.
+
+SEC-13 permanece ABIERTO hasta que esas pruebas y la auditoría de consumidores restantes pasen.
