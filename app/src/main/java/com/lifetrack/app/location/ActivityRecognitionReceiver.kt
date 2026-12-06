@@ -10,6 +10,7 @@ import com.google.android.gms.location.DetectedActivity
 import com.lifetrack.app.account.AccessTokenClaims
 import com.lifetrack.app.account.SessionStore
 import com.lifetrack.app.data.AccountDatabaseProvider
+import java.util.concurrent.ConcurrentHashMap
 
 class ActivityRecognitionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -56,19 +57,20 @@ class ActivityRecognitionReceiver : BroadcastReceiver() {
 }
 
 object ActivityCache {
-    private data class Snapshot(val scopeId: String, val activities: List<DetectedActivity>)
-
-    @Volatile private var snapshot: Snapshot? = null
+    // Multiple account scopes may coexist while an old service or delayed broadcast is
+    // shutting down. A single "current" snapshot lets account B overwrite account A's
+    // pending activity signal, so keep independent immutable snapshots per scope.
+    private val snapshots = ConcurrentHashMap<String, List<DetectedActivity>>()
 
     fun update(scopeId: String, activities: List<DetectedActivity>) {
         if (scopeId.isBlank()) return
-        snapshot = Snapshot(scopeId, activities.toList())
+        snapshots[scopeId] = activities.toList()
     }
 
     fun forScope(scopeId: String): List<DetectedActivity> =
-        snapshot?.takeIf { it.scopeId == scopeId }?.activities.orEmpty()
+        snapshots[scopeId].orEmpty()
 
     fun clear(scopeId: String) {
-        if (snapshot?.scopeId == scopeId) snapshot = null
+        if (scopeId.isNotBlank()) snapshots.remove(scopeId)
     }
 }
