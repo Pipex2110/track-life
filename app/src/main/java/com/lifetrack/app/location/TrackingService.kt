@@ -281,7 +281,7 @@ class TrackingService : Service() {
     }
 
     private fun applyActivityProfile() {
-        val top = ActivityCache.activities.firstOrNull() ?: return
+        val top = trackingScopeId?.let(ActivityCache::forScope)?.firstOrNull() ?: return
         val hint = when (top.type) {
             DetectedActivity.STILL -> AdaptiveLocationPolicy.Hint.STILL
             DetectedActivity.IN_VEHICLE, DetectedActivity.ON_BICYCLE -> AdaptiveLocationPolicy.Hint.VEHICLE
@@ -668,7 +668,8 @@ class TrackingService : Service() {
         activeAccessToken = null
         // Explicit stop and startup-failure paths persist tracking=false before stopSelf().
         // onDestroy is a non-suspending lifecycle callback and must not invoke DataStore directly.
-        ActivityCache.activities = emptyList()
+        trackingScopeId?.let(ActivityCache::clear)
+        trackingScopeId = null
         scope.cancel()
         // AccountDatabaseProvider owns Room instances for the process lifetime; closing here
         // could invalidate an Activity or worker still using this account's database.
