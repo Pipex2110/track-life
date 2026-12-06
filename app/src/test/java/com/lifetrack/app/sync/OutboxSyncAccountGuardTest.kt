@@ -19,6 +19,7 @@ class OutboxSyncAccountGuardTest {
         assertTrue(isScheduledSyncAccountCurrent("A", "A"))
         assertFalse(isScheduledSyncAccountCurrent("A", "B"))
         assertFalse(isScheduledSyncAccountCurrent("", "B"))
-        assertTrue(isScheduledSyncAccountCurrent(null, "B")) // periodic work resolves at execution time
+        assertFalse(isScheduledSyncAccountCurrent(null, "B")) // missing identity must fail closed
+        assertFalse(isScheduledSyncAccountCurrent(" ", "B"))
     }
 }
