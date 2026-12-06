@@ -1,10 +1,20 @@
+> ## Revisión adicional — sincronización y consentimiento por cuenta (2026-12-05)
+>
+> - `SyncScheduler` programa la outbox periódica con nombre único y subject inmutable por cuenta; cancela el trabajo global legacy.
+> - `OutboxSyncWorker` rechaza input sin subject, comprueba la instantánea antes de transmitir y antes de mutar la cola tras recibir respuesta.
+> - `TrackingService` lee la clave de consentimiento de la cuenta activa, alineada con `AccountRepository`; el caché de consentimiento se actualiza solo si la sesión original sigue vigente.
+> - `SharingPreferenceKeyTest` verifica estabilidad y separación de claves; `OutboxSyncAccountGuardTest` rechaza subject ausente.
+> - Commit: `932e5c97b3e049101775ee20fdd09bec2e67e45c`. CI de este HEAD pendiente; no atribuir aprobación hasta terminar el workflow.
+>
+> ---
+>
 > ## Actualización — SEC-13 y pruebas de aislamiento/migración (2026-12-05)
 >
 > - Añadido `AccountDataIsolationInstrumentedTest`: comprueba que A, B y legacy usan bases distintas; valida GPS, viajes, alertas, lugares frecuentes, outbox, estado DataStore y retorno A→B→A.
 > - Añadido `RoomLegacyMigrationInstrumentedTest`: aplica las migraciones reales 1→2→3→4→5→6 sobre fixtures SQLite reconstruidos desde el SQL versionado; comprueba preservación de muestras/viajes, outbox SOS en cuarentena, alertas, lugares y ausencia de FK en `tripId`.
 > - Importante: estos fixtures son reconstrucciones de contrato, no snapshots Room históricos 1–5. Los JSON originales no están en el historial/archivos accesibles y no se han inventado.
 > - Run [47489657227](https://github.com/Pipex2110/track-life/actions/runs/47489657227): Android unit tests, Room schema export, Lint, debug y test APK aprobaron. Smoke ejecutó 12 pruebas: 11 aprobadas; la migración 1–5→6 y el lanzamiento de Activity aprobaron. La única falla fue el test del catálogo, que consultaba databaseList() antes de abrir las DB Room (apertura lazy); el test ahora fuerza la apertura y verifica el catálogo después. Nueva ejecución pendiente.
-> - Los trabajos one-shot de outbox y reconciliación ahora transportan el subject programador y terminan sin operar si la sesión activa cambió. El trabajo periódico, sin subject fijo, usa la cuenta vigente al ejecutarse.
+> - Los trabajos one-shot y periódicos de outbox transportan el subject programador; todos terminan sin operar si falta la identidad o la sesión activa no coincide. El trabajo periódico ya no resuelve dinámicamente la cuenta al ejecutarse. El trabajo global legacy se cancela.
 > - El smoke anterior falló por el modo en que `android-emulator-runner` separa las líneas del script. Se movió la espera del emulador a `.github/scripts/wait-for-android-emulator.sh`; el siguiente CI debe demostrar su corrección.
 >
 > ---

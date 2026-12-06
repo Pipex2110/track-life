@@ -11,8 +11,8 @@ Este plan ordena el trabajo por dependencias, riesgo, seguridad y calidad. No re
 
 - SEC-09 a SEC-11: correcciones de consentimiento offline, invitaciones concurrentes, eliminación de cuenta y outbox sin sujeto válido documentadas.
 - SEC-12: mutaciones de sesión compare-and-set incorporadas en SessionStore, AccountRepository, Outbox y SOS ACK. CI y pruebas de integración de carreras pendientes.
-- SEC-13: proveedor Room por subject, DB guest signed-out, legacy en cuarentena, DataStore namespaced, workers one-shot account-bound, retención multi-DB y backup exclusions incorporados; CI instrumentado del HEAD en revalidación: run 474896 ejecutó 12 tests (11 aprobados); se corrigió la aserción de apertura lazy del catálogo y se espera nueva ejecución.
-- SEC-13A: snapshot Room v6 auténtico versionado; prueba de migración 1–5 añadida con fixtures SQL reconstruidos desde el contrato. Los JSON Room históricos 1–5 no están disponibles y no se han inventado. Ver [SEC-13A](SEC13A_ESQUEMAS_ROOM.md).
+- SEC-13: proveedor Room por subject, DB guest signed-out, legacy en cuarentena, DataStore namespaced, retención multi-DB y backup exclusions incorporados. Revisión adicional encontró y corrigió el scheduler periódico global, el guard que aceptaba trabajos sin subject y una lectura de consentimiento de compartición con clave incorrecta; el refresco de consentimiento ahora queda ligado a la instantánea de sesión. Estas correcciones están pendientes de CI en el HEAD `932e5c97b3e049101775ee20fdd09bec2e67e45c`.
+- SEC-13A: snapshot Room v6 auténtico versionado y validado; prueba de migración 1–5 añadida con fixtures SQL reconstruidos desde el contrato. Los JSON Room históricos 1–5 no están disponibles y no se han inventado. Ver [SEC-13A](SEC13A_ESQUEMAS_ROOM.md).
 - CI ahora evita duplicar eventos push + pull_request en ramas de trabajo con PR; los PR se validan contra `develop`/`main` y los pushes directos se validan en ramas protegidas. Los runs completados conservan evidencia y los supersedidos se cancelan. La validación del cambio de workflow y del HEAD actual queda pendiente.
 - H-01 single-process; H-02 infraestructura real HTTPS/Maps/Firebase pendiente; H-03 backup/restore físico pendiente; H-04 FCM real pendiente de staging/autorización y SMTP congelado; H-05 cerrado funcionalmente con pruebas físicas/operación pendientes.
 - No generar APK/AAB oficial ni publicar hasta completar auditorías, infraestructura, aceptación y pruebas físicas.
@@ -181,3 +181,15 @@ Consultar [Estado maestro](ESTADO_MAESTRO_PROYECTO_LIFE_TRACK.md), [Plan de prue
 **Restricciones:** no asignar legacy a la primera cuenta; no borrarlo ni importarlo automáticamente; no usar email/token como nombre de DB; no permitir que workers consulten la cuenta activa para reinterpretar su propietario; no declarar SEC-13 cerrado por compilación solamente.
 
 Detalle: [ADR SEC-13 — Aislamiento por cuenta](ADR_SEC13_AISLAMIENTO_POR_CUENTA.md) y [Auditoría SEC-13](AUDITORIA_SEC13_AISLAMIENTO_LOCAL.md).
+
+
+## Revisión adicional de sincronización y consentimiento — 2026-12-05
+
+Commit de código revisado: `932e5c97b3e049101775ee20fdd09bec2e67e45c`.
+
+- El trabajo periódico de outbox ahora usa un nombre único derivado de la cuenta y transporta `OUTBOX_INPUT_ACCOUNT_ID`; el trabajo global legacy se cancela. El mantenimiento de retención permanece independiente de la sesión.
+- Outbox rechaza trabajos sin identidad programada, valida la sesión antes de iniciar la solicitud y vuelve a validarla antes de aplicar ACK/rechazos a la cola.
+- TrackingService consulta el consentimiento usando la misma clave namespaced que AccountRepository; se eliminó la lectura de la clave global obsoleta `sharing_enabled_any`.
+- La lectura/actualización de consentimiento de círculos usa credenciales capturadas y solo persiste el resultado si la instantánea sigue siendo la sesión activa.
+- Añadida prueba unitaria para claves de consentimiento por cuenta y endurecida `OutboxSyncAccountGuardTest`.
+- Validación CI del commit indicado pendiente al registrar esta actualización. SEC-13 sigue abierto: faltan revisión completa de consumidores/estado efímero, prueba A→B→A de flujos reales de aplicación/servicio/workers y evidencias de migración histórica exacta 1–5.

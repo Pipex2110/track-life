@@ -1,3 +1,11 @@
+## Unreleased — endurecimiento de sincronización y consentimiento SEC-13 (2026-12-05)
+- El scheduler periódico de outbox queda ligado a un subject inmutable y con nombre único por cuenta; se cancela el trabajo global legacy sin identidad.
+- Outbox rechaza trabajos sin account ID y vuelve a comprobar la sesión antes de transmitir y antes de aplicar respuestas a la cola.
+- TrackingService consulta el consentimiento de ubicación mediante la misma clave namespaced por cuenta que AccountRepository.
+- Los refrescos de consentimiento de círculos usan la sesión capturada y no guardan resultados tardíos en la caché de otra cuenta.
+- Añadida prueba unitaria de claves de consentimiento por cuenta y endurecida la prueba del guard de outbox.
+- Commit de código: `932e5c97b3e049101775ee20fdd09bec2e67e45c`; CI pendiente. SEC-13 no se cierra con estos cambios.
+
 ## Unreleased — aislamiento local SEC-13 y pruebas de migración (2026-12-05)
 - Añadido `AccountDatabaseProvider`: base Room por subject autenticado con nombre SHA-256; `lifetrack.db` queda preservada como legacy aislada, sin reasignación automática.
 - MainActivity cambia de ámbito al iniciar/cerrar sesión, cambio de contraseña o eliminación de cuenta; detiene el TrackingService del perfil anterior.
