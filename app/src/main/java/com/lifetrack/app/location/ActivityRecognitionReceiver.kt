@@ -7,6 +7,9 @@ import com.google.android.gms.location.ActivityRecognitionResult
 import com.google.android.gms.location.ActivityTransition
 import com.google.android.gms.location.ActivityTransitionResult
 import com.google.android.gms.location.DetectedActivity
+import com.lifetrack.app.account.AccessTokenClaims
+import com.lifetrack.app.account.SessionStore
+import com.lifetrack.app.data.AccountDatabaseProvider
 
 class ActivityRecognitionReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
@@ -35,7 +38,12 @@ class ActivityRecognitionReceiver : BroadcastReceiver() {
             val result = ActivityRecognitionResult.extractResult(intent) ?: return
             result.probableActivities.sortedByDescending { it.confidence }
         }
-        ActivityCache.activities = activities
+        val session = SessionStore(context).read()
+        val scopeId = when {
+            session == null -> AccountDatabaseProvider.GUEST_SCOPE_ID
+            else -> AccessTokenClaims.userId(session.first)?.takeIf { it.isNotBlank() } ?: return
+        }
+        ActivityCache.update(scopeId, activities)
 
         // Explicit in-process signal to the already-running foreground service; this avoids
         // attempting to start a background service from a broadcast receiver.
@@ -47,4 +55,20 @@ class ActivityRecognitionReceiver : BroadcastReceiver() {
     }
 }
 
-object ActivityCache { @Volatile var activities: List<DetectedActivity> = emptyList() }
+object ActivityCache {
+    private data class Snapshot(val scopeId: String, val activities: List<DetectedActivity>)
+
+    @Volatile private var snapshot: Snapshot? = null
+
+    fun update(scopeId: String, activities: List<DetectedActivity>) {
+        if (scopeId.isBlank()) return
+        snapshot = Snapshot(scopeId, activities.toList())
+    }
+
+    fun forScope(scopeId: String): List<DetectedActivity> =
+        snapshot?.takeIf { it.scopeId == scopeId }?.activities.orEmpty()
+
+    fun clear(scopeId: String) {
+        if (snapshot?.scopeId == scopeId) snapshot = null
+    }
+}
