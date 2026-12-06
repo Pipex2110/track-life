@@ -22,6 +22,13 @@ class AccountRepository(context: Context, private val baseUrl: String) {
     private val prefsContext = appContext
     private val api = LifeTrackApi(baseUrl) { sessions.read()?.first }
 
+    /** Captures the exact credentials that own a long-lived realtime client. */
+    internal fun captureSessionSnapshot(): Pair<String, String>? = sessions.read()
+
+    /** Rejects delayed network/socket results after logout, refresh, or account replacement. */
+    internal fun isSessionCurrent(snapshot: Pair<String, String>): Boolean =
+        SessionStore.matchesSession(sessions.read(), snapshot.first, snapshot.second)
+
     suspend fun register(email: String, displayName: String, password: String): JSONObject =
         withContext(Dispatchers.IO) {
             api.register(email, displayName, password).also { persistTokens(it); runCatching { api.requestEmailVerification(email) } }
