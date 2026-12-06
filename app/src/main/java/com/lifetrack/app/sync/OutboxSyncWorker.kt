@@ -20,9 +20,9 @@ internal const val OUTBOX_INPUT_ACCOUNT_ID = "account_id"
 /** Never upload legacy/unowned outbox rows without a verified local account subject. */
 internal fun hasAuthenticatedSyncAccount(accountId: String?): Boolean = !accountId.isNullOrBlank()
 
-/** Periodic work has no expected subject; one-shot work must match its scheduling account. */
+/** Every scheduled sync, periodic or one-shot, must carry its immutable account subject. */
 internal fun isScheduledSyncAccountCurrent(expectedAccountId: String?, activeAccountId: String): Boolean =
-    expectedAccountId == null || (expectedAccountId.isNotBlank() && expectedAccountId == activeAccountId)
+    !expectedAccountId.isNullOrBlank() && expectedAccountId == activeAccountId
 
 /** Sends durable outbox operations in bounded batches; accepted rows are deleted only after server ACK. */
 class OutboxSyncWorker(
@@ -111,6 +111,12 @@ class OutboxSyncWorker(
                 } else {
                     return@withContext Result.retry()
                 }
+            }
+
+            // A response from an old account snapshot must not mutate even that account's
+            // pending queue after the user has switched identity.
+            if (!SessionStore.matchesSession(sessions.read(), activeAccessToken, activeRefreshToken)) {
+                return@withContext Result.success()
             }
 
             val accepted = response.optJSONArray("accepted") ?: JSONArray()
