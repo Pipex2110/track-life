@@ -72,6 +72,7 @@ class TrackingService : Service() {
     private lateinit var api: LifeTrackApi
     private var databaseAccountId: String? = null
     @Volatile private var activeAccountId: String? = null
+    @Volatile private var trackingScopeId: String? = null
     @Volatile private var activeAccessToken: String? = null
     private var lastServerPublishAt = 0L
     private val classifier = ActivityClassifier()
@@ -120,7 +121,7 @@ class TrackingService : Service() {
         override fun onLocationResult(result: LocationResult) {
             val locations = result.locations.ifEmpty { listOfNotNull(result.lastLocation) }
             if (locations.isEmpty()) return
-            latestActivities = ActivityCache.activities
+            latestActivities = trackingScopeId?.let(ActivityCache::forScope).orEmpty()
             scope.launch {
                 persistMutex.withLock {
                     // A long-running foreground service must never continue recording or
@@ -175,6 +176,8 @@ class TrackingService : Service() {
             initialAccountId != null -> initialAccountId
             else -> "unidentified-session"
         }
+        trackingScopeId = localScopeId
+        latestActivities = ActivityCache.forScope(localScopeId)
         stateStore = ActivityStateStore(this, localScopeId)
         api = LifeTrackApi(BuildConfig.API_BASE_URL) { activeAccessToken }
         createChannel()
@@ -618,7 +621,7 @@ class TrackingService : Service() {
         activeAccountId = null
         activeAccessToken = null
         appliedLocationProfile = null
-        ActivityCache.activities = emptyList()
+        trackingScopeId?.let(ActivityCache::clear)
         stateStore.setTracking(false)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
