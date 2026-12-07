@@ -57,7 +57,7 @@ class CircleRealtimeClient(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var reconnectJob: Job? = null
     private var heartbeatJob: Job? = null
-    private var socket: WebSocket? = null
+    @Volatile private var socket: WebSocket? = null
     private val _members = MutableStateFlow<List<FamilyLocation>>(emptyList())
     val members: StateFlow<List<FamilyLocation>> = _members.asStateFlow()
     private val _connection = MutableStateFlow("Desconectado")
@@ -185,12 +185,12 @@ class CircleRealtimeClient(
                     }
                 }
                 override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                    if (socket !== webSocket) return
+                    if (stopped || !ownsCurrentSession() || socket !== webSocket) return
                     heartbeatJob?.cancel()
                     _connection.value = "Desconectado"
                 }
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                    if (socket !== webSocket) return
+                    if (stopped || !ownsCurrentSession() || socket !== webSocket) return
                     heartbeatJob?.cancel()
                     _connection.value = "Sin conexión"
                     if (continuation.isActive) continuation.resume(Unit)
