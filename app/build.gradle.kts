@@ -38,7 +38,7 @@ android { namespace = "com.lifetrack.app"; compileSdk = 35
     }
     buildTypes {
         release {
-            // Release variants must never inherit emulator URLs or empty Maps configuration.
+            // Release variants must never inherit emulator URLs or incomplete external-service configuration.
             val releaseApiUrl = providers.gradleProperty("LIFETRACK_API_URL").orNull?.trim().orEmpty()
             buildConfigField("String", "API_BASE_URL", "\"$releaseApiUrl\"")
             // R8 sigue desactivado hasta probar un APK release en un teléfono (ver docs/PUBLICACION.md).
