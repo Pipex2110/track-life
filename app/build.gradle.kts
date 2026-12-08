@@ -92,8 +92,10 @@ dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.navigation:navigation-compose:2.8.5")
     implementation("com.google.android.gms:play-services-location:21.3.0")
-    // MapLibre Native (OpenGL ES) keeps broad compatibility across Android devices.
-    implementation("org.maplibre.gl:android-sdk-opengl:13.8.0")
+    // Select Vulkan automatically on supported devices and retain OpenGL ES as a fallback.
+    // The multi-backend artifact is intentionally used to avoid locking every device to
+    // the OpenGL renderer that crashed in the Android 10 emulator (SIGSEGV in libmaplibre.so).
+    implementation("org.maplibre.gl:android-sdk-vulkan-opengl:13.8.0")
     implementation("androidx.room:room-runtime:2.7.2")
     implementation("androidx.room:room-ktx:2.7.2")
     ksp("androidx.room:room-compiler:2.7.2")
