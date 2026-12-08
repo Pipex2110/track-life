@@ -73,7 +73,7 @@ android { namespace = "com.lifetrack.app"; compileSdk = 35
 }
 
 room {
-    // Room Gradle Plugin configures schema output as a tracked, cache-safe task output.
+    // Room 2.7.2 provides the KSP2-compatible processor; schema output remains tracked and cache-safe.
     schemaDirectory("$projectDir/schemas")
 }
 
@@ -94,9 +94,9 @@ dependencies {
     implementation("com.google.android.gms:play-services-location:21.3.0")
     // MapLibre Native (OpenGL ES) keeps broad compatibility across Android devices.
     implementation("org.maplibre.gl:android-sdk-opengl:13.8.0")
-    implementation("androidx.room:room-runtime:2.6.1")
-    implementation("androidx.room:room-ktx:2.6.1")
-    ksp("androidx.room:room-compiler:2.6.1")
+    implementation("androidx.room:room-runtime:2.7.2")
+    implementation("androidx.room:room-ktx:2.7.2")
+    ksp("androidx.room:room-compiler:2.7.2")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
