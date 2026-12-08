@@ -1,3 +1,8 @@
+## Unreleased — compatibilidad Kotlin/MapLibre (2026-12-08)
+- Alineados Kotlin Android y Compose Compiler Plugin a 2.2.10, junto con KSP 2.2.10-2.0.2, para procesar los metadatos Kotlin 2.2 publicados por MapLibre Native Android 13.8.0.
+- Se conserva AGP 8.7.3 y Gradle 8.9; ambos están dentro del rango de compatibilidad documentado para Kotlin 2.2.10.
+- Compilación local tras el ajuste: PENDIENTE. No se declara resuelto hasta que el usuario confirme el resultado de `assembleDebug`.
+
 ## Unreleased — migración inicial a MapLibre (2026-12-08)
 - Sustituido Google Maps Compose por MapLibre Native Android 13.8.0 con backend OpenGL ES para ampliar compatibilidad de dispositivos.
 - El mapa base utiliza el estilo oscuro público de OpenFreeMap; no requiere cuenta, API key ni facturación. Se conserva la atribución automática de MapLibre a OpenFreeMap, OpenMapTiles y OpenStreetMap.
