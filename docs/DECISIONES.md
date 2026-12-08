@@ -92,3 +92,16 @@ Este registro resume decisiones que afectan arquitectura, seguridad, producto o 
 - **Áreas afectadas:** Room, DataStore, DAO, repositorios, MainActivity, TrackingService, WorkManager, cachés, mapas, exportación, backups y retención.
 - **Evidencia:** [ADR SEC-13 — Aislamiento por cuenta](ADR_SEC13_AISLAMIENTO_POR_CUENTA.md); [Auditoría SEC-13](AUDITORIA_SEC13_AISLAMIENTO_LOCAL.md).
 - **Restricción:** SEC-13 permanece abierto; no se habilita el cambio de cuenta multiusuario en el mismo dispositivo hasta cumplir sus criterios de salida.
+
+
+### DEC-009 — Prioridad Open Source First y ausencia de servicios de pago
+
+- **Fecha:** 2026-12-08.
+- **Estado:** aceptada.
+- **Contexto:** el propietario establece que Life Track debe construirse mayoritariamente con proyectos de código abierto y no depender de servicios de pago, facturación obligatoria ni cuotas que puedan generar cargos inesperados.
+- **Alternativas consideradas:** conservar proveedores propietarios con cuotas gratuitas; migrar a servicios abiertos alojados por terceros; priorizar componentes abiertos y diseñar autoalojamiento progresivo.
+- **Decisión:** adoptar Open Source First. Para mapas se selecciona MapLibre + datos OpenStreetMap; para geocodificación/rutas se evaluarán Nominatim/Photon/Pelias y OSRM/Valhalla autoalojables; para ubicación Android se evaluará LocationManager; para push se evaluará UnifiedPush. Las dependencias propietarias actuales no se eliminan hasta implementar reemplazos y demostrar equivalencia suficiente.
+- **Consecuencias:** mayor control, auditabilidad y menor dependencia de proveedores comerciales; mayor trabajo de integración y responsabilidad de operación, actualizaciones, alojamiento, seguridad y disponibilidad. Open Source no significa infraestructura ilimitada ni coste operativo cero.
+- **Riesgos y mitigaciones:** respetar licencias/atribución y políticas de teselas; no usar servidores comunitarios como CDN ni para descargas offline; medir consumo, batería y fiabilidad; mantener adaptadores temporales solo durante la transición; no habilitar servicios reales ni facturación sin autorización.
+- **Áreas afectadas:** Android maps/location/notifications, backend notifications/geospatial, Docker Compose, CI, privacidad, licencias, documentación y pruebas.
+- **Plan y evidencia:** [Estrategia Open Source First](OPEN_SOURCE_FIRST.md), rama `feature/open-source-first`. La auditoría está documentada; la migración de código sigue pendiente.
