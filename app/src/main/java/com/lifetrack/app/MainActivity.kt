@@ -31,7 +31,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.DirectionsCar
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LocationOn
@@ -140,8 +140,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = android.graphics.Color.rgb(13, 11, 18)
-        window.navigationBarColor = android.graphics.Color.rgb(18, 16, 26)
+        configureSystemBars()
         // Authenticated profiles never open the historical, unowned lifetrack.db.
         // That database remains preserved as a separate legacy store.
         val session = SessionStore(this).read()
@@ -183,6 +182,13 @@ class MainActivity : ComponentActivity() {
                 }
             )
         }
+    }
+
+    /** Mantiene los colores de barras compatibles con Android 10 y versiones posteriores. */
+    @Suppress("DEPRECATION")
+    private fun configureSystemBars() {
+        window.statusBarColor = android.graphics.Color.rgb(13, 11, 18)
+        window.navigationBarColor = android.graphics.Color.rgb(18, 16, 26)
     }
 
     private fun observeData() {
@@ -695,7 +701,7 @@ private fun TripDetailScreen(trip: TripEntity, route: List<LocationSample>, onBa
     }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().background(Color(0xFF12101A)).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, null, tint = Color.White) }
             Column(Modifier.weight(1f)) {
                 Text("Detalle del viaje", color = Color.White, fontWeight = FontWeight.Bold)
                 Text(formatDate(trip.startTime), color = Color(0xFFB9B2C1))
