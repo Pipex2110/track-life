@@ -49,7 +49,7 @@ Consulta el [estado maestro](docs/ESTADO_MAESTRO_PROYECTO_LIFE_TRACK.md) para el
 ## Tecnologías principales
 
 ### Android
-Kotlin, Jetpack Compose, Room, WorkManager, OkHttp, Google Maps Compose y Firebase Cloud Messaging.
+Kotlin, Jetpack Compose, Room, WorkManager, OkHttp, MapLibre Native (Vulkan/OpenGL ES) y Firebase Cloud Messaging.
 
 ### Backend
 FastAPI, SQLAlchemy, PostgreSQL, Alembic, Pydantic, autenticación JWT/refresh sessions, Argon2/pwdlib, Firebase Admin y SMTP.
