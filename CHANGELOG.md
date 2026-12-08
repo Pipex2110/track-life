@@ -1,3 +1,9 @@
+## Unreleased — navegación tras autenticación (2026-12-08)
+- Tras un registro o inicio de sesión correcto, la navegación cambia a Mapa antes de recrear MainActivity para aplicar el nuevo ámbito de cuenta.
+- La sección interna del Perfil se restablece a Cuenta para evitar regresar a Acceso al volver al perfil.
+- Corrección motivada por prueba manual: el servidor aceptaba la autenticación, pero la restauración de estado de Compose mantenía visible Perfil > Acceso.
+- Validación de compilación y CI pendiente en el commit `289894a7fd7b9be88a1d9b1b00672ccb61edb20a`.
+
 ## Unreleased — aislamiento de Activity Recognition (2026-12-05)
 - ActivityCache deja de ser un singleton global sin identidad: ahora conserva un snapshot asociado a un scope de cuenta/guest.
 - ActivityRecognitionReceiver etiqueta eventos con la sesión actual; TrackingService consume únicamente el scope con el que inició y limpia su snapshot al detenerse.
