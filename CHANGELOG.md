@@ -1,3 +1,10 @@
+## Unreleased — estabilidad del renderizador MapLibre (2026-12-08)
+- Sustituido el artefacto OpenGL exclusivo por `android-sdk-vulkan-opengl:13.8.0`, que incorpora ambos backends y permite autodetección de Vulkan con fallback a OpenGL ES.
+- Motivo: el emulador Android 10 reportó `SIGSEGV` dentro de `libmaplibre.so` durante `MapRenderer.render()`, acompañado de errores OpenGL `0x500`.
+- Se conserva `MapLibre.getInstance(context)` sin forzar backend; la selección se realiza una vez por proceso según las capacidades que declara el dispositivo.
+- El artefacto multi-backend incrementa el tamaño frente a un backend único (estimación del proveedor: ~10 MB); medir el APK generado.
+- Validación de compilación, instalación, arranque y renderizado en Android 10: PENDIENTE. No se considera corregido hasta superar la reproducción original; validar también Android 14 y 16 después.
+ 
 ## Unreleased — actualización de Room para KSP2 (2026-12-08)
 - Actualizados el plugin Gradle de Room, room-runtime, room-ktx y room-compiler de 2.6.1 a 2.7.2, manteniendo todos los artefactos en la misma versión.
 - El cambio aborda el fallo conocido `unexpected jvm signature V` del procesamiento KSP de métodos DAO suspend con retorno Unit, corregido en versiones posteriores de Room.
