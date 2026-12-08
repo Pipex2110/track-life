@@ -11,6 +11,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -180,9 +181,13 @@ class MainActivity : ComponentActivity() {
                 loadRemoteRoute = { clientTripId -> accountRepository.tripRoute(clientTripId).toLocationSamples() },
                 onToggle = ::toggleTracking,
                 onSessionChanged = {
-                    // Stop the old profile's foreground tracker before switching account scopes.
+                    // Recreate a fresh task after authentication. Activity.recreate() restores the
+                    // previous PROFILE/ACCESS rememberSaveable state and can reopen the access form.
                     startService(Intent(this, TrackingService::class.java).setAction(TrackingService.ACTION_STOP))
-                    recreate()
+                    val freshTaskIntent = Intent(this, MainActivity::class.java).apply {
+                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+                    }
+                    startActivity(freshTaskIntent)
                 }
             )
         }
@@ -525,7 +530,12 @@ private fun MapHome(
         }
 
         Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.SpaceBetween) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            // Keep the map summary anchored while allowing status cards to scroll on compact
+            // screens instead of compressing or overlapping the available map area.
+            Column(
+                Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text("Life Track", color = MaterialTheme.colorScheme.onBackground, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
