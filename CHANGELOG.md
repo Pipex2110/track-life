@@ -321,3 +321,10 @@ Los cambios se agrupan por versión. Unreleased registra cambios funcionales y d
 - CI #240 y #249 SUCCESS 4/4; suites backend SQLite y PostgreSQL 64 passed en la validación más reciente del commit de pruebas.
 - Evidencia y límites registrados en `docs/AUDITORIA_TECNICA_0.32.19.md` y `docs/PRUEBAS.md`.
 - PR #3 permanece draft; no merge, release ni cambios a `main`.
+
+
+### Corrección de compilación Android — 2026-12-08
+
+- Corregido el import de `graphicsLayer` en `AccountScreens.kt`: la extensión pertenece a `androidx.compose.ui.graphics.graphicsLayer`, no a `androidx.compose.ui.draw`.
+- La ejecución CI #629 había fallado en compilación Kotlin por este import; backend y pruebas PostgreSQL finalizaron correctamente.
+- La corrección queda pendiente de una nueva ejecución CI y de compilación/prueba local en los emuladores.
