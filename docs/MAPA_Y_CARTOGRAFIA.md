@@ -3,7 +3,9 @@
 ## Decisión vigente
 
 - **Motor de representación:** MapLibre Native Android 13.8.0.
-- **Backend gráfico:** OpenGL ES, elegido por su amplia compatibilidad entre dispositivos Android.
+- **Backend gráfico:** artefacto multi-backend Vulkan + OpenGL ES (`android-sdk-vulkan-opengl`). MapLibre selecciona Vulkan automáticamente cuando Android declara soporte Vulkan 1.0 (API 24+); utiliza OpenGL ES como fallback en dispositivos sin esa capacidad.
+- **Motivo:** el primer APK, compilado con OpenGL ES forzado, sufrió un SIGSEGV nativo en `libmaplibre.so` durante `MapRenderer.render()` en el emulador Android 10. El cambio evita forzar el backend que produjo el fallo en dispositivos/emuladores que declaren Vulkan compatible.
+- **Coste:** el artefacto multi-backend incluye ambas bibliotecas nativas y aumenta el tamaño frente a un backend único (la documentación del proveedor estima aproximadamente 10 MB adicionales). Se debe medir el APK/AAB final y validar consumo/performance.
 - **Estilo inicial:** Dark de OpenFreeMap (https://tiles.openfreemap.org/styles/dark).
 - **Datos cartográficos:** OpenStreetMap, distribuidos por OpenFreeMap mediante estilos y teselas vectoriales.
 - **Autenticación/facturación:** la instancia pública de OpenFreeMap no requiere cuenta, clave API ni facturación.
@@ -24,6 +26,7 @@ Por tanto:
 - LifeTrackMapView.kt encapsula el MapView nativo dentro de Compose y reenvía los eventos principales del ciclo de vida.
 - Las rutas y los marcadores se envían como fuentes GeoJSON; las capas MapLibre dibujan líneas, puntos y etiquetas.
 - La tasa máxima de renderizado del mapa se limita a 30 FPS. Esto limita animaciones del mapa, no el muestreo GPS.
+- `MapLibre.getInstance(context)` conserva la autodetección del backend; no se fuerza Vulkan desde la aplicación. El backend se selecciona una sola vez por proceso.
 - El mapa principal muestra ubicación propia, miembros del círculo y ruta activa.
 - El detalle de viaje conserva la ruta segmentada y coloreada según velocidad, además de los puntos de inicio y fin.
 
@@ -45,4 +48,4 @@ Por tanto:
 
 ## Estado de validación
 
-La migración inicial está implementada en la rama work/maplibre-migration. Compilación, Lint, pruebas instrumentadas, verificación visual en emuladores y medición de batería siguen pendientes. No se declara apta para beta ni publicación.
+La migración inicial está implementada en la rama work/maplibre-migration. Se cambió el artefacto OpenGL exclusivo por el multi-backend Vulkan/OpenGL para evitar forzar el backend asociado al cierre nativo observado. Compilación, Lint, pruebas instrumentadas, verificación visual en emuladores (especialmente Android 10) y medición de batería siguen pendientes. No se declara apta para beta ni publicación.
