@@ -332,7 +332,12 @@ private fun LifeTrackApp(
                         MainTab.MAP -> MapHome(tracking, activity, latest, trips, totalDistance, completedTrips, recentSamples, routeForTrip)
                         MainTab.TRIPS -> TripsScreen(trips, totalDistance, onTripClick = { selectedTripId = it.id })
                         MainTab.ACTIVITY -> ActivityScreen(tracking, activity, latest, completedTrips, totalDistance, recentSamples, trips, database, onToggle)
-                        MainTab.PROFILE -> ProfileScreen(tracking, latest, onSessionChanged)
+                        MainTab.PROFILE -> ProfileScreen(tracking, latest) {
+                            // Persist the destination before recreating the Activity so a successful
+                            // login/register leaves the Access screen and opens the main map.
+                            tab = MainTab.MAP
+                            onSessionChanged()
+                        }
                     }
                 }
                 if (useNavigationRail) {
