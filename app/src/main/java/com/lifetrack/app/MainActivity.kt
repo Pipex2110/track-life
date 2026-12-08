@@ -867,6 +867,7 @@ private fun speedColor(mps: Double): Color {
                         authMessage = if (isRegister) "Cuenta creada. Si el correo transaccional está configurado, revisa tu bandeja para verificarla." else "Sesión iniciada correctamente."
                         // Recreate the Activity only after tokens are durably stored so every
                         // screen/collector switches to the newly authenticated account database.
+                        section = "profile"
                         onSessionChanged()
                     } catch (error: Exception) {
                         authMessage = "Error: ${error.message ?: "No se pudo conectar con el servidor"}"
