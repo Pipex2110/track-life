@@ -272,7 +272,6 @@ jobs:
           log_file="$(mktemp)"
           if bash .github/scripts/gradle-with-network-retry.sh \
             -PLIFETRACK_API_URL=https://staging.example.test \
-            -PMAPS_API_KEY=synthetic-maps-key-for-validation-only \
             -PFIREBASE_API_KEY=synthetic-firebase-api-key \
             -PFIREBASE_APP_ID=1:1234567890:android:synthetic \
             -PFIREBASE_PROJECT_ID=lifetrack-validation-only \
@@ -302,7 +301,6 @@ jobs:
             -dname "CN=Life Track CI Validation"
           bash .github/scripts/gradle-with-network-retry.sh \
             -PLIFETRACK_API_URL=https://staging.example.test \
-            -PMAPS_API_KEY=synthetic-maps-key-for-validation-only \
             -PFIREBASE_API_KEY=synthetic-firebase-api-key \
             -PFIREBASE_APP_ID=1:1234567890:android:synthetic \
             -PFIREBASE_PROJECT_ID=lifetrack-validation-only \

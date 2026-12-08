@@ -1,3 +1,11 @@
+## Unreleased — migración inicial a MapLibre (2026-12-08)
+- Sustituido Google Maps Compose por MapLibre Native Android 13.8.0 con backend OpenGL ES para ampliar compatibilidad de dispositivos.
+- El mapa base utiliza el estilo oscuro público de OpenFreeMap; no requiere cuenta, API key ni facturación. Se conserva la atribución automática de MapLibre a OpenFreeMap, OpenMapTiles y OpenStreetMap.
+- Migrados el mapa principal y el mapa de detalle de viajes, con marcadores propios/familiares y rutas; el detalle conserva la segmentación por velocidad.
+- Se conserva Google Play Services Location (Fused Location Provider): esta migración cambia únicamente la cartografía, no el sistema de ubicación ni su política de batería.
+- Eliminada la dependencia, metadata y validación de clave de Google Maps.
+- Validación de compilación, Lint, pruebas instrumentadas y visualización en emuladores: PENDIENTE. No se declara la migración terminada ni apta para publicación.
+
 ## Unreleased — movimiento de mascota en autenticación (2026-12-08)
 - Se añadió movimiento Compose dirigido por estado para la mascota de acceso: transición de poses, desplazamiento horizontal suave durante la escritura del correo, inclinación/escala al introducir contraseña y reacción de éxito.
 - La animación solo cambia cuando cambia el estado o el correo; no usa bucles infinitos ni sondeo continuo.

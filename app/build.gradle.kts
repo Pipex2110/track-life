@@ -16,7 +16,6 @@ android { namespace = "com.lifetrack.app"; compileSdk = 35
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Debug builds can target the Android emulator. Release builds are validated below.
         val configuredApiUrl = providers.gradleProperty("LIFETRACK_API_URL").orNull?.trim().orEmpty()
-        manifestPlaceholders["MAPS_API_KEY"] = providers.gradleProperty("MAPS_API_KEY").orNull?.trim().orEmpty()
         buildConfigField("String", "API_BASE_URL", "\"${configuredApiUrl.ifBlank { "http://10.0.2.2:8000" }}\"")
         fun configValue(key: String) = providers.gradleProperty(key).orNull?.trim().orEmpty()
         buildConfigField("String", "FIREBASE_API_KEY", "\"${configValue("FIREBASE_API_KEY")}\"")
@@ -42,8 +41,6 @@ android { namespace = "com.lifetrack.app"; compileSdk = 35
             // Release variants must never inherit emulator URLs or empty Maps configuration.
             val releaseApiUrl = providers.gradleProperty("LIFETRACK_API_URL").orNull?.trim().orEmpty()
             buildConfigField("String", "API_BASE_URL", "\"$releaseApiUrl\"")
-            manifestPlaceholders["MAPS_API_KEY"] =
-                providers.gradleProperty("MAPS_API_KEY").orNull?.trim().orEmpty()
             // R8 sigue desactivado hasta probar un APK release en un teléfono (ver docs/PUBLICACION.md).
             isMinifyEnabled = false
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
@@ -95,7 +92,8 @@ dependencies {
     implementation("androidx.core:core-ktx:1.15.0")
     implementation("androidx.navigation:navigation-compose:2.8.5")
     implementation("com.google.android.gms:play-services-location:21.3.0")
-    implementation("com.google.maps.android:maps-compose:6.4.1")
+    // MapLibre Native (OpenGL ES) keeps broad compatibility across Android devices.
+    implementation("org.maplibre.gl:android-sdk-opengl:13.8.0")
     implementation("androidx.room:room-runtime:2.6.1")
     implementation("androidx.room:room-ktx:2.6.1")
     ksp("androidx.room:room-compiler:2.6.1")
@@ -123,10 +121,6 @@ val validateReleaseConfiguration = tasks.register("validateReleaseConfiguration"
         val apiUrl = providers.gradleProperty("LIFETRACK_API_URL").orNull?.trim().orEmpty()
         require(apiUrl.startsWith("https://") && !apiUrl.contains("example.invalid")) {
             "Release blocked: define LIFETRACK_API_URL as the real HTTPS API endpoint."
-        }
-        val mapsKey = providers.gradleProperty("MAPS_API_KEY").orNull?.trim().orEmpty()
-        require(mapsKey.isNotBlank() && !mapsKey.startsWith("REPLACE_")) {
-            "Release blocked: define MAPS_API_KEY with a restricted Google Maps key."
         }
         val firebaseKeys = listOf("FIREBASE_API_KEY", "FIREBASE_APP_ID", "FIREBASE_PROJECT_ID", "FIREBASE_SENDER_ID")
         val missingFirebase = firebaseKeys.filter { providers.gradleProperty(it).orNull?.isBlank() != false }
