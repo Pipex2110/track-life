@@ -1,0 +1,194 @@
+package com.lifetrack.app.maps
+
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import org.maplibre.android.MapLibre
+import org.maplibre.android.camera.CameraUpdateFactory
+import org.maplibre.android.geometry.LatLng
+import org.maplibre.android.maps.MapLibreMap
+import org.maplibre.android.maps.MapView
+import org.maplibre.android.maps.Style
+import org.maplibre.android.annotations.MarkerOptions
+import org.maplibre.android.annotations.PolylineOptions
+import android.graphics.Color as AndroidColor
+
+/**
+ * Compose host for MapLibre. Location samples remain owned by Life Track's Room/backend layers;
+ * this view only renders them and never requests or uploads device location.
+ */
+@Composable
+fun LifeTrackMap(
+    modifier: Modifier = Modifier,
+    latitude: Double,
+    longitude: Double,
+    hasCurrentLocation: Boolean,
+    currentTitle: String,
+    currentSnippet: String,
+    familyMarkers: List<FamilyMapMarker>,
+    route: List<LatLng>,
+    routeSegments: List<MapRouteSegment> = emptyList(),
+    startMarker: LatLng? = null,
+    endMarker: LatLng? = null
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val mapView = remember(context) { createMapView(context) }
+    val mapState = remember(mapView) { mutableStateOf<MapLibreMap?>(null) }
+    val styleReady = remember(mapView) { mutableStateOf(false) }
+    val mapRequested = remember(mapView) { mutableStateOf(false) }
+    val mapRequested = remember(mapView) { mutableStateOf(false) }
+
+    DisposableEffect(mapView, lifecycleOwner) {
+        var started = false
+        var resumed = false
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_START -> { mapView.onStart(); started = true }
+                Lifecycle.Event.ON_RESUME -> { mapView.onResume(); resumed = true }
+                Lifecycle.Event.ON_PAUSE -> { if (resumed) mapView.onPause(); resumed = false }
+                Lifecycle.Event.ON_STOP -> { if (started) mapView.onStop(); started = false }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            mapView.onStart()
+        }
+        if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) {
+            mapView.onResume()
+        }
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            if (resumed) mapView.onPause()
+            if (started) mapView.onStop()
+            mapState.value = null
+            styleReady.value = false
+            mapView.onDestroy()
+        }
+    }
+
+    Box(modifier = modifier) {
+    AndroidView(
+        modifier = Modifier.fillMaxSize(),
+        factory = { mapView },
+        update = { view ->
+            if (mapState.value == null && !mapRequested.value) {
+                mapRequested.value = true
+                view.getMapAsync { map ->
+                    map.uiSettings.isCompassEnabled = true
+                    map.uiSettings.isZoomControlsEnabled = false
+                    map.setStyle(Style.Builder().fromUri("asset://map_style_osm_dark.json")) {
+                        mapState.value = map
+                        styleReady.value = true
+                        map.moveCamera(
+                            CameraUpdateFactory.newLatLngZoom(
+                                LatLng(latitude, longitude),
+                                14.5
+                            )
+                        )
+                    }
+                }
+            }
+            val map = mapState.value
+            if (styleReady.value && map != null) {
+                map.clear()
+                if (routeSegments.isNotEmpty()) {
+                    routeSegments.filter { it.points.size >= 2 }.forEach { segment ->
+                        map.addPolyline(
+                            PolylineOptions()
+                                .addAll(segment.points)
+                                .color(segment.color)
+                                .width(7f)
+                        )
+                    }
+                } else if (route.size >= 2) {
+                    map.addPolyline(
+                        PolylineOptions()
+                            .addAll(route)
+                            .color(AndroidColor.rgb(156, 77, 255))
+                            .width(7f)
+                    )
+                }
+                if (hasCurrentLocation) {
+                    map.addMarker(
+                        MarkerOptions()
+                            .position(LatLng(latitude, longitude))
+                            .title(currentTitle)
+                            .snippet(currentSnippet)
+                    )
+                }
+                startMarker?.let { point ->
+                    map.addMarker(MarkerOptions().position(point).title("Inicio del viaje"))
+                }
+                endMarker?.let { point ->
+                    map.addMarker(MarkerOptions().position(point).title("Fin del viaje"))
+                }
+                familyMarkers.forEach { member ->
+                    map.addMarker(
+                        MarkerOptions()
+                            .position(LatLng(member.latitude, member.longitude))
+                            .title(member.title)
+                            .snippet(member.snippet)
+                    )
+                }
+            }
+        }
+    )
+    Text(
+        text = "© OpenStreetMap contributors",
+        color = Color.White,
+        textAlign = TextAlign.End,
+        modifier = Modifier.align(Alignment.BottomEnd)
+            .padding(8.dp)
+            .background(Color(0xAA17131F))
+            .padding(horizontal = 7.dp, vertical = 4.dp)
+    )
+    }
+
+    LaunchedEffect(latitude, longitude, hasCurrentLocation, styleReady.value) {
+        val map = mapState.value
+        if (hasCurrentLocation && styleReady.value && map != null) {
+            map.animateCamera(
+                CameraUpdateFactory.newLatLng(LatLng(latitude, longitude))
+            )
+        }
+    }
+}
+
+data class FamilyMapMarker(
+    val latitude: Double,
+    val longitude: Double,
+    val title: String,
+    val snippet: String
+)
+
+private fun createMapView(context: Context): MapView {
+    MapLibre.getInstance(context.applicationContext)
+    return MapView(context).apply {
+        onCreate(null)
+    }
+}
+
+/** One speed-coloured section of a recorded trip polyline. */
+data class MapRouteSegment(val points: List<LatLng>, val color: Int)
