@@ -1,8 +1,9 @@
-## Unreleased — navegación tras autenticación (2026-12-08)
-- Tras un registro o inicio de sesión correcto, la navegación cambia a Mapa antes de recrear MainActivity para aplicar el nuevo ámbito de cuenta.
-- La sección interna del Perfil se restablece a Cuenta para evitar regresar a Acceso al volver al perfil.
-- Corrección motivada por prueba manual: el servidor aceptaba la autenticación, pero la restauración de estado de Compose mantenía visible Perfil > Acceso.
-- Validación de compilación y CI pendiente en el commit `289894a7fd7b9be88a1d9b1b00672ccb61edb20a`.
+## Unreleased — corrección de navegación y distribución del mapa (2026-12-08)
+- Después de registro/inicio de sesión, MainActivity inicia una tarea limpia para no restaurar el estado guardado de Perfil > Acceso; la nueva sesión abre en Mapa y carga el ámbito local de la cuenta autenticada.
+- En pantallas compactas, el panel superior del mapa ahora puede desplazarse y el resumen inferior permanece anclado, evitando comprimir/solapar las tarjetas de familia y estado.
+- El cambio responde a pruebas manuales en emulador: API aceptaba registro/login, pero la UI restauraba la pestaña de acceso; la pantalla Mapa presentaba demasiados paneles simultáneos.
+- CI del commit `d99a78ee9a241edeba362f06566f3042faf16b18`: run [48102429625](https://github.com/Pipex2110/track-life/actions/runs/48102429625), en ejecución al documentar este cambio.
+- La animación real de la mascota (mirada que siga el correo y gesto animado al escribir contraseña) permanece pendiente; los recursos actuales son ilustraciones estáticas con transición entre estados.
 
 ## Unreleased — aislamiento de Activity Recognition (2026-12-05)
 - ActivityCache deja de ser un singleton global sin identidad: ahora conserva un snapshot asociado a un scope de cuenta/guest.
