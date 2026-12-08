@@ -1,3 +1,13 @@
+## Unreleased — migración inicial de Google Maps a MapLibre (2026-12-08)
+- Sustituida la vista Google Maps Compose por MapLibre Native Android con renderer OpenGL ES.
+- Añadida una vista Compose que aloja MapView, respeta el ciclo de vida, dibuja ubicación propia, miembros familiares y polilíneas de viajes existentes.
+- Añadido estilo raster OSM local y atribución visible `© OpenStreetMap contributors`.
+- Retirada la dependencia `maps-compose`, el metadato `com.google.android.geo.API_KEY`, el placeholder `MAPS_API_KEY` y el requisito de esa clave en el guard de Release.
+- No se modificaron Room, backend, sincronización, círculos, permisos ni el servicio de seguimiento. No se modificó el proveedor de ubicación ni FCM en esta fase.
+- **Limitación deliberada:** la fuente `tile.openstreetmap.org` es solo una fuente provisional para desarrollo/pruebas interactivas; no es CDN de producción ni permite precarga masiva/offline. Antes de producción se requiere proveedor compatible o teselas autoalojadas, con capacidad y política verificadas.
+- Dependencia MapLibre Native Android `org.maplibre.gl:android-sdk-opengl:13.8.0` (OpenGL ES para mayor compatibilidad de dispositivos).
+- Validación de compilación/CI y pruebas visuales en API 29/34/36: pendientes. Esta migración no se declara terminada hasta superar esas pruebas.
+
 ## Unreleased — estrategia Open Source First (2026-12-08)
 - Creada la rama aislada `feature/open-source-first` desde `import/0.32.19-dev-integrated`.
 - Añadida auditoría inicial: la app aún depende de Google Maps Compose, Google Play Services Location/Activity Recognition y Firebase Cloud Messaging; backend FastAPI/PostgreSQL y gran parte del stack Android ya usan proyectos abiertos.
