@@ -108,9 +108,19 @@ No se retirará ninguna dependencia hasta disponer de reemplazo, pruebas de equi
 
 - [x] Rama de trabajo aislada creada desde integración.
 - [x] Auditoría inicial de mapas, ubicación, reconocimiento de actividad y push.
-- [ ] Migración de Google Maps a MapLibre.
+- [x] Primera migración de Google Maps Compose a MapLibre Native (renderizado, marcadores, polilíneas y atribución; CI y pruebas visuales pendientes).
 - [ ] Sustitución de Google Play Services Location.
 - [ ] Alternativa Open Source a FCM.
 - [ ] Geocodificación/rutas autoalojables.
 - [ ] SBOM y auditoría de licencias.
 - [ ] Pruebas y evidencia de cada fase.
+
+## Implementación inicial de mapas — 2026-12-08
+
+Se añadió `LifeTrackMap`, un host Compose de `MapView` que reenvía eventos de ciclo de vida, dibuja la última ubicación, miembros familiares y la ruta activa existente. El estilo raster se empaqueta en `app/src/main/assets/map_style_osm_dark.json` y muestra atribución OSM. La app ya no declara la clave Google Maps ni requiere `MAPS_API_KEY` para construir Release.
+
+**Fuente de teselas temporal:** `https://tile.openstreetmap.org/{z}/{x}/{y}.png`. Solo para desarrollo y pruebas interactivas de bajo volumen, sujeta a la política oficial. No se permite tratarla como CDN de producción, precargar regiones ni usarla para paquetes offline. Antes de producción se debe seleccionar un proveedor con condiciones apropiadas o autoalojar teselas.
+
+**No migrado en esta fase:** Google Play Services Location/Activity Recognition y Firebase Cloud Messaging. El código de tracking, Room, backend, realtime familiar y rutas históricas no se ha modificado. Su retirada requiere fases y pruebas separadas.
+
+**Pendiente:** compilar con CI; corregir cualquier incompatibilidad de API; validar carga de teselas, gestos, marcadores y ruta en emuladores API 29/34/36; revisar rendimiento y consumo de memoria; comprobar comportamiento sin red; auditar licencias/avisos.
