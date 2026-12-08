@@ -1,3 +1,9 @@
+## Unreleased — actualización de Room para KSP2 (2026-12-08)
+- Actualizados el plugin Gradle de Room, room-runtime, room-ktx y room-compiler de 2.6.1 a 2.7.2, manteniendo todos los artefactos en la misma versión.
+- El cambio aborda el fallo conocido `unexpected jvm signature V` del procesamiento KSP de métodos DAO suspend con retorno Unit, corregido en versiones posteriores de Room.
+- Kotlin 2.2.10 y KSP 2.2.10-2.0.2 se mantienen alineados con los metadatos de MapLibre 13.8.0.
+- Compilación local y pruebas de Room/migraciones tras la actualización: PENDIENTES; no se declara validado hasta recibir resultados.
+
 ## Unreleased — compatibilidad Kotlin/MapLibre (2026-12-08)
 - Alineados Kotlin Android y Compose Compiler Plugin a 2.2.10, junto con KSP 2.2.10-2.0.2, para procesar los metadatos Kotlin 2.2 publicados por MapLibre Native Android 13.8.0.
 - Se conserva AGP 8.7.3 y Gradle 8.9; ambos están dentro del rango de compatibilidad documentado para Kotlin 2.2.10.
