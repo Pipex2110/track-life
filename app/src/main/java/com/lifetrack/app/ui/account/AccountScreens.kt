@@ -6,6 +6,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.draw.graphicsLayer
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.verticalScroll
@@ -87,7 +89,7 @@ fun AccountAccessScreen(statusMessage: String? = null, repository: com.lifetrack
                 email.isNotBlank() -> MascotMood.CURIOUS
                 else -> MascotMood.WELCOME
             }
-            PasswordMascot(mood = mascotMood, modifier = Modifier.size(if (compact) 116.dp else 132.dp))
+            PasswordMascot(mood = mascotMood, emailProgress = email.length, modifier = Modifier.size(if (compact) 116.dp else 132.dp))
             Text("LIFE TRACK", color = Color(0xFFC49AFF), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold)
             Text(
                 if (register) "Tu familia, más cerca." else "Bienvenido de nuevo",
@@ -196,20 +198,47 @@ private enum class MascotMood(val drawable: Int, val description: String) {
 }
 
 @Composable
-private fun PasswordMascot(mood: MascotMood, modifier: Modifier = Modifier) {
-    // Only transitions when the UI state changes. No infinite animation or frame polling.
+private fun PasswordMascot(mood: MascotMood, emailProgress: Int, modifier: Modifier = Modifier) {
+    // Motion is state-driven (no frame polling or always-running animation).
+    // Email entry gently shifts the curious pose; password entry animates the
+    // already-illustrated covered-eyes pose into place.
+    val gazeShift by animateFloatAsState(
+        targetValue = if (mood == MascotMood.CURIOUS) ((emailProgress.coerceAtMost(32) / 32f) - 0.5f) * 10f else 0f,
+        animationSpec = tween(durationMillis = 180),
+        label = "mascot_email_gaze"
+    )
+    val tilt by animateFloatAsState(
+        targetValue = when (mood) {
+            MascotMood.PASSWORD -> -5f
+            MascotMood.SUCCESS -> 4f
+            MascotMood.LOADING -> -2f
+            else -> 0f
+        },
+        animationSpec = tween(durationMillis = 260),
+        label = "mascot_pose_tilt"
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (mood == MascotMood.PASSWORD) 1.06f else if (mood == MascotMood.SUCCESS) 1.04f else 1f,
+        animationSpec = tween(durationMillis = 260),
+        label = "mascot_pose_scale"
+    )
     AnimatedContent(
         targetState = mood,
         transitionSpec = {
-            (fadeIn(animationSpec = tween(150)) + scaleIn(initialScale = 0.97f, animationSpec = tween(150)))
-                .togetherWith(fadeOut(animationSpec = tween(110)))
+            (fadeIn(animationSpec = tween(180)) + scaleIn(initialScale = 0.88f, animationSpec = tween(240)))
+                .togetherWith(fadeOut(animationSpec = tween(130)))
         },
         label = "life_track_mascot_state"
     ) { current ->
         Image(
             painter = painterResource(id = current.drawable),
             contentDescription = current.description,
-            modifier = modifier,
+            modifier = modifier.graphicsLayer {
+                translationX = if (current == MascotMood.CURIOUS) gazeShift else 0f
+                rotationZ = tilt
+                scaleX = scale
+                scaleY = scale
+            },
             contentScale = ContentScale.Fit
         )
     }
