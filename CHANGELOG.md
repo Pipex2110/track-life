@@ -1,3 +1,10 @@
+## Unreleased — estrategia Open Source First (2026-12-08)
+- Creada la rama aislada `feature/open-source-first` desde `import/0.32.19-dev-integrated`.
+- Añadida auditoría inicial: la app aún depende de Google Maps Compose, Google Play Services Location/Activity Recognition y Firebase Cloud Messaging; backend FastAPI/PostgreSQL y gran parte del stack Android ya usan proyectos abiertos.
+- Documentada la arquitectura objetivo MapLibre + OpenStreetMap, geocodificación/rutas autoalojables, LocationManager y evaluación de UnifiedPush.
+- Se registran límites de teselas comunitarias, atribución/licencias, privacidad, operación y pruebas requeridas. No se retiró ninguna dependencia ni se declara migración implementada.
+- Sin facturación, servicios de pago, merge, Beta ni Release.
+
 ## Unreleased — movimiento de mascota en autenticación (2026-12-08)
 - Se añadió movimiento Compose dirigido por estado para la mascota de acceso: transición de poses, desplazamiento horizontal suave durante la escritura del correo, inclinación/escala al introducir contraseña y reacción de éxito.
 - La animación solo cambia cuando cambia el estado o el correo; no usa bucles infinitos ni sondeo continuo.
