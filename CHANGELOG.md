@@ -1,3 +1,8 @@
+## Unreleased — corrección de compilación Kotlin (2026-12-09)
+- Corregido el import de `rememberInfiniteTransition` para usar `androidx.compose.animation.core`.
+- Movidos los estados `circleBusy` e `inviteBusy` al ámbito de `CircleAndSafetyPanel`, donde se utilizan para bloquear envíos duplicados y mostrar progreso.
+- Compilación local posterior al arreglo y validación visual en emuladores: PENDIENTES.
+
 ## Unreleased — mascota: reacción al campo de contraseña (2026-12-09)
 - La mascota activa la pose de cubrirse los ojos al enfocar el campo de contraseña, incluso antes de escribir.
 - Mantiene la pose mientras hay contraseña escrita; al mostrar la contraseña vuelve a una expresión visible.
