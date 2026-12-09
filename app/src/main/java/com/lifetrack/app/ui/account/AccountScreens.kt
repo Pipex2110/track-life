@@ -193,7 +193,7 @@ fun AccountAccessScreen(statusMessage: String? = null, repository: com.lifetrack
                                         val idToken = credentialManager.requestGoogleIdToken(context, BuildConfig.GOOGLE_WEB_CLIENT_ID)
                                         onGoogleSignIn(idToken)
                                     } catch (error: Exception) {
-                                        flowMessage = "Error al iniciar sesión con Google: " + (error.message ?: "inténtalo de nuevo")
+                                        flowMessage = error.userMessage("No se pudo iniciar sesión con Google")
                                     } finally { flowBusy = false }
                                 }
                             }
@@ -215,7 +215,7 @@ fun AccountAccessScreen(statusMessage: String? = null, repository: com.lifetrack
                             TextButton(onClick = {
                                 if (email.contains("@") && repository != null) {
                                     authFlow = "verify"; flowBusy = true
-                                    scope.launch { try { repository.requestEmailVerification(email.trim()); flowMessage = "Si la cuenta requiere verificación, recibirás un correo." } catch (e: Exception) { flowMessage = "Error: ${e.message ?: "No se pudo solicitar el código"}" }; flowBusy = false }
+                                    scope.launch { try { repository.requestEmailVerification(email.trim()); flowMessage = "Si la cuenta requiere verificación, recibirás un correo." } catch (e: Exception) { flowMessage = e.userMessage("No se pudo solicitar el código") }; flowBusy = false }
                                 } else flowMessage = "Introduce tu correo para solicitar la verificación."
                             }, enabled = !flowBusy) { Text("Verificar correo", color = Color(0xFFC49AFF), style = MaterialTheme.typography.labelMedium) }
                             TextButton(onClick = {
@@ -238,7 +238,7 @@ fun AccountAccessScreen(statusMessage: String? = null, repository: com.lifetrack
                                 try {
                                     if (authFlow == "verify") { repo.confirmEmailVerification(email.trim(), authCode); flowMessage = "Correo verificado correctamente."; authFlow = "none" }
                                     else { repo.confirmPasswordReset(email.trim(), authCode, newPassword); flowMessage = "Contraseña actualizada. Ya puedes iniciar sesión."; authFlow = "none"; password = "" }
-                                } catch (e: Exception) { flowMessage = "Error: ${e.message ?: "No se pudo validar el código"}" }
+                                } catch (e: Exception) { flowMessage = e.userMessage("No se pudo validar el código") }
                                 flowBusy = false
                             } }
                         }, enabled = !flowBusy && authCode.length == 6 && (authFlow != "reset" || newPassword.length >= 10), modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Purple)) {
