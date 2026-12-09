@@ -21,6 +21,10 @@ class Settings(BaseSettings):
     # Cada cuántos minutos corre la limpieza automática (0 = desactivada en desarrollo/test).
     maintenance_interval_minutes: int = 60
 
+    # IPs/CIDR separados por coma autorizados para aportar X-Forwarded-For.
+    # Por defecto solo loopback; ajustar a la IP real del proxy inverso.
+    trusted_proxy_ips: str = "127.0.0.1"
+
     # Límite de intentos por IP en /auth/register, /auth/login y /auth/refresh.
     rate_limit_enabled: bool = True
     auth_rate_limit_per_minute: int = 10
@@ -56,6 +60,17 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_production_configuration(self):
+        proxy_parts = self.trusted_proxy_ips.split(",")
+        if not proxy_parts or any(not part.strip() for part in proxy_parts):
+            raise ValueError("TRUSTED_PROXY_IPS no puede estar vacío ni contener elementos vacíos")
+        if any(part.strip() == "*" for part in proxy_parts):
+            raise ValueError("TRUSTED_PROXY_IPS debe declarar IPs/CIDR explícitas; no se permite *")
+        try:
+            for part in proxy_parts:
+                ipaddress.ip_network(part.strip(), strict=False)
+        except ValueError as exc:
+            raise ValueError("TRUSTED_PROXY_IPS contiene una IP/CIDR no válida") from exc
+
         if self.environment.lower() == "production":
             if self.jwt_secret == DEFAULT_JWT_SECRET or len(self.jwt_secret) < 32:
                 raise ValueError(
