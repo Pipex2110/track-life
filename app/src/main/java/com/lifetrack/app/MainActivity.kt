@@ -642,7 +642,7 @@ private fun MapHome(
         // Panel inferior superpuesto al mapa: lista de miembros y estados en lugar
         // de tarjetas independientes dispersas por toda la pantalla.
         Card(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().animateContentSize(),
             shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
             colors = CardDefaults.cardColors(containerColor = Color(0xFF17131F)),
             elevation = CardDefaults.cardElevation(defaultElevation = 10.dp)
