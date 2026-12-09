@@ -1,3 +1,9 @@
+## Unreleased — verificador PostgreSQL alineado con Alembic 0009 (2026-12-09)
+- CI #636 aplicó correctamente la migración `0009_google_identity`, pero el verificador PostgreSQL seguía exigiendo la revisión anterior `0008_hash_invite_codes`.
+- Actualizado `backend/scripts/verify_postgres.py` para exigir la revisión head `0009_google_identity` y comprobar las columnas requeridas de `google_identities`.
+- El verificador también exige los índices únicos de `user_id` y `subject` con sus nombres y columnas esperados.
+- Esta corrección elimina la discrepancia detectada; queda pendiente confirmarla con una nueva ejecución CI PostgreSQL. No se declara validada hasta que el job termine correctamente.
+
 ## Unreleased — idempotencia de migración de identidad Google (2026-12-09)
 - CI #634 detectó que `google_identities` podía existir antes de aplicar Alembic `0009_google_identity` en el job PostgreSQL.
 - La migración ahora reconoce una tabla precreada por los caminos de bootstrap, valida que estén presentes las columnas requeridas y crea de forma independiente los índices únicos ausentes.
