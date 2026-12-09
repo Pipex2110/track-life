@@ -22,8 +22,18 @@ Autenticación y sesiones; recuperación/verificación; Google Sign-In; roles y 
 1. **Una sola instancia:** el rate limiter y LiveHub son estado en memoria. Docker fija un worker y Compose impide escalar el servicio. No desplegar varias réplicas hasta introducir rate limiting y pub/sub compartidos.
 2. **IP detrás de proxy:** Uvicorn tiene habilitado `--proxy-headers`, pero la lista de proxies confiables debe configurarse con las IP reales de la infraestructura. No usar confianza global para `X-Forwarded-For`. La infraestructura final todavía no está desplegada.
 3. **Correo y FCM reales:** SMTP está deliberadamente sin configurar; FCM real requiere staging. CI no certifica entregabilidad externa.
-4. **Pruebas de concurrencia:** las pruebas unitarias verifican el bloqueo de revocación; la carrera real de sockets y varias instancias requiere una prueba de integración concurrente en PostgreSQL y luego staging.
+4. **Pruebas de concurrencia:** la carrera join/delete de círculo ya tiene una prueba PostgreSQL real aprobada en CI #649. Aún falta probar concurrencia real de conexiones WebSocket/revocación bajo carga y validar los caminos de expulsión/salida frente a eliminación de círculo en staging. La prueba actual no certifica coordinación entre varias instancias.
 5. **Seguridad móvil:** esta auditoría cubre el backend; no sustituye la revisión Android de almacenamiento, permisos, backup, transporte y UX de privacidad ni pruebas físicas.
 
+## Evidencia CI del HEAD auditado
+- Workflow: [CI #649](https://github.com/Pipex2110/track-life/actions/runs/48346400731).
+- Commit validado: `e1b88be2322135218bff09b48c57e0c58739506c`.
+- Resultado global: `success` (4/4 jobs).
+- Backend SQLite: instalación, `compileall` y suite pytest aprobados.
+- PostgreSQL: migraciones desde base limpia, verificación de esquema/revisión, downgrade/re-upgrade de migración SOS y suite backend aprobados.
+- Android: unit tests, exportación/preservación de Room schema, Lint, APK debug, APK instrumentado, smoke test en emulador y verificación de reporte aprobados.
+- Release guard: escenarios negativos sin configuración/credenciales y escenario positivo sintético aprobados. Esto no genera ni autoriza un APK/AAB Release.
+- Artefactos: APK debug, reportes Android, resultados backend/ PostgreSQL y snapshots Room; disponibles desde la ejecución CI mientras no expiren.
+
 ## Decisión
-Auditoría de código backend: correcciones de esta ronda implementadas. **No declarar certificada ni lista para producción** hasta que CI del HEAD final apruebe y se validen los riesgos residuales de infraestructura, proveedores y concurrencia en staging.
+La auditoría de código backend de esta ronda y la validación automatizada del HEAD están aprobadas. **No declarar el backend certificado ni listo para producción**: siguen pendientes los riesgos residuales de infraestructura, proxy confiable, proveedores externos y pruebas de concurrencia WebSocket/staging. La CI tampoco valida la UX del panel familiar ni la aplicación en dispositivos físicos.
