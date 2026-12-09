@@ -635,7 +635,7 @@ private fun MapHome(
         Card(
             Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
             shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFFFAF9FC)),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF17131F)),
             elevation = CardDefaults.cardElevation(defaultElevation = 10.dp)
         ) {
             Column(
@@ -648,7 +648,7 @@ private fun MapHome(
                 Box(
                     Modifier.align(Alignment.CenterHorizontally)
                         .width(42.dp).height(5.dp).clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFFD5D0DA))
+                        .background(Color(0xFF51495D))
                 )
                 Row(
                     Modifier.fillMaxWidth(),
@@ -657,7 +657,7 @@ private fun MapHome(
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                         Text(
                             "Mis círculos",
-                            color = Color(0xFF17131D),
+                            color = Color(0xFFF7F3FC),
                             style = MaterialTheme.typography.headlineSmall,
                             fontWeight = FontWeight.Black
                         )
@@ -668,14 +668,14 @@ private fun MapHome(
                                 familyConnection == "Conectando" -> "Conectando…"
                                 else -> "Estado: $familyConnection"
                             },
-                            color = Color(0xFF77717F),
+                            color = Color(0xFFB9B2C1),
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
                     Surface(
                         onClick = { loadCircles() },
                         shape = CircleShape,
-                        color = Color(0xFFF0EAF7)
+                        color = Color(0xFF292332)
                     ) {
                         Icon(
                             Icons.Default.Refresh,
@@ -702,24 +702,24 @@ private fun MapHome(
                 } else {
                     Text(
                         if (circleLoading) "Cargando círculos…" else "Inicia sesión y crea o únete a un círculo para ver a tu familia.",
-                        color = Color(0xFF77717F),
+                        color = Color(0xFFB9B2C1),
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }
 
                 circleError?.let {
-                    Text(it, color = Color(0xFFB3261E), style = MaterialTheme.typography.labelSmall)
+                    Text(it, color = Color(0xFFFF7D87), style = MaterialTheme.typography.labelSmall)
                 }
 
                 if (familySos.any { it.status == "active" }) {
                     familySos.filter { it.status == "active" }.forEach { sos ->
                         Card(
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE8E8)),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFF3A1820)),
                             shape = RoundedCornerShape(16.dp)
                         ) {
                             Column(Modifier.fillMaxWidth().padding(13.dp)) {
-                                Text("🚨 SOS ACTIVO", color = Color(0xFF9D1C28), fontWeight = FontWeight.Black)
-                                Text("${sos.displayName}: ${sos.message}", color = Color(0xFF5B2028))
+                                Text("🚨 SOS ACTIVO", color = Color(0xFFFF6675), fontWeight = FontWeight.Black)
+                                Text("${sos.displayName}: ${sos.message}", color = Color(0xFFFFB8BE))
                             }
                         }
                     }
@@ -729,7 +729,7 @@ private fun MapHome(
                     familyMembers.forEach { member ->
                         val stale = isFamilyLocationStale(member.recordedAt)
                         Card(
-                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFF211B29)),
                             shape = RoundedCornerShape(22.dp),
                             elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
                         ) {
@@ -745,27 +745,27 @@ private fun MapHome(
                                 ) {
                                     Text(
                                         member.displayName.take(1).uppercase(),
-                                        color = Color.White,
+                                        color = Color(0xFF211B29),
                                         style = MaterialTheme.typography.headlineMedium,
                                         fontWeight = FontWeight.Black
                                     )
                                 }
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text(member.displayName, color = Color(0xFF17131D), fontWeight = FontWeight.Bold)
+                                    Text(member.displayName, color = Color(0xFFF7F3FC), fontWeight = FontWeight.Bold)
                                     Text(
                                         if (stale) "Última ubicación desactualizada" else "Ubicación actualizada",
-                                        color = Color(0xFF77717F),
+                                        color = Color(0xFFB9B2C1),
                                         style = MaterialTheme.typography.bodyMedium
                                     )
                                     Text(
                                         member.recordedAt?.let { recorded -> runCatching { "Desde ${formatTime(Instant.parse(recorded).toEpochMilli())}" }.getOrDefault("Hora no disponible") } ?: "Hora no disponible",
-                                        color = Color(0xFF77717F),
+                                        color = Color(0xFFB9B2C1),
                                         style = MaterialTheme.typography.bodySmall
                                     )
                                 }
                                 member.batteryPct?.let { battery ->
-                                    Surface(shape = RoundedCornerShape(18.dp), color = Color(0xFFF1EEF4)) {
-                                        Text("🔋${battery}%", color = Color(0xFF332B3C), modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp), style = MaterialTheme.typography.labelMedium)
+                                    Surface(shape = RoundedCornerShape(18.dp), color = Color(0xFF302A38)) {
+                                        Text("🔋${battery}%", color = Color(0xFFF7F3FC), modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp), style = MaterialTheme.typography.labelMedium)
                                     }
                                 }
                             }
@@ -773,17 +773,17 @@ private fun MapHome(
                     }
                 } else {
                     Card(
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFFF0EDF2)),
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFF211B29)),
                         shape = RoundedCornerShape(20.dp)
                     ) {
                         Column(
                             Modifier.fillMaxWidth().padding(18.dp),
                             verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            Text("Tu familia aparecerá aquí", color = Color(0xFF28232E), fontWeight = FontWeight.Bold)
+                            Text("Tu familia aparecerá aquí", color = Color(0xFFF7F3FC), fontWeight = FontWeight.Bold)
                             Text(
                                 "Cuando los integrantes compartan su ubicación, verás aquí su estado, batería y última actualización.",
-                                color = Color(0xFF77717F),
+                                color = Color(0xFFB9B2C1),
                                 style = MaterialTheme.typography.bodySmall
                             )
                         }
@@ -791,20 +791,20 @@ private fun MapHome(
                 }
 
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFFF0EDF2)),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF211B29)),
                     shape = RoundedCornerShape(18.dp)
                 ) {
                     Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Mi ubicación", color = Color(0xFF28232E), fontWeight = FontWeight.Bold)
+                        Text("Mi ubicación", color = Color(0xFFF7F3FC), fontWeight = FontWeight.Bold)
                         Text(
                             latest?.let { "Actualizada ${formatTime(it.timestamp)} · precisión ±${it.accuracyMeters.toInt()} m" } ?: "Esperando ubicación GPS",
-                            color = Color(0xFF77717F),
+                            color = Color(0xFFB9B2C1),
                             style = MaterialTheme.typography.bodySmall
                         )
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Column { Text("Viajes", color = Color(0xFF77717F)); Text(completedTrips.toString(), color = Color(0xFF17131D), fontWeight = FontWeight.Bold) }
-                            Column { Text("Distancia", color = Color(0xFF77717F)); Text(formatDistance(totalDistance), color = Color(0xFF17131D), fontWeight = FontWeight.Bold) }
-                            Column { Text("Seguimiento", color = Color(0xFF77717F)); Text(if (tracking) "Activo" else "Pausado", color = Color(0xFF17131D), fontWeight = FontWeight.Bold) }
+                            Column { Text("Viajes", color = Color(0xFFB9B2C1)); Text(completedTrips.toString(), color = Color(0xFFF7F3FC), fontWeight = FontWeight.Bold) }
+                            Column { Text("Distancia", color = Color(0xFFB9B2C1)); Text(formatDistance(totalDistance), color = Color(0xFFF7F3FC), fontWeight = FontWeight.Bold) }
+                            Column { Text("Seguimiento", color = Color(0xFFB9B2C1)); Text(if (tracking) "Activo" else "Pausado", color = Color(0xFFF7F3FC), fontWeight = FontWeight.Bold) }
                         }
                     }
                 }
