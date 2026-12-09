@@ -1,3 +1,9 @@
+## Unreleased — rediseño de pantalla principal del mapa (2026-12-09)
+- Reorganizada la pantalla principal con prioridad al mapa: encabezado compacto, estado familiar reducido y una sola tarjeta inferior para ubicación propia y estadísticas.
+- Eliminada la repetición visual entre la tarjeta de actividad y la tarjeta “Mi ubicación”; el estado GPS, precisión, actividad, viajes, distancia y seguimiento quedan agrupados.
+- El estado sin sesión/círculo deja de ocupar un bloque de gran altura; se conserva el acceso a círculos, errores y alertas SOS.
+- Validación de compilación y revisión visual en Android 10/14/16: PENDIENTE. No se declara terminado hasta probar en emuladores.
+
 ## Unreleased — estabilidad del renderizador MapLibre (2026-12-08)
 - Sustituido el artefacto OpenGL exclusivo por `android-sdk-vulkan-opengl:13.8.0`, que incorpora ambos backends y permite autodetección de Vulkan con fallback a OpenGL ES.
 - Motivo: el emulador Android 10 reportó `SIGSEGV` dentro de `libmaplibre.so` durante `MapRenderer.render()`, acompañado de errores OpenGL `0x500`.
