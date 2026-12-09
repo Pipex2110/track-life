@@ -1,3 +1,12 @@
+## Unreleased — serialización de broadcasts y revocación WebSocket (2026-12-09)
+- Corregida una carrera en la que un broadcast podía conservar una referencia a un socket y terminar de enviar después de que la conexión se retirara del mapa de conexiones.
+- Se añadieron bloqueos de envío por socket. La revocación retira primero la conexión y espera cualquier envío ya iniciado antes de cerrar y completar la operación; los broadcasts posteriores vuelven a comprobar que el socket sigue registrado.
+- La coordinación se aplica a expulsión/salida, cierre global de sesiones, revocación de una sesión y eliminación de círculo. Los envíos lentos no bloquean sockets de otros círculos.
+- `hub.leave()` ahora espera la finalización de cualquier envío en curso antes de terminar la limpieza del socket.
+- Añadida prueba determinista parametrizada para los cuatro caminos de revocación, bloqueando el envío en curso y verificando que no haya entregas posteriores.
+- CI #654 (run `48351178010`, commit `f16fc355a28bb3c8ee13d7406de3c6d093f3f9b9`) terminó SUCCESS, 4/4 jobs, incluyendo backend SQLite, PostgreSQL/Alembic, Android unit/Lint/build APK debug+instrumentación/smoke test en emulador y Release guard. Esta ejecución valida el HEAD anterior a esta corrección; la validación del nuevo cambio queda pendiente de CI.
+- No se habilita despliegue multiinstancia ni se declara certificación de producción.
+
 ## Unreleased — reserva atómica de capacidad WebSocket (2026-12-09)
 - Corregida la carrera de capacidad en `LiveHub.join()`: cada handshake reserva su cupo antes del primer `await`, y las reservas pendientes cuentan contra los límites por círculo y global.
 - Si el handshake falla o se cancela, la reserva se libera; si se excede la capacidad, el socket se rechaza con código 1013.
