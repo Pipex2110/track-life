@@ -1,3 +1,9 @@
+## Unreleased — idempotencia de migración de identidad Google (2026-12-09)
+- CI #634 detectó que `google_identities` podía existir antes de aplicar Alembic `0009_google_identity` en el job PostgreSQL.
+- La migración ahora reconoce una tabla precreada por los caminos de bootstrap, valida que estén presentes las columnas requeridas y crea de forma independiente los índices únicos ausentes.
+- El downgrade comprueba la existencia de tabla e índices antes de eliminarlos.
+- La corrección queda pendiente de revalidación en PostgreSQL desde una base limpia; no se declara aprobada hasta que CI complete migraciones y suite.
+
 ## Unreleased — CI del PR #5 y validación de integración (2026-12-09)
 - El workflow CI ahora se ejecuta también cuando un pull request tiene como rama base `work/maplibre-migration`, que es la base de integración del PR #5.
 - Se mantiene la validación por push limitada a `develop` y `main`, evitando ejecuciones duplicadas en ramas de trabajo.
