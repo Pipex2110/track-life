@@ -1,3 +1,9 @@
+## Unreleased — mensajes de autenticación más claros (2026-12-09)
+- Los errores HTTP 429 en los flujos de autenticación se presentan como: “Demasiados intentos. Vuelve a intentarlo más tarde.”, sin exponer el cuerpo técnico de la API.
+- Inicio de sesión, registro y Google Sign-In usan el mapeo de mensajes de usuario para errores de API y conectividad.
+- El limitador del servidor sigue activo (10 solicitudes de autenticación por IP en una ventana deslizante de 60 segundos); no se elimina ni se debilita la protección contra intentos automatizados.
+- Pendiente: compilar y probar los mensajes en Android. Si el registro sigue bloqueado tras varios minutos sin nuevos intentos, revisar logs del backend/proxy y la IP observada por el limitador; no aumentar el límite sin evidencia.
+
 
 ## Unreleased — acceso inicial y recuperación de Google Sign-In (2026-12-08)
 - El acceso con Google intenta primero Credential Manager y, ante NoCredentialException, recurre al flujo explícito GetSignInWithGoogleOption para usuarios sin credencial coincidente.
