@@ -82,19 +82,55 @@ class LiveHub:
         # Keep the authenticated user for each socket so access can be revoked
         # immediately when a member leaves or is removed from a circle.
         self.connections: dict[int, dict[WebSocket, tuple[int, int]]] = {}
+        # Reservations count sockets whose accept() is in progress. Without
+        # them, simultaneous handshakes can all pass the same capacity check.
+        self._pending_by_circle: dict[int, int] = {}
+        self._pending_total = 0
+        self._join_lock = asyncio.Lock()
 
     @property
     def connection_count(self) -> int:
         return sum(len(items) for items in self.connections.values())
 
     async def join(self, circle_id: int, ws: WebSocket, user_id: int, session_id: int) -> bool:
-        current = self.connections.get(circle_id, {})
-        if len(current) >= self.MAX_CONNECTIONS_PER_CIRCLE or self.connection_count >= self.MAX_CONNECTIONS_TOTAL:
+        # Reserve capacity atomically before the first network await. Pending
+        # handshakes count against both limits just like registered sockets.
+        async with self._join_lock:
+            current_count = len(self.connections.get(circle_id, {}))
+            pending_circle = self._pending_by_circle.get(circle_id, 0)
+            if (
+                current_count + pending_circle >= self.MAX_CONNECTIONS_PER_CIRCLE
+                or self.connection_count + self._pending_total >= self.MAX_CONNECTIONS_TOTAL
+            ):
+                accepted = False
+            else:
+                self._pending_by_circle[circle_id] = pending_circle + 1
+                self._pending_total += 1
+                accepted = True
+
+        if not accepted:
             await ws.close(code=1013, reason="Servidor ocupado; reintenta más tarde")
             return False
-        await ws.accept()
-        self.connections.setdefault(circle_id, {})[ws] = (user_id, session_id)
+
+        try:
+            await ws.accept()
+        except BaseException:
+            async with self._join_lock:
+                self._release_pending(circle_id)
+            raise
+
+        async with self._join_lock:
+            self._release_pending(circle_id)
+            self.connections.setdefault(circle_id, {})[ws] = (user_id, session_id)
         return True
+
+    def _release_pending(self, circle_id: int) -> None:
+        pending = self._pending_by_circle.get(circle_id, 0)
+        if pending <= 1:
+            self._pending_by_circle.pop(circle_id, None)
+        else:
+            self._pending_by_circle[circle_id] = pending - 1
+        self._pending_total = max(0, self._pending_total - 1)
 
     def leave(self, circle_id: int, ws: WebSocket):
         members = self.connections.get(circle_id)
