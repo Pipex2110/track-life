@@ -7,6 +7,11 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.runtime.rememberInfiniteTransition
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -222,6 +227,11 @@ private fun PasswordMascot(mood: MascotMood, emailProgress: Int, modifier: Modif
         animationSpec = tween(durationMillis = 260),
         label = "mascot_pose_scale"
     )
+    // Continuous idle motion animates the illustrated mascot instead of swapping static poses.
+    val motion = rememberInfiniteTransition(label = "mascot_idle_motion")
+    val bob by motion.animateFloat(0f, -4f, infiniteRepeatable(tween(1050, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "mascot_bob")
+    val sway by motion.animateFloat(-1.8f, 1.8f, infiniteRepeatable(tween(1700, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "mascot_sway")
+    val breathing by motion.animateFloat(1f, 1.018f, infiniteRepeatable(tween(1450, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "mascot_breathing")
     AnimatedContent(
         targetState = mood,
         transitionSpec = {
@@ -235,9 +245,10 @@ private fun PasswordMascot(mood: MascotMood, emailProgress: Int, modifier: Modif
             contentDescription = current.description,
             modifier = modifier.graphicsLayer {
                 translationX = if (current == MascotMood.CURIOUS) gazeShift else 0f
-                rotationZ = tilt
-                scaleX = scale
-                scaleY = scale
+                translationY = bob
+                rotationZ = tilt + sway
+                scaleX = scale * breathing
+                scaleY = scale * breathing
             },
             contentScale = ContentScale.Fit
         )
