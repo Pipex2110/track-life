@@ -3,8 +3,8 @@
 - Se integró Android Credential Manager para Google ID token, validación de audiencia/firma en backend, sesiones Life Track y vinculación explícita de cuentas existentes.
 - Se agregó la tabla `google_identities`, migración Alembic `0009_google_identity` y pruebas de regresión de autenticación Google y creación de círculos.
 - Se hizo funcional el control SOS del mapa con triángulo de advertencia rojo y confirmación antes de enviar.
-- El panel familiar del mapa adopta la paleta oscura de Life Track; la mascota ahora tiene movimiento continuo suave durante el acceso, además de cambios de expresión por estado.
-- Se hizo determinista la recarga de círculos y miembros después de crear/unirse/salir/eliminar; se conservan errores visibles cuando el backend no responde.
+- El panel familiar del mapa adopta la paleta oscura de Life Track y ahora se puede expandir/colapsar arrastrando su asa; la mascota tiene movimiento continuo suave durante el acceso, además de cambios de expresión por estado.
+- Se hizo determinista la recarga de círculos y miembros después de crear/unirse/salir/eliminar; se selecciona el círculo al unirse, se bloquean dobles envíos al crear y generar invitaciones, y se conservan errores visibles cuando el backend no responde.
 - Validación de compilación, pruebas backend y ejecución en Android 10/14/16: PENDIENTE. No declarar autenticación/círculos listos hasta ejecutar pruebas y verificar con el backend real.
 - La animación articulada de la mascota fiel a la foto original queda pendiente de recibir la imagen de referencia original; la animación actual es movimiento continuo del arte existente, no un GIF ni una animación por partes.
 
