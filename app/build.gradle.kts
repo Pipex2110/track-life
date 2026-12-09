@@ -18,6 +18,7 @@ android { namespace = "com.lifetrack.app"; compileSdk = 35
         val configuredApiUrl = providers.gradleProperty("LIFETRACK_API_URL").orNull?.trim().orEmpty()
         buildConfigField("String", "API_BASE_URL", "\"${configuredApiUrl.ifBlank { "http://10.0.2.2:8000" }}\"")
         fun configValue(key: String) = providers.gradleProperty(key).orNull?.trim().orEmpty()
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${configValue("GOOGLE_WEB_CLIENT_ID")}\"")
         buildConfigField("String", "FIREBASE_API_KEY", "\"${configValue("FIREBASE_API_KEY")}\"")
         buildConfigField("String", "FIREBASE_APP_ID", "\"${configValue("FIREBASE_APP_ID")}\"")
         buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${configValue("FIREBASE_PROJECT_ID")}\"")
@@ -90,6 +91,9 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
     implementation("androidx.lifecycle:lifecycle-service:2.8.7")
     implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.credentials:credentials:1.5.0")
+    implementation("androidx.credentials:credentials-play-services-auth:1.5.0")
+    implementation("com.google.android.libraries.identity.googleid:googleid:1.1.1")
     implementation("androidx.navigation:navigation-compose:2.8.5")
     implementation("com.google.android.gms:play-services-location:21.3.0")
     // Select Vulkan automatically on supported devices and retain OpenGL ES as a fallback.
