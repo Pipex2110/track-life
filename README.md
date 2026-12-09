@@ -6,7 +6,7 @@
 - Run [47489657227](https://github.com/Pipex2110/track-life/actions/runs/47489657227): Android unit tests, Room export, Lint, debug y APK instrumentado pasaron; 11/12 pruebas instrumentadas pasaron. La única falla fue una aserción del catálogo de retención antes de forzar la apertura lazy de Room; se corrigió y el CI nuevo está pendiente.
 - PR #3 permanece draft; sin merge, sin Release ni APK/AAB oficial.
 
-[Estado maestro](docs/ESTADO_MAESTRO_PROYECTO_LIFE_TRACK.md) · [Seguridad](docs/SEGURIDAD_PRIVACIDAD.md) · [Pruebas](docs/PRUEBAS.md) · [Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md)
+[Estado maestro](docs/ESTADO_MAESTRO_PROYECTO_LIFE_TRACK.md) · [Autenticación Google](docs/AUTENTICACION_GOOGLE.md) · [Seguridad](docs/SEGURIDAD_PRIVACIDAD.md) · [Pruebas](docs/PRUEBAS.md) · [Roadmap](docs/ROADMAP.md) · [Changelog](CHANGELOG.md)
 
 
 ---
