@@ -1,5 +1,7 @@
 import asyncio
 
+import pytest
+
 from app.main import LiveHub
 
 
@@ -96,5 +98,66 @@ def test_live_hub_releases_capacity_reservation_when_accept_fails():
         succeeding.allow_accept.set()
         assert await asyncio.wait_for(join_task, timeout=1) is True
         assert hub.connection_count == 1
+
+    asyncio.run(scenario())
+
+
+class BlockingSendWebSocket:
+    def __init__(self):
+        self.send_started = asyncio.Event()
+        self.allow_send = asyncio.Event()
+        self.sent = []
+        self.closed = []
+
+    async def accept(self):
+        pass
+
+    async def send_json(self, payload):
+        self.send_started.set()
+        await self.allow_send.wait()
+        self.sent.append(payload)
+
+    async def close(self, code, reason):
+        self.closed.append((code, reason))
+
+
+@pytest.mark.parametrize(
+    "revoke",
+    [
+        lambda hub: hub.disconnect_user(10, 7),
+        lambda hub: hub.disconnect_all_user(7),
+        lambda hub: hub.disconnect_session(7, 11),
+        lambda hub: hub.disconnect_circle(10),
+    ],
+    ids=["membership", "all-sessions", "session", "circle"],
+)
+def test_live_hub_revocation_waits_for_inflight_broadcast_and_blocks_later_sends(revoke):
+    async def scenario():
+        hub = LiveHub()
+        ws = BlockingSendWebSocket()
+        assert await hub.join(10, ws, 7, 11) is True
+
+        broadcast = asyncio.create_task(hub.broadcast(10, {"type": "private_update"}))
+        await asyncio.wait_for(ws.send_started.wait(), timeout=1)
+
+        revocation = asyncio.create_task(revoke(hub))
+        # Revocation removes the socket immediately but must wait for the
+        # already-started send to finish before reporting completion.
+        await asyncio.sleep(0)
+        assert not revocation.done()
+        assert ws.closed == []
+
+        ws.allow_send.set()
+        await asyncio.wait_for(broadcast, timeout=1)
+        await asyncio.wait_for(revocation, timeout=1)
+
+        assert ws.sent == [{"type": "private_update"}]
+        assert len(ws.closed) == 1
+        assert ws.closed[0][0] == 1008
+
+        # A broadcast started after revocation must not reach the removed socket.
+        await hub.broadcast(10, {"type": "must_not_be_delivered"})
+        assert ws.sent == [{"type": "private_update"}]
+        assert hub.connection_count == 0
 
     asyncio.run(scenario())
