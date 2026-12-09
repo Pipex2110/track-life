@@ -1072,9 +1072,13 @@ private fun speedColor(mps: Double): Color {
     val scope = rememberCoroutineScope()
     val accountRepository = remember { AccountRepository(context, BuildConfig.API_BASE_URL) }
     Column(Modifier.fillMaxSize().background(Color(0xFF0D0B12))) {
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("profile" to "Cuenta", "access" to "Acceso", "circles" to "Círculos / SOS", "privacy" to "Privacidad").forEach { (key, label) ->
-                androidx.compose.material3.FilterChip(selected = section == key, onClick = { section = key }, label = { Text(label) })
+        // Before authentication, expose only the access form. Account, circles/SOS
+        // and privacy are intentionally unreachable until a valid session exists.
+        if (!openAccessFirst) {
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("profile" to "Cuenta", "access" to "Acceso", "circles" to "Círculos / SOS", "privacy" to "Privacidad").forEach { (key, label) ->
+                    androidx.compose.material3.FilterChip(selected = section == key, onClick = { section = key }, label = { Text(label) })
+                }
             }
         }
         when (section) {
