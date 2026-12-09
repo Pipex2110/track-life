@@ -43,6 +43,40 @@ data class FamilyLocation(
 )
 
 /**
+ * Reconciles REST snapshots with live events received while the snapshot was loading.
+ * Keep this logic pure so timestamp ordering and event precedence stay covered by unit tests.
+ */
+internal object CircleSnapshotMerger {
+    fun mergeLocations(current: List<FamilyLocation>, incoming: List<FamilyLocation>): List<FamilyLocation> {
+        val merged = current.associateBy { it.userId }.toMutableMap()
+        for (candidate in incoming) {
+            val existing = merged[candidate.userId]
+            if (existing == null || compareTimestamps(candidate.recordedAt, existing.recordedAt) >= 0) {
+                merged[candidate.userId] = candidate
+            }
+        }
+        return merged.values.sortedBy { it.displayName.lowercase() }
+    }
+
+    fun mergeSos(current: List<FamilySos>, incoming: List<FamilySos>): List<FamilySos> {
+        val merged = current.associateBy { it.id }.toMutableMap()
+        incoming.forEach { candidate -> merged.putIfAbsent(candidate.id, candidate) }
+        return merged.values.sortedBy { it.createdAt.orEmpty() }
+    }
+
+    private fun compareTimestamps(first: String?, second: String?): Int {
+        val firstValue = first.orEmpty()
+        val secondValue = second.orEmpty()
+        return runCatching {
+            java.time.OffsetDateTime.parse(firstValue).toInstant()
+                .compareTo(java.time.OffsetDateTime.parse(secondValue).toInstant())
+        }.getOrElse {
+            firstValue.compareTo(secondValue)
+        }
+    }
+}
+
+/**
  * Receives location broadcasts for a circle. This client is read-only:
  * it never enables sharing or publishes the device's own location.
  */
@@ -209,22 +243,11 @@ class CircleRealtimeClient(
         }
     }
 
-    private fun mergeLocations(current: List<FamilyLocation>, incoming: List<FamilyLocation>): List<FamilyLocation> {
-        val merged = current.associateBy { it.userId }.toMutableMap()
-        for (candidate in incoming) {
-            val existing = merged[candidate.userId]
-            if (existing == null || candidate.recordedAt.orEmpty() >= existing.recordedAt.orEmpty()) {
-                merged[candidate.userId] = candidate
-            }
-        }
-        return merged.values.sortedBy { it.displayName.lowercase() }
-    }
+    private fun mergeLocations(current: List<FamilyLocation>, incoming: List<FamilyLocation>): List<FamilyLocation> =
+        CircleSnapshotMerger.mergeLocations(current, incoming)
 
-    private fun mergeSos(current: List<FamilySos>, incoming: List<FamilySos>): List<FamilySos> {
-        val merged = current.associateBy { it.id }.toMutableMap()
-        incoming.forEach { candidate -> merged.putIfAbsent(candidate.id, candidate) }
-        return merged.values.sortedBy { it.createdAt.orEmpty() }
-    }
+    private fun mergeSos(current: List<FamilySos>, incoming: List<FamilySos>): List<FamilySos> =
+        CircleSnapshotMerger.mergeSos(current, incoming)
 
     private fun markCircleGone() {
         stopped = true
