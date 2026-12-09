@@ -1,3 +1,9 @@
+## Unreleased — cierre de carreras de revocación WebSocket (2026-12-09)
+- La expulsión de miembros, salida voluntaria y eliminación de cuenta ahora serializan la revocación con el mismo bloqueo por usuario que valida y registra conexiones WebSocket.
+- La eliminación de un círculo adquiere los bloqueos de todos sus miembros en orden estable, vuelve a validar la propiedad y cierra las conexiones antes de liberar los bloqueos.
+- Añadidas pruebas de regresión que verifican que la desconexión ocurre dentro de la sección protegida por el bloqueo de sesión.
+- Esta protección es válida para la topología actual de una sola instancia/proceso; no sustituye un broker compartido si se habilitan varias réplicas.
+
 ## Unreleased — auditoría de permisos y abuso de operaciones (2026-12-09)
 - Corregida la jerarquía de miembros: un administrador ya no puede expulsar a otro administrador; solo el propietario puede hacerlo. Se mantiene la prohibición de expulsar al propietario.
 - Añadido límite por IP a la creación de círculos y emisión de tickets WebSocket, reutilizando el limitador existente.

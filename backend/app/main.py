@@ -613,37 +613,39 @@ def circle_members(circle_id: int, db: Session = Depends(get_db), user: models.U
 @app.delete("/circles/{circle_id}/members/{member_user_id}", status_code=204)
 async def remove_circle_member(circle_id: int, member_user_id: int, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
     actor = require_member(db, circle_id, user.id)
-    target = require_member(db, circle_id, member_user_id)
     if actor.role not in ("owner", "admin"):
         raise HTTPException(403, "No tienes permisos para administrar miembros")
-    if target.role == "owner":
-        raise HTTPException(400, "Transfiere la propiedad antes de retirar al propietario")
-    if actor.role != "owner" and target.role == "admin":
-        raise HTTPException(403, "Solo el propietario puede retirar a otro administrador")
-    db.delete(target)
-    db.commit()
-    # Revoke existing sockets as well as future REST/WebSocket access.
-    await hub.disconnect_user(circle_id, member_user_id)
-    await hub.broadcast(circle_id, {
-        "type": "member_removed",
-        "user_id": member_user_id,
-        "circle_id": circle_id,
-    })
+    # Serialize membership revocation with WebSocket ticket validation and join.
+    async with _user_session_lock(member_user_id):
+        target = require_member(db, circle_id, member_user_id)
+        if target.role == "owner":
+            raise HTTPException(400, "Transfiere la propiedad antes de retirar al propietario")
+        if actor.role != "owner" and target.role == "admin":
+            raise HTTPException(403, "Solo el propietario puede retirar a otro administrador")
+        db.delete(target)
+        db.commit()
+        await hub.disconnect_user(circle_id, member_user_id)
+        await hub.broadcast(circle_id, {
+            "type": "member_removed",
+            "user_id": member_user_id,
+            "circle_id": circle_id,
+        })
     return
 
 @app.delete("/circles/{circle_id}/leave", status_code=204)
 async def leave_circle(circle_id: int, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
-    membership = require_member(db, circle_id, user.id)
-    if membership.role == "owner":
-        raise HTTPException(400, "El propietario debe transferir la propiedad o eliminar el círculo")
-    db.delete(membership)
-    db.commit()
-    await hub.disconnect_user(circle_id, user.id)
-    await hub.broadcast(circle_id, {
-        "type": "member_left",
-        "user_id": user.id,
-        "circle_id": circle_id,
-    })
+    async with _user_session_lock(user.id):
+        membership = require_member(db, circle_id, user.id)
+        if membership.role == "owner":
+            raise HTTPException(400, "El propietario debe transferir la propiedad o eliminar el círculo")
+        db.delete(membership)
+        db.commit()
+        await hub.disconnect_user(circle_id, user.id)
+        await hub.broadcast(circle_id, {
+            "type": "member_left",
+            "user_id": user.id,
+            "circle_id": circle_id,
+        })
     return
 
 @app.post("/circles/{circle_id}/sharing")
@@ -925,10 +927,25 @@ async def delete_circle(circle_id: int, db: Session = Depends(get_db), user: mod
     membership = require_member(db, circle_id, user.id)
     if membership.role != "owner":
         raise HTTPException(403, "Solo el propietario puede eliminar el círculo")
-    _delete_circle_rows(db, circle_id)
-    db.commit()
-    await hub.broadcast(circle_id, {"type": "circle_deleted", "circle_id": circle_id})
-    await hub.disconnect_circle(circle_id)
+    member_ids = db.scalars(select(models.Membership.user_id).where(
+        models.Membership.circle_id == circle_id
+    ).order_by(models.Membership.user_id)).all()
+    # Acquire in stable order to avoid deadlocks while excluding concurrent socket joins.
+    locks = [_user_session_lock(member_id) for member_id in member_ids]
+    for lock in locks:
+        await lock.acquire()
+    try:
+        # Recheck ownership after waiting for any in-flight membership operation.
+        membership = require_member(db, circle_id, user.id)
+        if membership.role != "owner":
+            raise HTTPException(403, "Solo el propietario puede eliminar el círculo")
+        _delete_circle_rows(db, circle_id)
+        db.commit()
+        await hub.broadcast(circle_id, {"type": "circle_deleted", "circle_id": circle_id})
+        await hub.disconnect_circle(circle_id)
+    finally:
+        for lock in reversed(locks):
+            lock.release()
     return
 
 def _delete_circle_rows(db: Session, circle_id: int):
@@ -1001,23 +1018,23 @@ def export_my_data(db: Session = Depends(get_db), user: models.User = Depends(cu
 @app.post("/users/me/delete", status_code=204)
 async def delete_my_account(data: schemas.PasswordConfirmIn, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
     """Elimina la cuenta y todos sus datos. Exige la contraseña y no ser propietario de círculos."""
-    if not passwords.verify(data.password, user.password_hash):
-        raise HTTPException(400, "La contraseña no es correcta")
-    owned = db.scalar(select(models.Membership.id).where(models.Membership.user_id == user.id,
-                                                         models.Membership.role == "owner").limit(1))
-    if owned:
-        raise HTTPException(409, "Elimina o transfiere los círculos de los que eres propietario antes de borrar la cuenta")
-    circle_ids = db.scalars(select(models.Membership.circle_id).where(models.Membership.user_id == user.id)).all()
-    user_id = user.id
-    for model in (models.RefreshSession, models.DeviceToken, models.AuthCode, models.SocketTicket, models.SyncOperation, models.TripRoutePoint,
-                  models.TripSummary, models.Location, models.SosEvent, models.Membership):
-        db.execute(delete(model).where(model.user_id == user_id))
-    db.execute(delete(models.User).where(models.User.id == user_id))
-    db.commit()
-    for circle_id in circle_ids:
-        # Account deletion revokes all active realtime sessions immediately.
-        await hub.disconnect_user(circle_id, user_id)
-        await hub.broadcast(circle_id, {"type": "member_left", "user_id": user_id, "circle_id": circle_id})
+    async with _user_session_lock(user.id):
+        if not passwords.verify(data.password, user.password_hash):
+            raise HTTPException(400, "La contraseña no es correcta")
+        owned = db.scalar(select(models.Membership.id).where(models.Membership.user_id == user.id,
+                                                             models.Membership.role == "owner").limit(1))
+        if owned:
+            raise HTTPException(409, "Elimina o transfiere los círculos de los que eres propietario antes de borrar la cuenta")
+        circle_ids = db.scalars(select(models.Membership.circle_id).where(models.Membership.user_id == user.id)).all()
+        user_id = user.id
+        for model in (models.RefreshSession, models.DeviceToken, models.AuthCode, models.SocketTicket, models.SyncOperation, models.TripRoutePoint,
+                      models.TripSummary, models.Location, models.SosEvent, models.Membership):
+            db.execute(delete(model).where(model.user_id == user_id))
+        db.execute(delete(models.User).where(models.User.id == user_id))
+        db.commit()
+        for circle_id in circle_ids:
+            await hub.disconnect_user(circle_id, user_id)
+            await hub.broadcast(circle_id, {"type": "member_left", "user_id": user_id, "circle_id": circle_id})
     return
 
 @app.get("/trips/me")

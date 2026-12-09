@@ -905,3 +905,45 @@ def test_admin_cannot_remove_another_admin_but_owner_can(
         headers=auth_headers(owner),
     )
     assert allowed.status_code == 204
+
+
+def test_member_removal_holds_session_lock_until_websocket_revocation(
+    client, user_factory, circle_factory, membership_factory, auth_headers, monkeypatch
+):
+    from app import main
+
+    owner, member = user_factory(), user_factory()
+    circle = circle_factory(owner_id=owner.id)
+    membership_factory(circle_id=circle.id, user_id=owner.id, role="owner")
+    membership_factory(circle_id=circle.id, user_id=member.id, role="member")
+    lock_states = []
+
+    async def observe_disconnect(circle_id, user_id):
+        lock_states.append(main._user_session_lock(user_id).locked())
+
+    monkeypatch.setattr(main.hub, "disconnect_user", observe_disconnect)
+    response = client.delete(
+        f"/circles/{circle.id}/members/{member.id}", headers=auth_headers(owner)
+    )
+    assert response.status_code == 204
+    assert lock_states == [True]
+
+
+def test_leaving_circle_holds_session_lock_until_websocket_revocation(
+    client, user_factory, circle_factory, membership_factory, auth_headers, monkeypatch
+):
+    from app import main
+
+    owner, member = user_factory(), user_factory()
+    circle = circle_factory(owner_id=owner.id)
+    membership_factory(circle_id=circle.id, user_id=owner.id, role="owner")
+    membership_factory(circle_id=circle.id, user_id=member.id, role="member")
+    lock_states = []
+
+    async def observe_disconnect(circle_id, user_id):
+        lock_states.append(main._user_session_lock(user_id).locked())
+
+    monkeypatch.setattr(main.hub, "disconnect_user", observe_disconnect)
+    response = client.delete(f"/circles/{circle.id}/leave", headers=auth_headers(member))
+    assert response.status_code == 204
+    assert lock_states == [True]

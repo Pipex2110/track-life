@@ -259,3 +259,23 @@ def test_auth_code_hash_is_keyed_and_not_plain_sha256(monkeypatch):
     same_code_other_purpose = main.auth_code_hash(code, user_id=1, purpose="verify_email")
     assert same_code_other_user != first
     assert same_code_other_purpose != first
+
+
+def test_account_deletion_holds_session_lock_through_revocation(
+    db_session, user_factory, circle_factory, membership_factory, monkeypatch
+):
+    owner, member = user_factory(), user_factory()
+    circle = circle_factory(owner_id=owner.id)
+    membership_factory(circle_id=circle.id, user_id=owner.id, role="owner")
+    membership_factory(circle_id=circle.id, user_id=member.id, role="member")
+    states = []
+
+    async def observe_disconnect(circle_id, user_id):
+        states.append(main._user_session_lock(user_id).locked())
+
+    monkeypatch.setattr(main.hub, "disconnect_user", observe_disconnect)
+    from app.schemas import PasswordConfirmIn
+    asyncio.run(main.delete_my_account(
+        PasswordConfirmIn(password="contraseña-segura-123"), db_session, member
+    ))
+    assert states == [True]
