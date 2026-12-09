@@ -108,6 +108,7 @@ import com.lifetrack.app.domain.FrequentPlaceAnalyzer
 import com.lifetrack.app.location.TrackingService
 import com.lifetrack.app.sync.SyncScheduler
 import com.lifetrack.app.account.AccountRepository
+import com.lifetrack.app.account.ApiException
 import com.lifetrack.app.account.AccessTokenClaims
 import com.lifetrack.app.account.SessionStore
 import com.lifetrack.app.account.userMessage
@@ -1112,7 +1113,11 @@ private fun speedColor(mps: Double): Color {
                         section = "profile"
                         onSessionChanged()
                     } catch (error: Exception) {
-                        authMessage = error.userMessage("No se pudo conectar con el servidor")
+                        authMessage = if (isRegister && (error as? ApiException)?.statusCode == 409) {
+                            "Esta cuenta ya está creada. ¿Deseas recuperarla?"
+                        } else {
+                            error.userMessage("No se pudo conectar con el servidor")
+                        }
                     }
                 }
             }
