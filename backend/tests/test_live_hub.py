@@ -161,3 +161,52 @@ def test_live_hub_revocation_waits_for_inflight_broadcast_and_blocks_later_sends
         assert hub.connection_count == 0
 
     asyncio.run(scenario())
+
+
+
+def test_live_hub_times_out_stalled_broadcast_and_removes_socket():
+    async def scenario():
+        hub = LiveHub()
+        hub.SOCKET_IO_TIMEOUT_SECONDS = 0.01
+        ws = BlockingSendWebSocket()
+        assert await hub.join(10, ws, 7, 11) is True
+
+        await asyncio.wait_for(
+            hub.broadcast(10, {"type": "private_update"}),
+            timeout=0.5,
+        )
+
+        assert ws.send_started.is_set()
+        assert hub.connection_count == 0
+        assert ws.closed == [(1011, "Conexión inestable")]
+        assert ws not in hub._send_locks
+
+    asyncio.run(scenario())
+
+
+class BlockingCloseWebSocket(BlockingSendWebSocket):
+    def __init__(self):
+        super().__init__()
+        self.close_started = asyncio.Event()
+        self.allow_close = asyncio.Event()
+
+    async def close(self, code, reason):
+        self.close_started.set()
+        await self.allow_close.wait()
+        self.closed.append((code, reason))
+
+
+def test_live_hub_bounds_stalled_close_during_revocation():
+    async def scenario():
+        hub = LiveHub()
+        hub.SOCKET_IO_TIMEOUT_SECONDS = 0.01
+        ws = BlockingCloseWebSocket()
+        assert await hub.join(10, ws, 7, 11) is True
+
+        await asyncio.wait_for(hub.disconnect_circle(10), timeout=0.5)
+
+        assert ws.close_started.is_set()
+        assert hub.connection_count == 0
+        assert ws not in hub._send_locks
+
+    asyncio.run(scenario())
