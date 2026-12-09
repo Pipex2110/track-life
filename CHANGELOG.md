@@ -1,3 +1,9 @@
+
+## Unreleased — acceso inicial y recuperación de Google Sign-In (2026-12-08)
+- El acceso con Google intenta primero Credential Manager y, ante NoCredentialException, recurre al flujo explícito GetSignInWithGoogleOption para usuarios sin credencial coincidente.
+- El flujo de vinculación de Google reutiliza la misma estrategia.
+- Antes de autenticar, ProfileScreen oculta las pestañas Cuenta, Círculos/SOS y Privacidad; solo muestra el apartado Acceso.
+- Pendiente: compilar este nuevo HEAD, probar Google en emulador con Google Play Services/cuenta disponible y verificar el resultado de token contra el backend. La animación articulada de las patas del gato sigue pendiente de integrar con recursos gráficos separados.
 ## Unreleased — corrección de compilación Kotlin (2026-12-09)
 - Corregido el import de `rememberInfiniteTransition` para usar `androidx.compose.animation.core`.
 - Movidos los estados `circleBusy` e `inviteBusy` al ámbito de `CircleAndSafetyPanel`, donde se utilizan para bloquear envíos duplicados y mostrar progreso.
