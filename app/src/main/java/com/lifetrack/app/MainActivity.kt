@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Timeline
 import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -431,6 +432,7 @@ private fun MapHome(
     var selectedCircleId by rememberSaveable { mutableStateOf<Long?>(null) }
     var circleLoading by remember { mutableStateOf(false) }
     var circleError by remember { mutableStateOf<String?>(null) }
+    var showSosConfirmation by rememberSaveable { mutableStateOf(false) }
     var familyClient by remember { mutableStateOf<CircleRealtimeClient?>(null) }
     val familyMembers by (familyClient?.members ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList<com.lifetrack.app.account.FamilyLocation>()) }).collectAsState(initial = emptyList())
     val familyConnection by (familyClient?.connection ?: remember { kotlinx.coroutines.flow.MutableStateFlow("Desconectado") }).collectAsState(initial = "Desconectado")
@@ -582,9 +584,12 @@ private fun MapHome(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                onClick = { /* La configuración SOS se gestiona desde Seguridad/Perfil. */ },
+                onClick = {
+                    if (selectedCircleId == null) circleError = "Selecciona un círculo para enviar una alerta SOS."
+                    else showSosConfirmation = true
+                },
                 shape = RoundedCornerShape(28.dp),
-                color = Color.White,
+                color = Color(0xFF211B29),
                 shadowElevation = 6.dp
             ) {
                 Row(
@@ -592,10 +597,36 @@ private fun MapHome(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(7.dp)
                 ) {
-                    Icon(Icons.Default.LocationOn, null, tint = Color(0xFF211B29), modifier = Modifier.size(19.dp))
-                    Text("Configurar SOS", color = Color(0xFF211B29), fontWeight = FontWeight.Bold)
+                    Icon(Icons.Default.Warning, "Alerta SOS", tint = Color(0xFFFF3B45), modifier = Modifier.size(22.dp))
+                    Text("SOS", color = Color.White, fontWeight = FontWeight.Bold)
                 }
             }
+        }
+
+        if (showSosConfirmation) {
+            AlertDialog(
+                onDismissRequest = { showSosConfirmation = false },
+                title = { Text("¿Enviar alerta SOS?") },
+                text = { Text("Se avisará a los integrantes del círculo seleccionado con tu última ubicación disponible. Si estás en peligro inmediato, contacta también a los servicios de emergencia.") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showSosConfirmation = false
+                        scope.launch {
+                            try {
+                                val result = accountRepository.sendSos(
+                                    selectedCircleId, latest?.latitude, latest?.longitude, "Necesito ayuda"
+                                )
+                                circleError = if (result.optBoolean("pending_delivery", false))
+                                    "SOS guardada; se enviará al recuperar conexión."
+                                else "Alerta SOS registrada."
+                            } catch (error: Exception) {
+                                circleError = "No se pudo enviar SOS: " + (error.message ?: "error de conexión")
+                            }
+                        }
+                    }) { Text("Enviar SOS", color = Color(0xFFFF5252)) }
+                },
+                dismissButton = { TextButton(onClick = { showSosConfirmation = false }) { Text("Cancelar") } }
+            )
         }
 
         // Panel inferior superpuesto al mapa: lista de miembros y estados en lugar
