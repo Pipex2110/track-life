@@ -40,6 +40,7 @@ import org.json.JSONArray
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
@@ -58,6 +59,7 @@ fun AccountAccessScreen(statusMessage: String? = null, repository: com.lifetrack
     var email by rememberSaveable { mutableStateOf("") }
     // Passwords and one-time codes stay out of Android saved-instance-state snapshots.
     var password by remember { mutableStateOf("") }
+    var passwordFocused by rememberSaveable { mutableStateOf(false) }
     var reveal by rememberSaveable { mutableStateOf(false) }
     var register by rememberSaveable { mutableStateOf(false) }
     var name by rememberSaveable { mutableStateOf("") }
@@ -100,7 +102,7 @@ fun AccountAccessScreen(statusMessage: String? = null, repository: com.lifetrack
                     message.contains("correctamente", ignoreCase = true) ||
                         message.contains("actualizada", ignoreCase = true)
                 } == true -> MascotMood.SUCCESS
-                password.isNotEmpty() -> MascotMood.PASSWORD
+                (passwordFocused || password.isNotEmpty()) && !reveal -> MascotMood.PASSWORD
                 email.isNotBlank() -> MascotMood.CURIOUS
                 else -> MascotMood.WELCOME
             }
@@ -138,6 +140,7 @@ fun AccountAccessScreen(statusMessage: String? = null, repository: com.lifetrack
                         modifier = Modifier.fillMaxWidth(), singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         visualTransformation = if (reveal) VisualTransformation.None else PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth().onFocusChanged { passwordFocused = it.isFocused },
                         trailingIcon = {
                             IconButton(onClick = { reveal = !reveal }) {
                                 Icon(if (reveal) Icons.Default.Visibility else Icons.Default.VisibilityOff, "Mostrar u ocultar contraseña")
