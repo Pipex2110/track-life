@@ -1029,7 +1029,23 @@ private fun speedColor(mps: Double): Color {
             }
         }
         when (section) {
-            "access" -> AccountAccessScreen(statusMessage = authMessage, repository = accountRepository) { email, password, displayName, isRegister ->
+            "access" -> AccountAccessScreen(
+                statusMessage = authMessage,
+                repository = accountRepository,
+                onGoogleSignIn = { idToken ->
+                    authMessage = "Verificando tu cuenta de Google…"
+                    try {
+                        accountRepository.googleSignIn(idToken)
+                        accountRepository.registerCurrentFcmToken()
+                        authMessage = "Sesión iniciada con Google correctamente."
+                        section = "profile"
+                        onSessionChanged()
+                    } catch (error: Exception) {
+                        authMessage = "Error: " + (error.message ?: "No se pudo iniciar sesión con Google")
+                        throw error
+                    }
+                }
+            ) { email, password, displayName, isRegister ->
                 authMessage = "Conectando con Life Track…"
                 scope.launch {
                     try {
