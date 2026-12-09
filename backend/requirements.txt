@@ -10,4 +10,4 @@ python-multipart==0.0.20
 alembic==1.14.0
 
 firebase-admin==6.6.0
-google-auth==2.38.0
+google-auth[requests]==2.38.0
