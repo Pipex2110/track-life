@@ -108,6 +108,7 @@ import com.lifetrack.app.account.AccessTokenClaims
 import com.lifetrack.app.account.SessionStore
 import com.lifetrack.app.account.CircleRealtimeClient
 import com.lifetrack.app.ui.account.AccountAccessScreen
+import com.lifetrack.app.ui.account.GoogleIdentityLinkButton
 import com.lifetrack.app.ui.account.CircleAndSafetyPanel
 import com.lifetrack.app.ui.account.PrivacyAndDataPanel
 import kotlinx.coroutines.flow.collectLatest
@@ -1104,6 +1105,7 @@ private fun speedColor(mps: Double): Color {
                 item { Text("Perfil", color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold) }
                 item { Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF17131D)), shape = RoundedCornerShape(20.dp)) { Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Text("Mi cuenta", color = Color.White, style = MaterialTheme.typography.titleLarge); Text("Seguimiento: ${if (tracking) "activo" else "detenido"}", color = Color(0xFFB9B2C1)); Text("Life Track · ubicación privada y compartida bajo tu control", color = Color(0xFFB9B2C1)) } } }
                 item { Text("Configura tu acceso, círculos familiares y seguridad desde las pestañas superiores.", color = Color(0xFFB9B2C1)) }
+                item { GoogleIdentityLinkButton { idToken -> accountRepository.linkGoogleIdentity(idToken) } }
             }
         }
     }
