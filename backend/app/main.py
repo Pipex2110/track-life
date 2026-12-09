@@ -216,29 +216,34 @@ class LiveHub:
             targets = tuple(self.connections.get(circle_id, {}))
         for ws in targets:
             send_lock = self._send_locks.setdefault(ws, asyncio.Lock())
+            removed = False
             async with send_lock:
                 async with self._join_lock:
                     still_connected = ws in self.connections.get(circle_id, {})
                 if not still_connected:
-                    continue
-                try:
-                    await asyncio.wait_for(
-                        ws.send_json(payload),
-                        timeout=self.SOCKET_IO_TIMEOUT_SECONDS,
-                    )
-                except Exception:
-                    # A failed or stalled peer is removed; revoke it without
-                    # allowing its network I/O to hold this lock indefinitely.
-                    async with self._join_lock:
-                        self._leave_unlocked(circle_id, ws)
+                    removed = True
+                else:
                     try:
                         await asyncio.wait_for(
-                            ws.close(code=1011, reason="Conexión inestable"),
+                            ws.send_json(payload),
                             timeout=self.SOCKET_IO_TIMEOUT_SECONDS,
                         )
                     except Exception:
-                        pass
-            if self._send_locks.get(ws) is send_lock:
+                        # A failed or stalled peer is removed; revoke it without
+                        # allowing its network I/O to hold this lock indefinitely.
+                        async with self._join_lock:
+                            self._leave_unlocked(circle_id, ws)
+                        removed = True
+                        try:
+                            await asyncio.wait_for(
+                                ws.close(code=1011, reason="Conexión inestable"),
+                                timeout=self.SOCKET_IO_TIMEOUT_SECONDS,
+                            )
+                        except Exception:
+                            pass
+            # Keep locks for healthy registered sockets. Remove only stale or
+            # failed sockets, and only if this is still their current lock.
+            if removed and self._send_locks.get(ws) is send_lock:
                 self._send_locks.pop(ws, None)
 hub = LiveHub()
 # Serialize WebSocket registration against credential revocation per account.
