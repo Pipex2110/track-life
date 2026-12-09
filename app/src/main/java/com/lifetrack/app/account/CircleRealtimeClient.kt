@@ -88,8 +88,10 @@ class CircleRealtimeClient(
                     _connection.value = "Conectando"
                     val ticket = account.createSocketTicket(circleId).getString("ticket")
                     if (stopped || !ownsCurrentSession()) break
-                    // Subscribe before loading the REST snapshot. Events received
-                    // during the request are merged by recorded_at.
+                    // Drop stale markers before subscribing. Any live events that
+                    // arrive during the snapshot request are then merged back in.
+                    _members.value = emptyList()
+                    _sos.value = emptyList()
                     openSocket(account.circleWebSocketUrl(circleId, ticket))
                     if (stopped || !ownsCurrentSession()) break
                     val initial = account.memberLocations(circleId)

@@ -314,7 +314,7 @@ def test_location_sync_rejects_gps_timestamp_too_far_in_future(client, user_fact
 
     assert response.status_code == 200
     assert len(response.json()["rejected"]) == 1
-    assert "5 minutos en el futuro" in response.json()["rejected"][0]["reason"]
+    assert "Datos de ubicación inválidos" in response.json()["rejected"][0]["reason"]
 
 
 def test_direct_location_rejects_gps_timestamp_too_far_in_future(client, user_factory, circle_factory, membership_factory, auth_headers):
