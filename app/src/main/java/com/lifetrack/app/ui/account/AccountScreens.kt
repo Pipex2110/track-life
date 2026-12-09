@@ -241,6 +241,8 @@ fun GoogleIdentityLinkButton(onLink: suspend (String) -> Unit) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var circleBusy by rememberSaveable { mutableStateOf(false) }
+    var inviteBusy by rememberSaveable { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         OutlinedButton(
             onClick = {
@@ -396,17 +398,31 @@ fun CircleAndSafetyPanel(repository: com.lifetrack.app.account.AccountRepository
             Column(Modifier.padding(16.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 Text("Mis círculos", color=Color.White, style=MaterialTheme.typography.titleMedium)
                 OutlinedTextField(circleName, { circleName=it }, label={Text("Nombre del círculo")}, modifier=Modifier.fillMaxWidth(), singleLine=true)
-                Button(onClick={
-                    scope.launch {
-                        try {
-                            val created = repository?.createCircle(circleName.trim()) ?: error("Inicia sesión primero")
-                            selectedCircleId = created.getLong("id")
-                            circleName = ""
-                            message = "Círculo creado correctamente."
-                            refreshCircles()
-                        } catch (e: Exception) { message = "Error: ${e.message ?: "No se pudo crear"}" }
-                    }
-                }, enabled=repository != null && circleName.trim().length >= 2, colors=ButtonDefaults.buttonColors(containerColor=Purple)) { Text("＋ Crear mi círculo") }
+                Button(
+                    onClick = {
+                        circleBusy = true
+                        scope.launch {
+                            try {
+                                val created = repository?.createCircle(circleName.trim()) ?: error("Inicia sesión primero")
+                                val id = created.getLong("id")
+                                check(id > 0L) { "El servidor no devolvió un ID de círculo válido." }
+                                selectedCircleId = id
+                                circleName = ""
+                                message = "Círculo creado y guardado. Ya puedes generar una invitación."
+                                refreshCircles()
+                            } catch (e: Exception) {
+                                message = "No se pudo crear el círculo: " + (e.message ?: "comprueba la conexión")
+                            } finally {
+                                circleBusy = false
+                            }
+                        }
+                    },
+                    enabled = repository != null && !circleBusy && circleName.trim().length >= 2,
+                    colors = ButtonDefaults.buttonColors(containerColor = Purple),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(if (circleBusy) "Creando círculo…" else "＋ Crear mi círculo")
+                }
                 OutlinedTextField(inviteCode, { inviteCode=it }, label={Text("Código de invitación")}, modifier=Modifier.fillMaxWidth(), singleLine=true)
                 OutlinedButton(onClick={
                     scope.launch {
