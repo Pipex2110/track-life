@@ -9,6 +9,8 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
@@ -82,6 +84,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.toArgb
@@ -439,6 +442,7 @@ private fun MapHome(
     var circleLoading by remember { mutableStateOf(false) }
     var circleError by remember { mutableStateOf<String?>(null) }
     var showSosConfirmation by rememberSaveable { mutableStateOf(false) }
+    var familySheetExpanded by rememberSaveable { mutableStateOf(true) }
     var familyClient by remember { mutableStateOf<CircleRealtimeClient?>(null) }
     val familyMembers by (familyClient?.members ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList<com.lifetrack.app.account.FamilyLocation>()) }).collectAsState(initial = emptyList())
     val familyConnection by (familyClient?.connection ?: remember { kotlinx.coroutines.flow.MutableStateFlow("Desconectado") }).collectAsState(initial = "Desconectado")
@@ -645,7 +649,7 @@ private fun MapHome(
         ) {
             Column(
                 Modifier.fillMaxWidth()
-                    .heightIn(min = 250.dp, max = 430.dp)
+                    .heightIn(min = 250.dp, max = if (familySheetExpanded) 430.dp else 250.dp)
                     .verticalScroll(rememberScrollState())
                     .padding(horizontal = 18.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -654,6 +658,13 @@ private fun MapHome(
                     Modifier.align(Alignment.CenterHorizontally)
                         .width(42.dp).height(5.dp).clip(RoundedCornerShape(10.dp))
                         .background(Color(0xFF51495D))
+                        .clickable { familySheetExpanded = !familySheetExpanded }
+                        .pointerInput(familySheetExpanded) {
+                            detectVerticalDragGestures { _, dragAmount ->
+                                if (dragAmount > 8f) familySheetExpanded = false
+                                else if (dragAmount < -8f) familySheetExpanded = true
+                            }
+                        }
                 )
                 Row(
                     Modifier.fillMaxWidth(),
