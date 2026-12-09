@@ -15,6 +15,7 @@ class LifeTrackApi(baseUrl: String, private val tokenProvider: () -> String? = {
 
     fun register(email: String, displayName: String, password: String): JSONObject = post("/auth/register", JSONObject().put("email",email).put("display_name",displayName).put("password",password), false)
     fun login(email: String, password: String): JSONObject = post("/auth/login", JSONObject().put("email",email).put("password",password), false)
+    fun googleSignIn(idToken: String): JSONObject = post("/auth/google", JSONObject().put("id_token", idToken), false)
     fun requestEmailVerification(email: String): JSONObject = post("/auth/email/verification/request", JSONObject().put("email", email), false)
     fun confirmEmailVerification(email: String, code: String): JSONObject = post("/auth/email/verification/confirm", JSONObject().put("email", email).put("code", code), false)
     fun requestPasswordReset(email: String): JSONObject = post("/auth/password/reset/request", JSONObject().put("email", email), false)
