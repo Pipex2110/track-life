@@ -993,7 +993,7 @@ def test_circle_deletion_serializes_with_inflight_invitation_join_postgresql(
     def observe_join_lock(connection, cursor, statement, parameters, context, executemany):
         if (
             threading.get_ident() == worker_thread_id["value"]
-            and "FROM circles" in statement.lower()
+            and "from circles" in statement.lower()
             and "FOR UPDATE" in statement.upper()
         ):
             join_reached_circle_lock.set()
