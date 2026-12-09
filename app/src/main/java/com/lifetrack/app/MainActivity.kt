@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -576,7 +577,7 @@ private fun MapHome(
 
         // Acciones de SOS y círculos flotan justo encima del panel, como en la referencia.
         Row(
-            Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 294.dp),
+            Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 438.dp),
             horizontalArrangement = Arrangement.spacedBy(9.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -725,7 +726,7 @@ private fun MapHome(
                                         style = MaterialTheme.typography.bodyMedium
                                     )
                                     Text(
-                                        member.recordedAt?.let { "Desde ${formatTime(Instant.parse(it).toEpochMilli())}" } ?: "Hora no disponible",
+                                        member.recordedAt?.let { recorded -> runCatching { "Desde ${formatTime(Instant.parse(recorded).toEpochMilli())}" }.getOrDefault("Hora no disponible") } ?: "Hora no disponible",
                                         color = Color(0xFF77717F),
                                         style = MaterialTheme.typography.bodySmall
                                     )
