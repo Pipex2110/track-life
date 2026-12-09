@@ -16,7 +16,8 @@ Autenticación y sesiones; recuperación/verificación; Google Sign-In; roles y 
 - Límite compartido entre SOS directo y offline.
 - Límite de cambio de contraseña tras intentos fallidos.
 - Bloqueos activos durante expulsión/salida/eliminación de cuenta.
-- CI backend SQLite y PostgreSQL pendiente de completar sobre el commit final de esta auditoría.
+- Prueba PostgreSQL de concurrencia `test_circle_deletion_serializes_with_inflight_invitation_join_postgresql` aprobada en CI #649.
+- CI backend SQLite y PostgreSQL/Alembic aprobada en CI #649 sobre el commit de código `e1b88be`.
 
 ## Riesgos residuales / no certificados
 1. **Una sola instancia:** el rate limiter y LiveHub son estado en memoria. Docker fija un worker y Compose impide escalar el servicio. No desplegar varias réplicas hasta introducir rate limiting y pub/sub compartidos.
