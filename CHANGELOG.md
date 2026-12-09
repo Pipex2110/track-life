@@ -1,3 +1,11 @@
+## Unreleased — recuperación de cuentas y corrección de errores HTTP (2026-12-09)
+- El registro que recibe HTTP 409 por correo ya utilizado muestra: “Esta cuenta ya está creada. ¿Deseas recuperarla?”.
+- Se incorpora la acción “Recuperar cuenta”, que solicita el flujo de restablecimiento existente para el correo introducido, sin crear cuentas duplicadas.
+- La recuperación depende de que el servicio de correo transaccional/SMTP esté habilitado; su entrega real sigue pendiente de configuración y prueba.
+- Se conserva la protección HTTP 429 y el mensaje simplificado “Demasiados intentos. Vuelve a intentarlo más tarde.”.
+- Corregido el mapeo Kotlin de errores 409/429 para evitar un `return` no permitido dentro de una función con cuerpo expresivo.
+- Validación Android (compilación, pruebas unitarias y comprobación visual): PENDIENTE. No se declara este flujo aprobado hasta completar esas verificaciones.
+
 ## Unreleased — mensajes de autenticación más claros (2026-12-09)
 - Los errores HTTP 429 en los flujos de autenticación se presentan como: “Demasiados intentos. Vuelve a intentarlo más tarde.”, sin exponer el cuerpo técnico de la API.
 - Inicio de sesión, registro y Google Sign-In usan el mapeo de mensajes de usuario para errores de API y conectividad.
