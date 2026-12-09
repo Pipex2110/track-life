@@ -18,7 +18,7 @@ android { namespace = "com.lifetrack.app"; compileSdk = 35
         val configuredApiUrl = providers.gradleProperty("LIFETRACK_API_URL").orNull?.trim().orEmpty()
         buildConfigField("String", "API_BASE_URL", "\"${configuredApiUrl.ifBlank { "http://10.0.2.2:8000" }}\"")
         fun configValue(key: String) = providers.gradleProperty(key).orNull?.trim().orEmpty()
-        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${configValue("GOOGLE_WEB_CLIENT_ID")}\"")
+        buildConfigField("String", "GOOGLE_WEB_CLIENT_ID", "\"${configValue("GOOGLE_WEB_CLIENT_ID").ifBlank { "741459263128-6i7ropco8bv9sc7ldj4lvqhimdrnplf1.apps.googleusercontent.com" }}\"")
         buildConfigField("String", "FIREBASE_API_KEY", "\"${configValue("FIREBASE_API_KEY")}\"")
         buildConfigField("String", "FIREBASE_APP_ID", "\"${configValue("FIREBASE_APP_ID")}\"")
         buildConfigField("String", "FIREBASE_PROJECT_ID", "\"${configValue("FIREBASE_PROJECT_ID")}\"")
