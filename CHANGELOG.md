@@ -1,3 +1,9 @@
+## Unreleased — CI del PR #5 y validación de integración (2026-12-09)
+- El workflow CI ahora se ejecuta también cuando un pull request tiene como rama base `work/maplibre-migration`, que es la base de integración del PR #5.
+- Se mantiene la validación por push limitada a `develop` y `main`, evitando ejecuciones duplicadas en ramas de trabajo.
+- Corregido el paso de validación de sintaxis Bash para ejecutar ambos scripts como comandos separados dentro de un bloque explícito.
+- La ejecución CI del HEAD actualizado queda pendiente; el cambio de configuración por sí solo no constituye evidencia de compilación ni de pruebas aprobadas.
+
 ## Unreleased — recuperación de cuentas y corrección de errores HTTP (2026-12-09)
 - El registro que recibe HTTP 409 por correo ya utilizado muestra: “Esta cuenta ya está creada. ¿Deseas recuperarla?”.
 - Se incorpora la acción “Recuperar cuenta”, que solicita el flujo de restablecimiento existente para el correo introducido, sin crear cuentas duplicadas.
