@@ -453,14 +453,25 @@ fun CircleAndSafetyPanel(repository: com.lifetrack.app.account.AccountRepository
                             Text(item.optString("role"), color=Color.LightGray, style=MaterialTheme.typography.labelSmall)
                         }
                     }
-                    OutlinedButton(onClick={
-                        scope.launch {
-                            try {
-                                val invite = repository?.createInvite(selectedCircleId ?: error("Selecciona un círculo")) ?: error("Inicia sesión")
-                                message = "Código de invitación: ${invite.optString("code")}"
-                            } catch (e: Exception) { message = "Error: ${e.message ?: "No se pudo crear la invitación"}" }
-                        }
-                    }) { Text("Crear código de invitación") }
+                                        OutlinedButton(
+                        onClick = {
+                            inviteBusy = true
+                            scope.launch {
+                                try {
+                                    val invite = repository?.createInvite(selectedCircleId ?: error("Selecciona un círculo"))
+                                        ?: error("Inicia sesión")
+                                    message = "Código de invitación: " + invite.optString("code")
+                                } catch (e: Exception) {
+                                    message = "No se pudo crear la invitación: " + (e.message ?: "inténtalo de nuevo")
+                                } finally {
+                                    inviteBusy = false
+                                }
+                            }
+                        },
+                        enabled = repository != null && selectedCircleId != null && !inviteBusy
+                    ) {
+                        Text(if (inviteBusy) "Generando código…" else "Crear código de invitación")
+                    }
                     if (selectedCircleId != null) {
                         Spacer(Modifier.height(4.dp))
                         Text("Miembros", color=Color.White, style=MaterialTheme.typography.titleSmall)
