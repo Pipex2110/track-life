@@ -164,6 +164,7 @@ class MainActivity : ComponentActivity() {
         observeData()
         setContent {
             LifeTrackApp(
+                authenticated = session != null,
                 tracking = tracking,
                 activity = currentActivity,
                 latest = lastLocation,
@@ -276,6 +277,7 @@ enum class MainTab { MAP, TRIPS, ACTIVITY, PROFILE }
 
 @Composable
 private fun LifeTrackApp(
+    authenticated: Boolean,
     tracking: Boolean,
     activity: String,
     latest: LocationSample?,
@@ -289,7 +291,7 @@ private fun LifeTrackApp(
     onToggle: () -> Unit,
     onSessionChanged: () -> Unit
 ) {
-    var tab by rememberSaveable { mutableStateOf(MainTab.MAP) }
+    var tab by rememberSaveable(authenticated) { mutableStateOf(if (authenticated) MainTab.MAP else MainTab.PROFILE) }
     var selectedTripId by rememberSaveable { mutableStateOf<Long?>(null) }
 
     LifeTrackTheme {
@@ -339,7 +341,7 @@ private fun LifeTrackApp(
                         MainTab.MAP -> MapHome(tracking, activity, latest, trips, totalDistance, completedTrips, recentSamples, routeForTrip)
                         MainTab.TRIPS -> TripsScreen(trips, totalDistance, onTripClick = { selectedTripId = it.id })
                         MainTab.ACTIVITY -> ActivityScreen(tracking, activity, latest, completedTrips, totalDistance, recentSamples, trips, database, onToggle)
-                        MainTab.PROFILE -> ProfileScreen(tracking, latest) {
+                        MainTab.PROFILE -> ProfileScreen(tracking, latest, openAccessFirst = !authenticated) {
                             // Persist the destination before recreating the Activity so a successful
                             // login/register leaves the Access screen and opens the main map.
                             tab = MainTab.MAP
@@ -347,7 +349,9 @@ private fun LifeTrackApp(
                         }
                     }
                 }
-                if (useNavigationRail) {
+                if (!authenticated) {
+                    Box(Modifier.fillMaxSize()) { screen() }
+                } else if (useNavigationRail) {
                     Row(Modifier.fillMaxSize()) {
                         NavigationRail(
                             containerColor = LifeTrackColors.Navigation,
@@ -1049,8 +1053,8 @@ private fun speedColor(mps: Double): Color {
     }
 }
 
-@Composable private fun ProfileScreen(tracking: Boolean, latestLocation: LocationSample?, onSessionChanged: () -> Unit) {
-    var section by rememberSaveable { mutableStateOf("profile") }
+@Composable private fun ProfileScreen(tracking: Boolean, latestLocation: LocationSample?, openAccessFirst: Boolean = false, onSessionChanged: () -> Unit) {
+    var section by rememberSaveable(openAccessFirst) { mutableStateOf(if (openAccessFirst) "access" else "profile") }
     var authMessage by rememberSaveable { mutableStateOf<String?>(null) }
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
