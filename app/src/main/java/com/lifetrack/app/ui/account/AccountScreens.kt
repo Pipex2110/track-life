@@ -34,7 +34,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.credentials.CredentialManager
 import androidx.credentials.GetCredentialRequest
 import androidx.credentials.CustomCredential
+import androidx.credentials.exceptions.NoCredentialException
+import android.content.Context
 import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import org.json.JSONArray
 import androidx.compose.ui.Alignment
@@ -53,6 +56,31 @@ import androidx.compose.ui.unit.dp
 private val Purple = Color(0xFF9B50F5)
 private val Orange = Color(0xFFFF8A35)
 private val Panel = Color(0xFF191520)
+
+/**
+ * Requests a Google ID token. The regular Credential Manager sheet is tried first;
+ * if no matching credential exists, use the explicit Sign in with Google button flow.
+ */
+private suspend fun CredentialManager.requestGoogleIdToken(context: Context, serverClientId: String): String {
+    val credential = try {
+        val googleOption = GetGoogleIdOption.Builder()
+            .setServerClientId(serverClientId)
+            .setFilterByAuthorizedAccounts(false)
+            .setAutoSelectEnabled(false)
+            .build()
+        val request = GetCredentialRequest.Builder().addCredentialOption(googleOption).build()
+        getCredential(context, request).credential
+    } catch (_: NoCredentialException) {
+        val buttonOption = GetSignInWithGoogleOption.Builder(serverClientId).build()
+        val buttonRequest = GetCredentialRequest.Builder().addCredentialOption(buttonOption).build()
+        getCredential(context, buttonRequest).credential
+    }
+    check(credential is CustomCredential && credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+        "Google no devolvió una credencial compatible."
+    }
+    return GoogleIdTokenCredential.createFrom(credential.data).idToken
+}
+
 
 @Composable
 fun AccountAccessScreen(statusMessage: String? = null, repository: com.lifetrack.app.account.AccountRepository? = null, onGoogleSignIn: suspend (String) -> Unit = {}, onContinue: (String, String, String?, Boolean) -> Unit = { _, _, _, _ -> }) {
@@ -162,18 +190,8 @@ fun AccountAccessScreen(statusMessage: String? = null, repository: com.lifetrack
                                 flowBusy = true
                                 scope.launch {
                                     try {
-                                        val option = GetGoogleIdOption.Builder()
-                                            .setServerClientId(BuildConfig.GOOGLE_WEB_CLIENT_ID)
-                                            .setFilterByAuthorizedAccounts(false)
-                                            .setAutoSelectEnabled(false)
-                                            .build()
-                                        val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
-                                        val result = credentialManager.getCredential(context, request)
-                                        val credential = result.credential
-                                        if (credential is CustomCredential && credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                                            val googleCredential = GoogleIdTokenCredential.createFrom(credential.data)
-                                            onGoogleSignIn(googleCredential.idToken)
-                                        } else error("Google no devolvió una credencial compatible.")
+                                        val idToken = credentialManager.requestGoogleIdToken(context, BuildConfig.GOOGLE_WEB_CLIENT_ID)
+                                        onGoogleSignIn(idToken)
                                     } catch (error: Exception) {
                                         flowMessage = "Error al iniciar sesión con Google: " + (error.message ?: "inténtalo de nuevo")
                                     } finally { flowBusy = false }
@@ -249,18 +267,8 @@ fun GoogleIdentityLinkButton(onLink: suspend (String) -> Unit) {
                 busy = true
                 scope.launch {
                     try {
-                        val option = GetGoogleIdOption.Builder()
-                            .setServerClientId(BuildConfig.GOOGLE_WEB_CLIENT_ID)
-                            .setFilterByAuthorizedAccounts(false)
-                            .setAutoSelectEnabled(false)
-                            .build()
-                        val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
-                        val result = manager.getCredential(context, request)
-                        val credential = result.credential
-                        check(credential is CustomCredential && credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                            "Google no devolvió una credencial compatible."
-                        }
-                        onLink(GoogleIdTokenCredential.createFrom(credential.data).idToken)
+                        val idToken = manager.requestGoogleIdToken(context, BuildConfig.GOOGLE_WEB_CLIENT_ID)
+                        onLink(idToken)
                         message = "Cuenta Google vinculada correctamente."
                     } catch (error: Exception) {
                         message = "No se pudo vincular Google: " + (error.message ?: "inténtalo de nuevo")
