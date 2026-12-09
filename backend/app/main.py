@@ -586,13 +586,48 @@ def create_invite(circle_id:int, db:Session=Depends(get_db), user:models.User=De
     return {"code":code,"expires_at":invite.expires_at}
 
 @app.post("/circles/join/{code}", dependencies=[Depends(auth_rate_limit)])
-def join_circle(code:str, db:Session=Depends(get_db), user:models.User=Depends(current_user)):
+def join_circle(code: str, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
     code_hash = hashlib.sha256(code.encode("utf-8")).hexdigest()
-    invite=db.scalar(select(models.Invite).where(models.Invite.code==code_hash,models.Invite.used==False).with_for_update())
-    if not invite or _as_utc(invite.expires_at) < datetime.now(timezone.utc): raise HTTPException(404,"Invitación inválida o vencida")
-    if not db.scalar(select(models.Membership).where(models.Membership.circle_id==invite.circle_id,models.Membership.user_id==user.id)):
-        db.add(models.Membership(circle_id=invite.circle_id,user_id=user.id,role="member",sharing_enabled=False))
-    invite.used=True; db.commit(); return {"circle_id":invite.circle_id,"joined":True}
+    # Read the invite only to discover its circle. The circle row is the shared
+    # serialization point with delete_circle, including across API processes.
+    invite_snapshot = db.scalar(select(models.Invite).where(
+        models.Invite.code == code_hash,
+        models.Invite.used.is_(False),
+    ))
+    if not invite_snapshot or _as_utc(invite_snapshot.expires_at) < datetime.now(timezone.utc):
+        raise HTTPException(404, "Invitación inválida o vencida")
+
+    circle_id = invite_snapshot.circle_id
+    circle = db.scalar(select(models.Circle).where(
+        models.Circle.id == circle_id
+    ).with_for_update())
+    if circle is None:
+        raise HTTPException(404, "Invitación inválida o vencida")
+
+    # Lock the invite only after the circle lock: deletion uses the same order,
+    # preventing deadlocks and ensuring a stale invite cannot join a deleted circle.
+    invite = db.scalar(select(models.Invite).where(
+        models.Invite.id == invite_snapshot.id,
+        models.Invite.code == code_hash,
+        models.Invite.used.is_(False),
+    ).with_for_update())
+    if not invite or _as_utc(invite.expires_at) < datetime.now(timezone.utc):
+        raise HTTPException(404, "Invitación inválida o vencida")
+
+    existing = db.scalar(select(models.Membership).where(
+        models.Membership.circle_id == circle_id,
+        models.Membership.user_id == user.id,
+    ))
+    if existing is None:
+        db.add(models.Membership(
+            circle_id=circle_id,
+            user_id=user.id,
+            role="member",
+            sharing_enabled=False,
+        ))
+    invite.used = True
+    db.commit()
+    return {"circle_id": circle_id, "joined": True}
 
 @app.get("/circles/{circle_id}/members")
 def circle_members(circle_id: int, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
@@ -927,6 +962,16 @@ async def delete_circle(circle_id: int, db: Session = Depends(get_db), user: mod
     membership = require_member(db, circle_id, user.id)
     if membership.role != "owner":
         raise HTTPException(403, "Solo el propietario puede eliminar el círculo")
+
+    # Match join_circle's database lock before taking the membership snapshot.
+    # This makes the snapshot complete: a concurrent join either commits first
+    # and appears below, or observes the deleted circle and is rejected.
+    circle = db.scalar(select(models.Circle).where(
+        models.Circle.id == circle_id
+    ).with_for_update())
+    if circle is None:
+        raise HTTPException(404, "Círculo no encontrado")
+
     member_ids = db.scalars(select(models.Membership.user_id).where(
         models.Membership.circle_id == circle_id
     ).order_by(models.Membership.user_id)).all()
