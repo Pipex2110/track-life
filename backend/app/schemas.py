@@ -11,6 +11,7 @@ class RegisterIn(BaseModel):
     display_name: str = Field(min_length=2, max_length=80)
     password: str = Field(min_length=10, max_length=128)
 class LoginIn(BaseModel): email: EmailStr; password: str
+class GoogleSignInIn(BaseModel): id_token: str = Field(min_length=100, max_length=8192)
 class TokenOut(BaseModel): access_token: str; refresh_token: str; token_type: str = "bearer"; expires_in: int
 class CircleIn(BaseModel): name: str = Field(min_length=2, max_length=80)
 class LocationIn(BaseModel):
