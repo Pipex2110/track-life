@@ -18,7 +18,6 @@ fun Throwable.userMessage(default: String): String = when (this) {
     is ApiException -> {
         when (statusCode) {
             429 -> "Demasiados intentos. Vuelve a intentarlo más tarde."
-            409 -> "Esta cuenta ya está creada. ¿Deseas recuperarla?"
             else -> {
                 val detail = runCatching { org.json.JSONObject(responseBody).opt("detail") }.getOrNull()
                 if (detail is String && detail.isNotBlank()) detail else "$default (código $statusCode)"
