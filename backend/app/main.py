@@ -12,6 +12,8 @@ import jwt
 from fastapi import FastAPI, Depends, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pwdlib import PasswordHash
+from google.auth.transport.requests import Request as GoogleRequest
+from google.oauth2 import id_token as google_id_token
 from sqlalchemy import select, delete, update, text, func
 from sqlalchemy.orm import Session
 
@@ -318,6 +320,75 @@ def register(data: schemas.RegisterIn, db: Session=Depends(get_db)):
     user=models.User(email=email, display_name=data.display_name.strip(), password_hash=passwords.hash(data.password))
     db.add(user); db.commit(); db.refresh(user)
     return token_pair(user.id, db)
+
+@app.post("/auth/google", response_model=schemas.TokenOut, dependencies=[Depends(auth_rate_limit)])
+def google_sign_in(data: schemas.GoogleSignInIn, db: Session = Depends(get_db)):
+    """Validate a Google ID token; never link an existing password account implicitly."""
+    if not settings.google_web_client_id:
+        raise HTTPException(503, "El inicio con Google no está configurado en el servidor")
+    try:
+        claims = google_id_token.verify_oauth2_token(
+            data.id_token, GoogleRequest(), audience=settings.google_web_client_id
+        )
+    except Exception:
+        raise HTTPException(401, "La credencial de Google no es válida o ha vencido")
+    subject = str(claims.get("sub", "")).strip()
+    email = str(claims.get("email", "")).strip().lower()
+    if not subject or not email or claims.get("email_verified") is not True:
+        raise HTTPException(401, "Google no confirmó una identidad y correo verificados")
+    identity = db.scalar(select(models.GoogleIdentity).where(models.GoogleIdentity.subject == subject))
+    if identity:
+        user = db.get(models.User, identity.user_id)
+        if not user or not user.active:
+            raise HTTPException(401, "La cuenta vinculada no está disponible")
+        if user.email.lower() != email:
+            raise HTTPException(401, "El correo de la identidad de Google cambió; vuelve a vincularla")
+        return token_pair(user.id, db)
+    existing = db.scalar(select(models.User).where(models.User.email == email))
+    if existing:
+        raise HTTPException(409, "Ya existe una cuenta con este correo. Inicia sesión con ella y vincula Google desde Cuenta.")
+    display_name = str(claims.get("name") or email.split("@", 1)[0]).strip()[:80] or "Usuario"
+    user = models.User(
+        email=email, display_name=display_name,
+        password_hash=passwords.hash(token_urlsafe(48)), email_verified=True,
+    )
+    db.add(user)
+    db.flush()
+    db.add(models.GoogleIdentity(user_id=user.id, subject=subject, email=email))
+    db.commit()
+    return token_pair(user.id, db)
+
+
+@app.post("/auth/google/link", status_code=200)
+def link_google_identity(
+    data: schemas.GoogleSignInIn,
+    db: Session = Depends(get_db),
+    user: models.User = Depends(current_user),
+):
+    """Link Google only from an authenticated Life Track account with matching verified email."""
+    if not settings.google_web_client_id:
+        raise HTTPException(503, "El inicio con Google no está configurado en el servidor")
+    try:
+        claims = google_id_token.verify_oauth2_token(
+            data.id_token, GoogleRequest(), audience=settings.google_web_client_id
+        )
+    except Exception:
+        raise HTTPException(401, "La credencial de Google no es válida o ha vencido")
+    subject = str(claims.get("sub", "")).strip()
+    email = str(claims.get("email", "")).strip().lower()
+    if not subject or claims.get("email_verified") is not True or email != user.email.lower():
+        raise HTTPException(403, "La cuenta Google debe tener el mismo correo verificado que Life Track")
+    by_subject = db.scalar(select(models.GoogleIdentity).where(models.GoogleIdentity.subject == subject))
+    by_user = db.scalar(select(models.GoogleIdentity).where(models.GoogleIdentity.user_id == user.id))
+    if by_subject and by_subject.user_id != user.id:
+        raise HTTPException(409, "Esta cuenta Google ya está vinculada a otro usuario")
+    if by_user and by_user.subject != subject:
+        raise HTTPException(409, "La cuenta Life Track ya tiene otra identidad Google vinculada")
+    if not by_user:
+        db.add(models.GoogleIdentity(user_id=user.id, subject=subject, email=email))
+        db.commit()
+    return {"linked": True}
+
 
 @app.post("/auth/login", response_model=schemas.TokenOut, dependencies=[Depends(auth_rate_limit)])
 def login(data: schemas.LoginIn, db: Session=Depends(get_db)):
