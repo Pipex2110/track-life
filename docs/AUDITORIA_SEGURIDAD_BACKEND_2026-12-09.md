@@ -52,3 +52,12 @@ Autenticación y sesiones; recuperación/verificación; Google Sign-In; roles y 
 
 ## Decisión
 La auditoría de código backend de esta ronda y la validación automatizada del HEAD están aprobadas. **No declarar el backend certificado ni listo para producción**: siguen pendientes los riesgos residuales de infraestructura, proxy confiable, proveedores externos y pruebas de concurrencia WebSocket/staging. La CI tampoco valida la UX del panel familiar ni la aplicación en dispositivos físicos.
+
+
+## Revisión adicional — límites de espera de I/O WebSocket (2026-12-09)
+- Hallazgo: broadcast esperaba send_json() sin límite de tiempo y la revocación esperaba close() sin límite; un peer lento o bloqueado podía retrasar indefinidamente el envío o la finalización de una revocación.
+- Se añadió un límite configurable por clase de 10 segundos para operaciones de envío y cierre por socket. Si el envío falla o vence, el socket se retira del LiveHub y se intenta cerrarlo con el mismo límite. Un cierre lento no bloquea indefinidamente la revocación.
+- Se ajustó la limpieza de bloqueos por socket para conservar el bloqueo de conexiones sanas y retirar únicamente entradas de sockets desconectados/fallidos, evitando recrear bloqueos mientras un envío activo sigue usando el anterior.
+- Pruebas nuevas: timeout de broadcast bloqueado, retirada del socket y limpieza del bloqueo; timeout de cierre durante revocación. La validación CI de estos cambios está pendiente.
+- El límite de 10 segundos es una protección operativa inicial, no un SLA medido. Debe revisarse con métricas y pruebas de red/carga reales antes de producción.
+- Esta modificación no resuelve la coordinación multiinstancia ni sustituye las pruebas WebSocket bajo carga en staging.
