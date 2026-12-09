@@ -279,3 +279,39 @@ def test_account_deletion_holds_session_lock_through_revocation(
         PasswordConfirmIn(password="contraseña-segura-123"), db_session, member
     ))
     assert states == [True]
+
+
+
+def test_rate_limiter_enforces_hard_key_capacity_and_fails_closed():
+    limiter = RateLimiter(max_keys=2)
+    assert limiter.allow("auth:192.0.2.1", 2)
+    assert limiter.allow("auth:192.0.2.2", 2)
+    assert limiter.allow("auth:192.0.2.3", 2) is False
+    assert len(limiter._hits) == 2
+    # Existing keys remain usable even while new keys are refused.
+    assert limiter.allow("auth:192.0.2.1", 2) is True
+    assert len(limiter._hits) <= limiter.max_keys
+
+
+def test_rate_limiter_reclaims_expired_keys_before_refusing_new_keys():
+    limiter = RateLimiter(max_keys=1)
+    assert limiter.allow("auth:192.0.2.1", 1, window_seconds=0.0)
+    assert limiter.allow("auth:192.0.2.2", 1, window_seconds=0.0)
+    assert len(limiter._hits) == 1
+
+
+def test_trusted_proxy_allowlist_requires_explicit_ip_or_cidr():
+    Settings(
+        environment="production",
+        jwt_secret="x" * 40,
+        maintenance_interval_minutes=60,
+        trusted_proxy_ips="127.0.0.1,172.20.0.5/32",
+    )
+    for invalid in ("*", "127.0.0.1,*", "", "proxy.internal", "not-an-ip"):
+        with pytest.raises(ValidationError):
+            Settings(
+                environment="production",
+                jwt_secret="x" * 40,
+                maintenance_interval_minutes=60,
+                trusted_proxy_ips=invalid,
+            )
