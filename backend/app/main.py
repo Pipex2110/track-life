@@ -570,7 +570,7 @@ def list_circles(db: Session=Depends(get_db), user: models.User=Depends(current_
     rows=db.execute(select(models.Circle,models.Membership).join(models.Membership).where(models.Membership.user_id==user.id)).all()
     return [{"id":c.id,"name":c.name,"role":m.role,"sharing_enabled":m.sharing_enabled} for c,m in rows]
 
-@app.post("/circles/{circle_id}/invites")
+@app.post("/circles/{circle_id}/invites", dependencies=[Depends(auth_rate_limit)])
 def create_invite(circle_id:int, db:Session=Depends(get_db), user:models.User=Depends(current_user)):
     member=require_member(db,circle_id,user.id)
     if member.role not in ("owner","admin"): raise HTTPException(403,"Solo administradores pueden invitar")
@@ -585,7 +585,7 @@ def create_invite(circle_id:int, db:Session=Depends(get_db), user:models.User=De
     db.commit()
     return {"code":code,"expires_at":invite.expires_at}
 
-@app.post("/circles/join/{code}")
+@app.post("/circles/join/{code}", dependencies=[Depends(auth_rate_limit)])
 def join_circle(code:str, db:Session=Depends(get_db), user:models.User=Depends(current_user)):
     code_hash = hashlib.sha256(code.encode("utf-8")).hexdigest()
     invite=db.scalar(select(models.Invite).where(models.Invite.code==code_hash,models.Invite.used==False).with_for_update())

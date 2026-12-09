@@ -1,3 +1,9 @@
+## Unreleased — protección contra abuso de invitaciones (2026-12-09)
+- Aplicado el límite de intentos por IP a la creación de invitaciones y a los intentos de unirse mediante código.
+- Añadida prueba que verifica el bloqueo HTTP 429 tanto para creación repetida como para adivinación de códigos inválidos.
+- Se conserva el requisito de pertenencia y rol owner/admin para crear invitaciones, así como el uso único y almacenamiento mediante hash del código.
+- Validación CI de esta ampliación pendiente.
+
 ## Unreleased — recuperación de cuentas ante fallos SMTP (2026-12-09)
 - Los endpoints de verificación de correo y recuperación de contraseña invalidan el código recién emitido cuando el adaptador SMTP informa que no pudo entregarlo.
 - Se conserva la respuesta genérica y el mismo estado HTTP para cuentas existentes y no existentes; no se revela la disponibilidad de SMTP ni la existencia de la cuenta.
