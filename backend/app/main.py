@@ -296,6 +296,19 @@ def consume_auth_code(db: Session, user: models.User, purpose: str, raw_code: st
     db.commit()
     return item
 
+def discard_auth_code(db: Session, user: models.User, purpose: str, raw_code: str) -> None:
+    """Invalidate a code that could not be delivered; never leave an unusable live code."""
+    item = db.scalar(select(models.AuthCode).where(
+        models.AuthCode.user_id == user.id,
+        models.AuthCode.purpose == purpose,
+        models.AuthCode.code_hash == auth_code_hash(raw_code, user.id, purpose),
+        models.AuthCode.consumed_at.is_(None),
+    ).with_for_update())
+    if item:
+        item.consumed_at = datetime.now(timezone.utc)
+        db.commit()
+
+
 def require_member(db: Session, circle_id: int, user_id: int):
     membership = db.scalar(select(models.Membership).where(models.Membership.circle_id==circle_id, models.Membership.user_id==user_id))
     if not membership: raise HTTPException(404, "Círculo no encontrado")
@@ -480,7 +493,9 @@ async def request_email_verification(data: schemas.EmailCodeRequest, db: Session
     user = db.scalar(select(models.User).where(models.User.email == data.email.lower(), models.User.active == True))
     if user and not user.email_verified:
         code = issue_auth_code(db, user, "verify_email")
-        await asyncio.to_thread(send_auth_code_email, user.email, code, "verify_email")
+        delivered = await asyncio.to_thread(send_auth_code_email, user.email, code, "verify_email")
+        if not delivered:
+            discard_auth_code(db, user, "verify_email", code)
     # Respuesta uniforme: no revela si la cuenta existe.
     return {"message": "Si la cuenta requiere verificación, recibirás un correo."}
 
@@ -499,7 +514,9 @@ async def request_password_reset(data: schemas.EmailCodeRequest, db: Session = D
     user = db.scalar(select(models.User).where(models.User.email == data.email.lower(), models.User.active == True))
     if user:
         code = issue_auth_code(db, user, "reset_password")
-        await asyncio.to_thread(send_auth_code_email, user.email, code, "reset_password")
+        delivered = await asyncio.to_thread(send_auth_code_email, user.email, code, "reset_password")
+        if not delivered:
+            discard_auth_code(db, user, "reset_password", code)
     return {"message": "Si la cuenta existe, recibirás instrucciones por correo."}
 
 @app.post("/auth/password/reset/confirm", status_code=204, dependencies=[Depends(auth_rate_limit)])

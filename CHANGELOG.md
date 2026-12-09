@@ -1,3 +1,10 @@
+## Unreleased — recuperación de cuentas ante fallos SMTP (2026-12-09)
+- Los endpoints de verificación de correo y recuperación de contraseña invalidan el código recién emitido cuando el adaptador SMTP informa que no pudo entregarlo.
+- Se conserva la respuesta genérica y el mismo estado HTTP para cuentas existentes y no existentes; no se revela la disponibilidad de SMTP ni la existencia de la cuenta.
+- Añadida prueba parametrizada de regresión para ambos flujos con fallo de entrega, incluyendo la comprobación de que el código no queda activo.
+- Los tests de adaptador SMTP ya cubren configuración ausente y fallo del proveedor sin enviar correos reales.
+- Validación CI de esta corrección pendiente; no se ha probado un proveedor SMTP real ni se ha configurado uno.
+
 ## Unreleased — verificador PostgreSQL alineado con Alembic 0009 (2026-12-09)
 - CI #636 aplicó correctamente la migración `0009_google_identity`, pero el verificador PostgreSQL seguía exigiendo la revisión anterior `0008_hash_invite_codes`.
 - Actualizado `backend/scripts/verify_postgres.py` para exigir la revisión head `0009_google_identity` y comprobar las columnas requeridas de `google_identities`.
