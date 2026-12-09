@@ -1,3 +1,10 @@
+## Unreleased — panel inferior adaptable del mapa (2026-12-09)
+- El mapa abre con el panel familiar en modo compacto para conservar más superficie cartográfica.
+- Se incorporan alturas compacta/expandida con transición y gesto vertical en un tirador táctil ampliado.
+- SOS se integra en el encabezado del panel y deja de depender de una posición fija respecto al borde inferior.
+- La lista de miembros, estados, ubicación propia y estadísticas se consulta al expandir el panel.
+- CI Android del nuevo commit pendiente. La interacción real, distribución en pantallas pequeñas y ausencia de solapamientos requieren validación en emuladores Android 10/14/16; no se declaran probadas todavía.
+
 ## Unreleased — rate limiting de operaciones sensibles de cuenta (2026-12-09)
 - Aplicado el limitador existente a vinculación Google, cierre de sesión, cambio de contraseña y eliminación de cuenta.
 - Añadida prueba de regresión: intentos fallidos de contraseña actual quedan limitados y responden HTTP 429 al superar el umbral.
