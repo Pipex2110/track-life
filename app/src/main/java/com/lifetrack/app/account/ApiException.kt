@@ -16,6 +16,7 @@ fun Throwable.isUnauthorized(): Boolean = (this as? ApiException)?.isUnauthorize
 /** Texto apto para mostrar al usuario a partir de un fallo de red o del servidor. */
 fun Throwable.userMessage(default: String): String = when (this) {
     is ApiException -> {
+        if (statusCode == 429) return "Demasiados intentos. Vuelve a intentarlo más tarde."
         val detail = runCatching { org.json.JSONObject(responseBody).opt("detail") }.getOrNull()
         if (detail is String && detail.isNotBlank()) detail else "$default (código $statusCode)"
     }
