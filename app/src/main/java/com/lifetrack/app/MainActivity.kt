@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -445,7 +446,7 @@ private fun MapHome(
     var circleLoading by remember { mutableStateOf(false) }
     var circleError by remember { mutableStateOf<String?>(null) }
     var showSosConfirmation by rememberSaveable { mutableStateOf(false) }
-    var familySheetExpanded by rememberSaveable { mutableStateOf(true) }
+    var familySheetExpanded by rememberSaveable { mutableStateOf(false) }
     var familyClient by remember { mutableStateOf<CircleRealtimeClient?>(null) }
     val familyMembers by (familyClient?.members ?: remember { kotlinx.coroutines.flow.MutableStateFlow(emptyList<com.lifetrack.app.account.FamilyLocation>()) }).collectAsState(initial = emptyList())
     val familyConnection by (familyClient?.connection ?: remember { kotlinx.coroutines.flow.MutableStateFlow("Desconectado") }).collectAsState(initial = "Desconectado")
@@ -530,7 +531,13 @@ private fun MapHome(
         listOf(LifeTrackMapRoute(activeRoute.map { LatLng(it.latitude, it.longitude) }, "#9C4DFF"))
     } else emptyList()
 
-    Box(Modifier.fillMaxSize()) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val collapsedSheetHeight = 190.dp.coerceAtMost(maxHeight)
+        val expandedSheetHeight = (maxHeight * 0.68f).coerceAtLeast(280.dp).coerceAtMost(maxHeight)
+        val sheetHeight by animateDpAsState(
+            targetValue = if (familySheetExpanded) expandedSheetHeight else collapsedSheetHeight,
+            label = "family sheet height"
+        )
         LifeTrackMapView(
             modifier = Modifier.fillMaxSize(),
             center = mapLocation,
@@ -590,32 +597,6 @@ private fun MapHome(
             }
         }
 
-        // Acciones de SOS y círculos flotan justo encima del panel, como en la referencia.
-        Row(
-            Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 438.dp),
-            horizontalArrangement = Arrangement.spacedBy(9.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Surface(
-                onClick = {
-                    if (selectedCircleId == null) circleError = "Selecciona un círculo para enviar una alerta SOS."
-                    else showSosConfirmation = true
-                },
-                shape = RoundedCornerShape(28.dp),
-                color = Color(0xFF211B29),
-                shadowElevation = 6.dp
-            ) {
-                Row(
-                    Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    Icon(Icons.Default.Warning, "Alerta SOS", tint = Color(0xFFFF3B45), modifier = Modifier.size(22.dp))
-                    Text("SOS", color = Color.White, fontWeight = FontWeight.Bold)
-                }
-            }
-        }
-
         if (showSosConfirmation) {
             AlertDialog(
                 onDismissRequest = { showSosConfirmation = false },
@@ -642,193 +623,196 @@ private fun MapHome(
             )
         }
 
-        // Panel inferior superpuesto al mapa: lista de miembros y estados en lugar
-        // de tarjetas independientes dispersas por toda la pantalla.
-        Card(
-            Modifier.align(Alignment.BottomCenter).fillMaxWidth().animateContentSize(),
-            shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF17131F)),
-            elevation = CardDefaults.cardElevation(defaultElevation = 10.dp)
+
+        // Panel inferior compacto/expandido: el mapa conserva espacio y los gestos
+        // se capturan en el tirador para no competir con el scroll del contenido.
+        Column(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(sheetHeight)
+                .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+                .background(Color(0xFF17131F))
         ) {
-            Column(
-                Modifier.fillMaxWidth()
-                    .heightIn(min = 250.dp, max = if (familySheetExpanded) 430.dp else 250.dp)
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 18.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            Box(
+                Modifier.fillMaxWidth().height(30.dp)
+                    .pointerInput(familySheetExpanded) {
+                        var dragDistance = 0f
+                        val threshold = 36.dp.toPx()
+                        detectVerticalDragGestures(
+                            onDragEnd = { dragDistance = 0f },
+                            onVerticalDrag = { _, dragAmount ->
+                                dragDistance += dragAmount
+                                if (dragDistance > threshold) {
+                                    familySheetExpanded = false
+                                    dragDistance = 0f
+                                } else if (dragDistance < -threshold) {
+                                    familySheetExpanded = true
+                                    dragDistance = 0f
+                                }
+                            }
+                        )
+                    },
+                contentAlignment = Alignment.Center
             ) {
                 Box(
-                    Modifier.align(Alignment.CenterHorizontally)
-                        .width(42.dp).height(5.dp).clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF51495D))
+                    Modifier.width(44.dp).height(5.dp).clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF665B72))
                         .clickable { familySheetExpanded = !familySheetExpanded }
-                        .pointerInput(familySheetExpanded) {
-                            detectVerticalDragGestures { _, dragAmount ->
-                                if (dragAmount > 8f) familySheetExpanded = false
-                                else if (dragAmount < -8f) familySheetExpanded = true
-                            }
-                        }
                 )
-                Row(
-                    Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                        Text(
-                            "Mis círculos",
-                            color = Color(0xFFF7F3FC),
-                            style = MaterialTheme.typography.headlineSmall,
-                            fontWeight = FontWeight.Black
-                        )
-                        Text(
-                            when {
-                                selectedCircleId == null -> "Selecciona o crea un círculo"
-                                familyConnection == "En línea" -> "Círculo conectado"
-                                familyConnection == "Conectando" -> "Conectando…"
-                                else -> "Estado: $familyConnection"
-                            },
-                            color = Color(0xFFB9B2C1),
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                    }
-                    Surface(
-                        onClick = { loadCircles() },
-                        shape = CircleShape,
-                        color = Color(0xFF292332)
-                    ) {
-                        Icon(
-                            Icons.Default.Refresh,
-                            contentDescription = "Actualizar círculos",
-                            tint = Color(0xFF7A35B5),
-                            modifier = Modifier.padding(10.dp).size(21.dp)
-                        )
-                    }
-                }
+            }
 
-                if (circles.isNotEmpty()) {
-                    Row(
-                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        circles.forEach { circle ->
-                            FilterChip(
-                                selected = selectedCircleId == circle.id,
-                                onClick = { selectedCircleId = circle.id },
-                                label = { Text(circle.name, maxLines = 1) }
-                            )
-                        }
-                    }
-                } else {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Mis círculos", color = Color(0xFFF7F3FC),
+                        style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
                     Text(
-                        if (circleLoading) "Cargando círculos…" else "Inicia sesión y crea o únete a un círculo para ver a tu familia.",
-                        color = Color(0xFFB9B2C1),
-                        style = MaterialTheme.typography.bodyMedium
+                        when {
+                            selectedCircleId == null -> "Selecciona o crea un círculo"
+                            familyConnection == "En línea" -> "Círculo conectado"
+                            familyConnection == "Conectando" -> "Conectando…"
+                            else -> "Estado: $familyConnection"
+                        },
+                        color = Color(0xFFB9B2C1), style = MaterialTheme.typography.bodySmall
                     )
                 }
-
-                circleError?.let {
-                    Text(it, color = Color(0xFFFF7D87), style = MaterialTheme.typography.labelSmall)
+                Surface(
+                    onClick = {
+                        if (selectedCircleId == null) circleError = "Selecciona un círculo para enviar una alerta SOS."
+                        else showSosConfirmation = true
+                    },
+                    shape = RoundedCornerShape(22.dp), color = Color(0xFF3A1820)
+                ) {
+                    Row(Modifier.padding(horizontal = 13.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Default.Warning, "Alerta SOS", tint = Color(0xFFFF6675), modifier = Modifier.size(19.dp))
+                        Text("SOS", color = Color.White, fontWeight = FontWeight.Bold)
+                    }
                 }
+                Spacer(Modifier.width(8.dp))
+                Surface(
+                    onClick = { familySheetExpanded = !familySheetExpanded },
+                    shape = CircleShape, color = Color(0xFF292332)
+                ) {
+                    Icon(Icons.Default.Tune,
+                        contentDescription = if (familySheetExpanded) "Contraer panel" else "Expandir panel",
+                        tint = Color(0xFFC49AFF), modifier = Modifier.padding(9.dp).size(20.dp))
+                }
+            }
 
-                if (familySos.any { it.status == "active" }) {
+            if (circles.isNotEmpty()) {
+                Row(
+                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 18.dp, vertical = 5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    circles.forEach { circle ->
+                        FilterChip(selected = selectedCircleId == circle.id,
+                            onClick = { selectedCircleId = circle.id },
+                            label = { Text(circle.name, maxLines = 1) })
+                    }
+                }
+            } else {
+                Text(
+                    if (circleLoading) "Cargando círculos…" else "Inicia sesión y crea o únete a un círculo para ver a tu familia.",
+                    color = Color(0xFFB9B2C1), style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 5.dp)
+                )
+            }
+
+            circleError?.let {
+                Text(it, color = Color(0xFFFF7D87), style = MaterialTheme.typography.labelSmall,
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 3.dp))
+            }
+
+            if (familySheetExpanded) {
+                Column(
+                    Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                        .padding(horizontal = 18.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
                     familySos.filter { it.status == "active" }.forEach { sos ->
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF3A1820)),
-                            shape = RoundedCornerShape(16.dp)
-                        ) {
+                        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF3A1820)),
+                            shape = RoundedCornerShape(16.dp)) {
                             Column(Modifier.fillMaxWidth().padding(13.dp)) {
                                 Text("🚨 SOS ACTIVO", color = Color(0xFFFF6675), fontWeight = FontWeight.Black)
                                 Text("${sos.displayName}: ${sos.message}", color = Color(0xFFFFB8BE))
                             }
                         }
                     }
-                }
 
-                if (familyMembers.isNotEmpty()) {
-                    familyMembers.forEach { member ->
-                        val stale = isFamilyLocationStale(member.recordedAt)
-                        Card(
-                            colors = CardDefaults.cardColors(containerColor = Color(0xFF211B29)),
-                            shape = RoundedCornerShape(22.dp),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
-                        ) {
-                            Row(
-                                Modifier.fillMaxWidth().padding(13.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Box(
-                                    Modifier.size(62.dp).clip(RoundedCornerShape(18.dp))
-                                        .background(Color(0xFFFF9500)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        member.displayName.take(1).uppercase(),
-                                        color = Color(0xFF211B29),
-                                        style = MaterialTheme.typography.headlineMedium,
-                                        fontWeight = FontWeight.Black
-                                    )
-                                }
-                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                                    Text(member.displayName, color = Color(0xFFF7F3FC), fontWeight = FontWeight.Bold)
-                                    Text(
-                                        if (stale) "Última ubicación desactualizada" else "Ubicación actualizada",
-                                        color = Color(0xFFB9B2C1),
-                                        style = MaterialTheme.typography.bodyMedium
-                                    )
-                                    Text(
-                                        member.recordedAt?.let { recorded -> runCatching { "Desde ${formatTime(Instant.parse(recorded).toEpochMilli())}" }.getOrDefault("Hora no disponible") } ?: "Hora no disponible",
-                                        color = Color(0xFFB9B2C1),
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-                                }
-                                member.batteryPct?.let { battery ->
-                                    Surface(shape = RoundedCornerShape(18.dp), color = Color(0xFF302A38)) {
-                                        Text("🔋${battery}%", color = Color(0xFFF7F3FC), modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp), style = MaterialTheme.typography.labelMedium)
+                    if (familyMembers.isNotEmpty()) {
+                        familyMembers.forEach { member ->
+                            val stale = isFamilyLocationStale(member.recordedAt)
+                            Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF211B29)),
+                                shape = RoundedCornerShape(20.dp),
+                                elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)) {
+                                Row(Modifier.fillMaxWidth().padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Box(Modifier.size(52.dp).clip(RoundedCornerShape(16.dp))
+                                        .background(Color(0xFFFF9500)), contentAlignment = Alignment.Center) {
+                                        Text(member.displayName.take(1).uppercase(), color = Color(0xFF211B29),
+                                            style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
+                                    }
+                                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                        Text(member.displayName, color = Color(0xFFF7F3FC), fontWeight = FontWeight.Bold)
+                                        Text(if (stale) "Última ubicación desactualizada" else "Ubicación actualizada",
+                                            color = Color(0xFFB9B2C1), style = MaterialTheme.typography.bodySmall)
+                                        Text(
+                                            member.recordedAt?.let { recorded ->
+                                                runCatching { "Desde ${formatTime(Instant.parse(recorded).toEpochMilli())}" }
+                                                    .getOrDefault("Hora no disponible")
+                                            } ?: "Hora no disponible",
+                                            color = Color(0xFF93899F), style = MaterialTheme.typography.labelSmall)
+                                    }
+                                    member.batteryPct?.let { battery ->
+                                        Surface(shape = RoundedCornerShape(18.dp), color = Color(0xFF302A38)) {
+                                            Text("🔋${battery}%", color = Color(0xFFF7F3FC),
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                                                style = MaterialTheme.typography.labelMedium)
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
-                } else {
-                    Card(
-                        colors = CardDefaults.cardColors(containerColor = Color(0xFF211B29)),
-                        shape = RoundedCornerShape(20.dp)
-                    ) {
-                        Column(
-                            Modifier.fillMaxWidth().padding(18.dp),
-                            verticalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Text("Tu familia aparecerá aquí", color = Color(0xFFF7F3FC), fontWeight = FontWeight.Bold)
-                            Text(
-                                "Cuando los integrantes compartan su ubicación, verás aquí su estado, batería y última actualización.",
-                                color = Color(0xFFB9B2C1),
-                                style = MaterialTheme.typography.bodySmall
-                            )
+                    } else {
+                        Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF211B29)),
+                            shape = RoundedCornerShape(18.dp)) {
+                            Column(Modifier.fillMaxWidth().padding(16.dp),
+                                verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text("Tu familia aparecerá aquí", color = Color(0xFFF7F3FC), fontWeight = FontWeight.Bold)
+                                Text("Cuando los integrantes compartan su ubicación, verás aquí su estado, batería y última actualización.",
+                                    color = Color(0xFFB9B2C1), style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                     }
-                }
 
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF211B29)),
-                    shape = RoundedCornerShape(18.dp)
-                ) {
-                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Mi ubicación", color = Color(0xFFF7F3FC), fontWeight = FontWeight.Bold)
-                        Text(
-                            latest?.let { "Actualizada ${formatTime(it.timestamp)} · precisión ±${it.accuracyMeters.toInt()} m" } ?: "Esperando ubicación GPS",
-                            color = Color(0xFFB9B2C1),
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Column { Text("Viajes", color = Color(0xFFB9B2C1)); Text(completedTrips.toString(), color = Color(0xFFF7F3FC), fontWeight = FontWeight.Bold) }
-                            Column { Text("Distancia", color = Color(0xFFB9B2C1)); Text(formatDistance(totalDistance), color = Color(0xFFF7F3FC), fontWeight = FontWeight.Bold) }
-                            Column { Text("Seguimiento", color = Color(0xFFB9B2C1)); Text(if (tracking) "Activo" else "Pausado", color = Color(0xFFF7F3FC), fontWeight = FontWeight.Bold) }
+                    Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF211B29)),
+                        shape = RoundedCornerShape(18.dp)) {
+                        Column(Modifier.fillMaxWidth().padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text("Mi ubicación", color = Color(0xFFF7F3FC), fontWeight = FontWeight.Bold)
+                            Text(latest?.let {
+                                "Actualizada ${formatTime(it.timestamp)} · precisión ±${it.accuracyMeters.toInt()} m"
+                            } ?: "Esperando ubicación GPS",
+                                color = Color(0xFFB9B2C1), style = MaterialTheme.typography.bodySmall)
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Column { Text("Viajes", color = Color(0xFFB9B2C1)); Text(completedTrips.toString(), color = Color(0xFFF7F3FC), fontWeight = FontWeight.Bold) }
+                                Column { Text("Distancia", color = Color(0xFFB9B2C1)); Text(formatDistance(totalDistance), color = Color(0xFFF7F3FC), fontWeight = FontWeight.Bold) }
+                                Column { Text("Seguimiento", color = Color(0xFFB9B2C1)); Text(if (tracking) "Activo" else "Pausado", color = Color(0xFFF7F3FC), fontWeight = FontWeight.Bold) }
+                            }
                         }
                     }
                 }
+            } else {
+                Text("${familyMembers.size} integrantes · desliza hacia arriba para ver detalles",
+                    color = Color(0xFFB9B2C1), style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp))
             }
         }
+
     }
 }
 
