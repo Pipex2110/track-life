@@ -1,5 +1,11 @@
 # Auditoría de seguridad del backend — 2026-12-09
 
+## Revisión adicional — capacidad concurrente de WebSockets (2026-12-09)
+- Hallazgo corregido: varias conexiones podían leer simultáneamente el mismo cupo disponible porque `LiveHub.join()` comprobaba los límites y luego esperaba `ws.accept()` antes de registrar el socket.
+- La nueva reserva se realiza bajo un bloqueo asíncrono antes del handshake. Los handshakes pendientes cuentan para los límites por círculo y global; las reservas se liberan tanto al completar el registro como si `accept()` falla o se cancela.
+- Pruebas nuevas: `test_live_hub_reserves_per_circle_capacity_during_concurrent_handshakes`, `test_live_hub_reserves_global_capacity_across_circles` y `test_live_hub_releases_capacity_reservation_when_accept_fails`.
+- Pendiente: ejecutar la suite backend/CI sobre este cambio. Estas pruebas unitarias verifican la reserva dentro de un proceso; no certifican coordinación multiinstancia ni carga real de red.
+
 ## Alcance revisado
 Autenticación y sesiones; recuperación/verificación; Google Sign-In; roles y permisos de círculos; invitaciones; acceso a ubicaciones; SOS y confirmaciones; sincronización offline; tickets y conexiones WebSocket; rate limiting; despliegue de una instancia.
 
