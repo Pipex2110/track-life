@@ -1,3 +1,9 @@
+## Unreleased — rediseño de pantalla de círculos (2026-12-08)
+- La pantalla del mapa adopta una composición inspirada en la referencia proporcionada: mapa a pantalla completa, controles flotantes y panel inferior claro con esquinas superiores redondeadas.
+- El panel inferior muestra círculos disponibles, estado de conexión, alertas SOS activas, integrantes, batería y antigüedad de ubicación; conserva un resumen de ubicación propia y estadísticas.
+- Los marcadores del mapa siguen usando las ubicaciones reales disponibles; los avatares del panel usan iniciales mientras no exista un sistema de fotos de perfil.
+- La equivalencia visual y funcional completa con la referencia, así como compilación y pruebas en Android 10/14/16, quedan pendientes de validación local. Los controles de SOS/ajustes todavía requieren conexión a sus flujos funcionales antes de considerarse terminados.
+
 ## Unreleased — rediseño de pantalla principal del mapa (2026-12-09)
 - Reorganizada la pantalla principal con prioridad al mapa: encabezado compacto, estado familiar reducido y una sola tarjeta inferior para ubicación propia y estadísticas.
 - Eliminada la repetición visual entre la tarjeta de actividad y la tarjeta “Mi ubicación”; el estado GPS, precisión, actividad, viajes, distancia y seguimiento quedan agrupados.
