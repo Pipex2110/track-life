@@ -487,3 +487,13 @@ Los cambios se agrupan por versión. Unreleased registra cambios funcionales y d
 - Corregido el import de `graphicsLayer` en `AccountScreens.kt`: la extensión pertenece a `androidx.compose.ui.graphics.graphicsLayer`, no a `androidx.compose.ui.draw`.
 - La ejecución CI #629 había fallado en compilación Kotlin por este import; backend y pruebas PostgreSQL finalizaron correctamente.
 - La corrección queda pendiente de una nueva ejecución CI y de compilación/prueba local en los emuladores.
+
+
+## Unreleased — CI #658 aprobado y límites de espera WebSocket (2026-12-09)
+
+- CI #658 (48353212942) finalizó SUCCESS con 4/4 jobs sobre el commit 249f7138f958ceabc7ecb8cc5d25925fd622bc15.
+- Backend SQLite, PostgreSQL/Alembic, guard de configuración Release y Android finalizaron correctamente.
+- Android: unit tests, Room schema, Lint, APK Debug, APK de instrumentación, smoke test instrumentado en emulador y verificación de reportes aprobados.
+- Artefactos publicados por CI: APK Debug, informes Android, resultados backend/PostgreSQL y snapshot Room; retención indicada por GitHub hasta el 2027-03-09.
+- Auditoría posterior detectó que un send_json() o close() bloqueado podía mantener una operación WebSocket esperando indefinidamente. Se añadieron límites de espera por socket y pruebas específicas; estos cambios posteriores todavía requieren CI.
+- No se cambió main, no se fusionó PR #5 y no se publicó Beta ni Release.
