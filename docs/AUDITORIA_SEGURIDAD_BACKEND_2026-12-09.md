@@ -1,10 +1,18 @@
+## Revisión adicional — carrera entre broadcast y revocación (2026-12-09)
+- Hallazgo corregido: `broadcast()` tomaba una instantánea de sockets y podía continuar enviando a una conexión aunque otra operación ya la hubiera retirado del mapa durante una expulsión, salida, revocación de sesión o eliminación de círculo.
+- Se añadió un bloqueo de envío por conexión. Cada broadcast vuelve a comprobar que el socket siga registrado inmediatamente antes de enviar. Las operaciones de revocación retiran el socket bajo el bloqueo de estado y esperan cualquier envío que ya hubiera comenzado antes de cerrar la conexión y completar la revocación.
+- La espera es por socket, no global: un cliente lento no bloquea los envíos de otros sockets/círculos.
+- `leave()` también espera la finalización de un envío en curso, para que la limpieza normal del WebSocket no deje una entrega activa tras terminar.
+- Prueba determinista parametrizada para expulsión/salida, revocación global, revocación de sesión y eliminación de círculo. La prueba mantiene bloqueado un `send_json`, inicia la revocación y demuestra que esta no finaliza hasta que termina el envío; después confirma que no se envían mensajes adicionales.
+- Validación de esta nueva modificación: pendiente de CI. La prueba usa WebSockets falsos en un único proceso; no sustituye pruebas de carga de red real ni coordinación multiinstancia.
+
 # Auditoría de seguridad del backend — 2026-12-09
 
 ## Revisión adicional — capacidad concurrente de WebSockets (2026-12-09)
 - Hallazgo corregido: varias conexiones podían leer simultáneamente el mismo cupo disponible porque `LiveHub.join()` comprobaba los límites y luego esperaba `ws.accept()` antes de registrar el socket.
 - La nueva reserva se realiza bajo un bloqueo asíncrono antes del handshake. Los handshakes pendientes cuentan para los límites por círculo y global; las reservas se liberan tanto al completar el registro como si `accept()` falla o se cancela.
 - Pruebas nuevas: `test_live_hub_reserves_per_circle_capacity_during_concurrent_handshakes`, `test_live_hub_reserves_global_capacity_across_circles` y `test_live_hub_releases_capacity_reservation_when_accept_fails`.
-- Pendiente: ejecutar la suite backend/CI sobre este cambio. Estas pruebas unitarias verifican la reserva dentro de un proceso; no certifican coordinación multiinstancia ni carga real de red.
+- Validación: CI #654 aprobó backend SQLite y PostgreSQL/Alembic sobre el commit `f16fc35`, que contiene esta corrección de reservas. La nueva corrección de broadcasts descrita a continuación tiene CI pendiente.
 
 ## Alcance revisado
 Autenticación y sesiones; recuperación/verificación; Google Sign-In; roles y permisos de círculos; invitaciones; acceso a ubicaciones; SOS y confirmaciones; sincronización offline; tickets y conexiones WebSocket; rate limiting; despliegue de una instancia.
