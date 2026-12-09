@@ -1,3 +1,8 @@
+## Unreleased — mascota: reacción al campo de contraseña (2026-12-09)
+- La mascota activa la pose de cubrirse los ojos al enfocar el campo de contraseña, incluso antes de escribir.
+- Mantiene la pose mientras hay contraseña escrita; al mostrar la contraseña vuelve a una expresión visible.
+- La transición visual utiliza los estados animados existentes de Compose. Validación visual y compilación Android pendientes.
+
 ## Unreleased — acceso, Google, círculos y rediseño visual (2026-12-09)
 - Se añadió acceso obligatorio: sin sesión, la app abre la pantalla de registro/inicio de sesión y oculta la navegación hacia mapa, viajes y actividad.
 - Se integró Android Credential Manager para Google ID token, validación de audiencia/firma en backend, sesiones Life Track y vinculación explícita de cuentas existentes.
