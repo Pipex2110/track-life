@@ -411,8 +411,11 @@ fun CircleAndSafetyPanel(repository: com.lifetrack.app.account.AccountRepository
                 OutlinedButton(onClick={
                     scope.launch {
                         try {
-                            repository?.joinCircle(inviteCode.trim()) ?: error("Inicia sesión primero")
-                            inviteCode = ""; message = "Te uniste al círculo."; refreshCircles()
+                            val joined = repository?.joinCircle(inviteCode.trim()) ?: error("Inicia sesión primero")
+                            selectedCircleId = joined.optLong("circle_id").takeIf { it > 0L }
+                            inviteCode = ""
+                            message = "Te uniste al círculo. Ya puedes ver a sus integrantes."
+                            refreshCircles()
                         } catch (e: Exception) { message = "Error: ${e.message ?: "No se pudo unir"}" }
                     }
                 }, enabled=repository != null && inviteCode.trim().length >= 8) { Text("Unirme con invitación") }
