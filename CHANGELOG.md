@@ -3,7 +3,9 @@
 - La eliminación bloquea la misma fila del círculo antes de tomar la lista de miembros; una unión concurrente termina antes de la eliminación o se rechaza si el círculo ya fue eliminado.
 - Se evita que una unión iniciada durante la eliminación quede fuera de la instantánea de miembros cuyos sockets deben revocarse.
 - Añadida prueba de concurrencia real PostgreSQL que mantiene el bloqueo de eliminación mientras una unión intenta continuar y verifica que no se recree la membresía.
-- Validación CI del HEAD actual pendiente; la prueba concurrente requiere PostgreSQL y se omite en SQLite local.
+- CI #649 (run `48346400731`, HEAD `e1b88be2322135218bff09b48c57e0c58739506c`) completada con SUCCESS: backend SQLite, backend PostgreSQL/Alembic, guard de configuración Release, Android unit tests, Lint, APK debug, APK instrumentado, smoke test en emulador y verificación del reporte instrumentado.
+- Artefactos conservados: `lifetrack-android-debug`, `android-test-reports`, `backend-test-results`, `backend-postgres-test-results` y `room-schema-snapshots` (retención indicada por GitHub hasta 2027-03-09).
+- La CI valida compilación y smoke instrumentado, pero no sustituye pruebas manuales de interacción del panel ni pruebas en emuladores Android 10/14/16 locales o dispositivos físicos.
 
 ## Unreleased — panel inferior adaptable del mapa (2026-12-09)
 - El mapa abre con el panel familiar en modo compacto para conservar más superficie cartográfica.
