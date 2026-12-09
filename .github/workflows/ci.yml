@@ -1,14 +1,14 @@
 name: CI
 on:
   push:
-    branches: [develop, main]
+    branches: [develop, main, work/auth-ui-circles]
   pull_request:
     branches: [develop, main, work/maplibre-migration]
   workflow_dispatch:
 permissions:
   contents: read
 # Validate PR heads targeting the active integration bases and protected branches.
-# Push validation remains limited to protected branches to avoid duplicate runs.
+# Push validation covers protected branches and the active integration branch.
 # Completed runs remain available as evidence; superseded in-flight runs are cancelled.
 concurrency:
   group: lifetrack-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref_name }}
