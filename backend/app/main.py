@@ -87,6 +87,8 @@ class LiveHub:
         self._pending_by_circle: dict[int, int] = {}
         self._pending_total = 0
         self._join_lock = asyncio.Lock()
+        # Serialize sends per socket with revocation without blocking other circles.
+        self._send_locks: dict[WebSocket, asyncio.Lock] = {}
 
     @property
     def connection_count(self) -> int:
@@ -132,23 +134,43 @@ class LiveHub:
             self._pending_by_circle[circle_id] = pending - 1
         self._pending_total = max(0, self._pending_total - 1)
 
-    def leave(self, circle_id: int, ws: WebSocket):
+    def _leave_unlocked(self, circle_id: int, ws: WebSocket) -> None:
         members = self.connections.get(circle_id)
         if members is not None:
             members.pop(ws, None)
             if not members:
                 self.connections.pop(circle_id, None)
 
+    async def leave(self, circle_id: int, ws: WebSocket):
+        # Remove first, then wait for any in-flight send to finish. Once this
+        # method returns, no broadcast can still deliver to this connection.
+        async with self._join_lock:
+            self._leave_unlocked(circle_id, ws)
+        send_lock = self._send_locks.get(ws)
+        if send_lock is not None:
+            async with send_lock:
+                self._send_locks.pop(ws, None)
+
+    async def _close_targets(self, targets, reason: str) -> None:
+        for ws in targets:
+            # A broadcast that already owns this lock may finish before access
+            # revocation completes; no queued/new broadcast can send afterwards.
+            send_lock = self._send_locks.setdefault(ws, asyncio.Lock())
+            async with send_lock:
+                try:
+                    await ws.close(code=1008, reason=reason)
+                except Exception:
+                    pass
+            self._send_locks.pop(ws, None)
+
     async def disconnect_user(self, circle_id: int, user_id: int):
         """Close every live socket belonging to a user whose membership ended."""
-        members = self.connections.get(circle_id, {})
-        targets = [ws for ws, identity in tuple(members.items()) if identity[0] == user_id]
-        for ws in targets:
-            self.leave(circle_id, ws)
-            try:
-                await ws.close(code=1008, reason="Ya no perteneces a este círculo")
-            except Exception:
-                pass
+        async with self._join_lock:
+            members = self.connections.get(circle_id, {})
+            targets = [ws for ws, identity in tuple(members.items()) if identity[0] == user_id]
+            for ws in targets:
+                self._leave_unlocked(circle_id, ws)
+        await self._close_targets(targets, "Ya no perteneces a este círculo")
 
     async def disconnect_all_user(self, user_id: int):
         """Close every live socket owned by a user after global session revocation."""
@@ -161,38 +183,43 @@ class LiveHub:
 
     async def disconnect_session(self, user_id: int, session_id: int):
         """Close only sockets authenticated by the revoked refresh session."""
-        targets = [
-            (circle_id, ws)
-            for circle_id, members in tuple(self.connections.items())
-            for ws, identity in tuple(members.items())
-            if identity == (user_id, session_id)
-        ]
-        for circle_id, ws in targets:
-            self.leave(circle_id, ws)
-            try:
-                await ws.close(code=1008, reason="La sesión fue cerrada")
-            except Exception:
-                pass
+        async with self._join_lock:
+            targets = [
+                (circle_id, ws)
+                for circle_id, members in tuple(self.connections.items())
+                for ws, identity in tuple(members.items())
+                if identity == (user_id, session_id)
+            ]
+            for circle_id, ws in targets:
+                self._leave_unlocked(circle_id, ws)
+        await self._close_targets([ws for _, ws in targets], "La sesión fue cerrada")
 
     async def disconnect_circle(self, circle_id: int):
         """Close every live socket after its circle is permanently deleted."""
-        targets = tuple(self.connections.get(circle_id, {}))
-        for ws in targets:
-            self.leave(circle_id, ws)
-            try:
-                await ws.close(code=1008, reason="El círculo fue eliminado")
-            except Exception:
-                pass
+        async with self._join_lock:
+            targets = tuple(self.connections.get(circle_id, {}))
+            for ws in targets:
+                self._leave_unlocked(circle_id, ws)
+        await self._close_targets(targets, "El círculo fue eliminado")
 
     async def broadcast(self, circle_id: int, payload: dict):
-        dead = []
-        for ws in tuple(self.connections.get(circle_id, {})):
-            try:
-                await ws.send_json(payload)
-            except Exception:
-                dead.append(ws)
-        for ws in dead:
-            self.leave(circle_id, ws)
+        # Each socket has its own send lock: slow clients do not block unrelated
+        # circles, while revocation waits for only that socket's active send.
+        async with self._join_lock:
+            targets = tuple(self.connections.get(circle_id, {}))
+        for ws in targets:
+            send_lock = self._send_locks.setdefault(ws, asyncio.Lock())
+            async with send_lock:
+                async with self._join_lock:
+                    still_connected = ws in self.connections.get(circle_id, {})
+                if not still_connected:
+                    continue
+                try:
+                    await ws.send_json(payload)
+                except Exception:
+                    async with self._join_lock:
+                        self._leave_unlocked(circle_id, ws)
+                    self._send_locks.pop(ws, None)
 hub = LiveHub()
 # Serialize WebSocket registration against credential revocation per account.
 # Locks are retained only while an operation is using or waiting on them.
@@ -1462,4 +1489,4 @@ async def circle_socket(ws: WebSocket, circle_id: int, ticket: str):
             if message == "{\"type\":\"ping\"}":
                 await ws.send_json({"type": "pong"})
     except (WebSocketDisconnect, asyncio.TimeoutError):
-        hub.leave(circle_id, ws)
+        await hub.leave(circle_id, ws)
