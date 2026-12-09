@@ -1,3 +1,11 @@
+## Unreleased — auditoría de permisos y abuso de operaciones (2026-12-09)
+- Corregida la jerarquía de miembros: un administrador ya no puede expulsar a otro administrador; solo el propietario puede hacerlo. Se mantiene la prohibición de expulsar al propietario.
+- Añadido límite por IP a la creación de círculos y emisión de tickets WebSocket, reutilizando el limitador existente.
+- Añadido límite SOS de cinco eventos por minuto y cuenta, compartido entre el endpoint directo y las operaciones SOS recibidas por sincronización offline. Las operaciones de ubicación y rutas no consumen este cupo.
+- Pruebas de regresión para jerarquía owner/admin, rate limit de creación de círculos, rate limit SOS por usuario y ruta SOS offline.
+- Hallazgos residuales documentados: rate limiter y LiveHub son locales al proceso; producción sigue limitada a un worker/una instancia. Para escalar se requiere almacenamiento/limitador compartido y pub/sub. La IP real depende de proxy de confianza configurado correctamente; no se habilita confianza global de X-Forwarded-For.
+- CI de esta auditoría pendiente; no se declara cerrada hasta completar backend, PostgreSQL y Android CI.
+
 ## Unreleased — protección contra abuso de invitaciones (2026-12-09)
 - Aplicado el límite de intentos por IP a la creación de invitaciones y a los intentos de unirse mediante código.
 - Añadida prueba que verifica el bloqueo HTTP 429 tanto para creación repetida como para adivinación de códigos inválidos.

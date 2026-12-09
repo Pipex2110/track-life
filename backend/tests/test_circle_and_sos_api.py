@@ -835,3 +835,73 @@ def test_circle_owner_must_transfer_or_delete_circle_before_account_deletion(
     )
 
     assert response.status_code == 409
+
+
+def test_sos_creation_is_rate_limited_per_account(client, user_factory, circle_factory,
+                                                  membership_factory, auth_headers, monkeypatch):
+    from app.config import settings
+    from app.ratelimit import limiter
+
+    owner, member = user_factory(), user_factory()
+    circle = circle_factory(owner_id=owner.id)
+    membership_factory(circle_id=circle.id, user_id=owner.id, role="owner")
+    membership_factory(circle_id=circle.id, user_id=member.id, role="member")
+    monkeypatch.setattr(settings, "rate_limit_enabled", True)
+    monkeypatch.setattr(settings, "sos_rate_limit_per_minute", 1)
+    limiter.reset()
+
+    first = client.post("/sos", headers=auth_headers(member),
+                        json={"circle_id": circle.id, "message": "Ayuda"})
+    second = client.post("/sos", headers=auth_headers(member),
+                         json={"circle_id": circle.id, "message": "Otra alerta"})
+    other_user = client.post("/sos", headers=auth_headers(owner),
+                             json={"circle_id": circle.id, "message": "Ayuda independiente"})
+    assert first.status_code == 201
+    assert second.status_code == 429
+    assert other_user.status_code == 201
+
+
+def test_sync_sos_creation_uses_same_per_account_limit(client, user_factory, circle_factory,
+                                                       membership_factory, auth_headers, monkeypatch):
+    from app.config import settings
+    from app.ratelimit import limiter
+
+    user = user_factory()
+    circle = circle_factory(owner_id=user.id)
+    membership_factory(circle_id=circle.id, user_id=user.id, role="owner")
+    monkeypatch.setattr(settings, "rate_limit_enabled", True)
+    monkeypatch.setattr(settings, "sos_rate_limit_per_minute", 1)
+    limiter.reset()
+
+    response = client.post("/sync", headers=auth_headers(user), json={"operations": [
+        {"operation_id": "sos-operation-0001", "type": "sos",
+         "payload": {"circle_id": circle.id, "message": "SOS uno"}},
+        {"operation_id": "sos-operation-0002", "type": "sos",
+         "payload": {"circle_id": circle.id, "message": "SOS dos"}},
+    ]})
+    assert response.status_code == 200
+    assert len(response.json()["accepted"]) == 1
+    assert len(response.json()["rejected"]) == 1
+    assert response.json()["rejected"][0]["retryable"] is True
+
+
+def test_admin_cannot_remove_another_admin_but_owner_can(
+    client, user_factory, circle_factory, membership_factory, auth_headers
+):
+    owner, admin, another_admin = user_factory(), user_factory(), user_factory()
+    circle = circle_factory(owner_id=owner.id)
+    membership_factory(circle_id=circle.id, user_id=owner.id, role="owner")
+    membership_factory(circle_id=circle.id, user_id=admin.id, role="admin")
+    membership_factory(circle_id=circle.id, user_id=another_admin.id, role="admin")
+
+    denied = client.delete(
+        f"/circles/{circle.id}/members/{another_admin.id}",
+        headers=auth_headers(admin),
+    )
+    assert denied.status_code == 403
+
+    allowed = client.delete(
+        f"/circles/{circle.id}/members/{another_admin.id}",
+        headers=auth_headers(owner),
+    )
+    assert allowed.status_code == 204

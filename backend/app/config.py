@@ -22,6 +22,8 @@ class Settings(BaseSettings):
     # Límite de intentos por IP en /auth/register, /auth/login y /auth/refresh.
     rate_limit_enabled: bool = True
     auth_rate_limit_per_minute: int = 10
+    # SOS is limited per account across direct and offline-sync APIs.
+    sos_rate_limit_per_minute: int = Field(default=5, ge=1, le=30)
 
     # Correo transaccional (SMTP). Si no se configura, los flujos quedan deshabilitados
     # de forma segura y los endpoints responden sin filtrar códigos.

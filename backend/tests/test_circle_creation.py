@@ -49,3 +49,16 @@ def test_invite_creation_and_join_attempts_are_rate_limited(
     second_join = client.post("/circles/join/invalid-invitation-code", headers=headers)
     assert first_join.status_code == 404
     assert second_join.status_code == 429
+
+
+def test_circle_creation_is_rate_limited(client, user_factory, auth_headers, monkeypatch):
+    owner = user_factory()
+    headers = auth_headers(owner)
+    monkeypatch.setattr(settings, "rate_limit_enabled", True)
+    monkeypatch.setattr(settings, "auth_rate_limit_per_minute", 1)
+    limiter.reset()
+
+    first = client.post("/circles", headers=headers, json={"name": "Familia"})
+    second = client.post("/circles", headers=headers, json={"name": "Otro círculo"})
+    assert first.status_code == 201
+    assert second.status_code == 429

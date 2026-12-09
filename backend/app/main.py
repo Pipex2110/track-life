@@ -21,7 +21,7 @@ from . import models, schemas
 from .config import settings
 from .db import Base, engine, get_db, SessionLocal
 from .maintenance import purge_expired
-from .ratelimit import auth_rate_limit
+from .ratelimit import auth_rate_limit, enforce_sos_rate_limit
 from .notifications import send_auth_code_email, send_fcm
 
 VERSION = "0.32.19-dev"
@@ -559,7 +559,7 @@ def unregister_fcm_token(data: schemas.DeviceTokenIn, db: Session = Depends(get_
     db.commit()
     return
 
-@app.post("/circles", status_code=201)
+@app.post("/circles", status_code=201, dependencies=[Depends(auth_rate_limit)])
 def create_circle(data: schemas.CircleIn, db: Session=Depends(get_db), user: models.User=Depends(current_user)):
     circle=models.Circle(name=data.name.strip(),owner_id=user.id); db.add(circle); db.flush()
     db.add(models.Membership(circle_id=circle.id,user_id=user.id,role="owner",sharing_enabled=False)); db.commit(); db.refresh(circle)
@@ -618,6 +618,8 @@ async def remove_circle_member(circle_id: int, member_user_id: int, db: Session 
         raise HTTPException(403, "No tienes permisos para administrar miembros")
     if target.role == "owner":
         raise HTTPException(400, "Transfiere la propiedad antes de retirar al propietario")
+    if actor.role != "owner" and target.role == "admin":
+        raise HTTPException(403, "Solo el propietario puede retirar a otro administrador")
     db.delete(target)
     db.commit()
     # Revoke existing sockets as well as future REST/WebSocket access.
@@ -885,6 +887,7 @@ def _process_sos_notification_outbox(limit: int = 100) -> int:
 @app.post("/sos", status_code=201)
 async def send_sos(data:schemas.SosIn, db:Session=Depends(get_db), user:models.User=Depends(current_user)):
     if data.circle_id is not None: require_member(db,data.circle_id,user.id)
+    enforce_sos_rate_limit(user.id)
     event=models.SosEvent(user_id=user.id,**data.model_dump()); db.add(event); db.flush()
     recipient_count = _enqueue_sos_deliveries(db, event)
     db.commit(); db.refresh(event)
@@ -1215,6 +1218,11 @@ async def sync(data: schemas.SyncIn, db: Session = Depends(get_db), user: models
 
         elif op.type == "sos":
             try:
+                enforce_sos_rate_limit(user.id)
+            except HTTPException as exc:
+                rejected.append({"operation_id": op.operation_id, "reason": str(exc.detail), "retryable": True})
+                continue
+            try:
                 sos_data = schemas.SosSyncPayload.model_validate(op.payload)
                 if sos_data.circle_id is not None:
                     require_member(db, sos_data.circle_id, user.id)
@@ -1282,7 +1290,7 @@ def list_my_trip_route(client_trip_id: str, db: Session = Depends(get_db), user:
     } for p in points]
 
 
-@app.post("/ws/tickets")
+@app.post("/ws/tickets", dependencies=[Depends(auth_rate_limit)])
 def create_socket_ticket(circle_id: int, db: Session = Depends(get_db), user: models.User = Depends(current_user), session_id: int = Depends(current_session_id)):
     """Issue a short-lived, single-use ticket bound to the authenticated session."""
     require_member(db, circle_id, user.id)

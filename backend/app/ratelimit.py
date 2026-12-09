@@ -40,6 +40,18 @@ class RateLimiter:
 limiter = RateLimiter()
 
 
+def enforce_sos_rate_limit(user_id: int) -> None:
+    """Limit SOS creation per account across direct and offline-sync ingestion."""
+    if not settings.rate_limit_enabled:
+        return
+    if not limiter.allow(f"sos:user:{user_id}", settings.sos_rate_limit_per_minute):
+        raise HTTPException(
+            429,
+            "Demasiadas alertas SOS; espera un minuto antes de volver a intentarlo",
+            headers={"Retry-After": "60"},
+        )
+
+
 def auth_rate_limit(request: Request):
     if not settings.rate_limit_enabled:
         return
