@@ -211,3 +211,22 @@ def test_auth_code_request_invalidates_code_when_email_delivery_fails(
         user_id=user.id, purpose=purpose
     ).one()
     assert row.consumed_at is not None
+
+
+def test_password_change_is_rate_limited_after_failed_current_password(
+    client, user_factory, auth_headers, monkeypatch
+):
+    from app.config import settings
+    from app.ratelimit import limiter
+
+    user = user_factory()
+    headers = auth_headers(user)
+    monkeypatch.setattr(settings, "rate_limit_enabled", True)
+    monkeypatch.setattr(settings, "auth_rate_limit_per_minute", 1)
+    limiter.reset()
+
+    payload = {"current_password": "incorrecta", "new_password": "nueva-contrasena-segura"}
+    first = client.post("/users/me/password", headers=headers, json=payload)
+    second = client.post("/users/me/password", headers=headers, json=payload)
+    assert first.status_code == 400
+    assert second.status_code == 429

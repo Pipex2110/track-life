@@ -372,7 +372,7 @@ def google_sign_in(data: schemas.GoogleSignInIn, db: Session = Depends(get_db)):
     return token_pair(user.id, db)
 
 
-@app.post("/auth/google/link", status_code=200)
+@app.post("/auth/google/link", status_code=200, dependencies=[Depends(auth_rate_limit)])
 def link_google_identity(
     data: schemas.GoogleSignInIn,
     db: Session = Depends(get_db),
@@ -434,7 +434,7 @@ async def refresh(data: schemas.RefreshIn, db: Session = Depends(get_db)):
         await hub.disconnect_session(user_id, session_id)
         return token_pair(user.id, db)
 
-@app.post("/auth/logout", status_code=204)
+@app.post("/auth/logout", status_code=204, dependencies=[Depends(auth_rate_limit)])
 async def logout(data: schemas.RefreshIn, db: Session = Depends(get_db)):
     candidate = db.scalar(select(models.RefreshSession).where(
         models.RefreshSession.token_hash == refresh_hash(data.refresh_token)
@@ -466,7 +466,7 @@ def update_me(data: schemas.ProfileUpdateIn, db: Session = Depends(get_db), user
     db.commit()
     return {"id":user.id,"email":user.email,"display_name":user.display_name}
 
-@app.post("/users/me/password", status_code=204)
+@app.post("/users/me/password", status_code=204, dependencies=[Depends(auth_rate_limit)])
 async def change_password(data: schemas.PasswordChangeIn, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
     async with _user_session_lock(user.id):
         if not passwords.verify(data.current_password, user.password_hash):
@@ -1015,7 +1015,7 @@ def export_my_data(db: Session = Depends(get_db), user: models.User = Depends(cu
                         "created_at": e.created_at} for e in sos],
     }
 
-@app.post("/users/me/delete", status_code=204)
+@app.post("/users/me/delete", status_code=204, dependencies=[Depends(auth_rate_limit)])
 async def delete_my_account(data: schemas.PasswordConfirmIn, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
     """Elimina la cuenta y todos sus datos. Exige la contraseña y no ser propietario de círculos."""
     async with _user_session_lock(user.id):

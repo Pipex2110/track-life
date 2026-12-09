@@ -1,3 +1,8 @@
+## Unreleased — rate limiting de operaciones sensibles de cuenta (2026-12-09)
+- Aplicado el limitador existente a vinculación Google, cierre de sesión, cambio de contraseña y eliminación de cuenta.
+- Añadida prueba de regresión: intentos fallidos de contraseña actual quedan limitados y responden HTTP 429 al superar el umbral.
+- No se confía en encabezados de IP arbitrarios ni se configura forwarded-allow-ips global; el despliegue actual es una instancia y el proxy de confianza debe definirse al instalar la infraestructura real.
+
 ## Unreleased — cierre de carreras de revocación WebSocket (2026-12-09)
 - La expulsión de miembros, salida voluntaria y eliminación de cuenta ahora serializan la revocación con el mismo bloqueo por usuario que valida y registra conexiones WebSocket.
 - La eliminación de un círculo adquiere los bloqueos de todos sus miembros en orden estable, vuelve a validar la propiedad y cierra las conexiones antes de liberar los bloqueos.
