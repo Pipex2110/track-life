@@ -233,6 +233,48 @@ fun AccountAccessScreen(statusMessage: String? = null, repository: com.lifetrack
     }
 }
 
+@Composable
+fun GoogleIdentityLinkButton(onLink: suspend (String) -> Unit) {
+    val context = LocalContext.current
+    val manager = remember(context) { CredentialManager.create(context) }
+    val scope = rememberCoroutineScope()
+    var busy by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        OutlinedButton(
+            onClick = {
+                busy = true
+                scope.launch {
+                    try {
+                        val option = GetGoogleIdOption.Builder()
+                            .setServerClientId(BuildConfig.GOOGLE_WEB_CLIENT_ID)
+                            .setFilterByAuthorizedAccounts(false)
+                            .setAutoSelectEnabled(false)
+                            .build()
+                        val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
+                        val result = manager.getCredential(context, request)
+                        val credential = result.credential
+                        check(credential is CustomCredential && credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                            "Google no devolvió una credencial compatible."
+                        }
+                        onLink(GoogleIdTokenCredential.createFrom(credential.data).idToken)
+                        message = "Cuenta Google vinculada correctamente."
+                    } catch (error: Exception) {
+                        message = "No se pudo vincular Google: " + (error.message ?: "inténtalo de nuevo")
+                    } finally {
+                        busy = false
+                    }
+                }
+            },
+            enabled = !busy && BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank(),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(if (busy) "Vinculando Google…" else "Vincular cuenta Google")
+        }
+        message?.let { Text(it, color = if (it.startsWith("No se pudo")) Color(0xFFFF8A80) else Color(0xFF9BE7B0), style = MaterialTheme.typography.bodySmall) }
+    }
+}
+
 private enum class MascotMood(val drawable: Int, val description: String) {
     WELCOME(R.drawable.mascot_welcome, "Gato mirando al usuario"),
     CURIOUS(R.drawable.mascot_curious, "Gato mirando con curiosidad"),
