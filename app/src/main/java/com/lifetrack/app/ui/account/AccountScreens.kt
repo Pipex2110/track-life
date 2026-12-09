@@ -321,18 +321,28 @@ fun CircleAndSafetyPanel(repository: com.lifetrack.app.account.AccountRepository
     fun refreshCircles() {
         scope.launch {
             try {
-                circles = repository?.circles() ?: JSONArray()
-                if (selectedCircleId == null && circles.length() > 0) {
-                    selectedCircleId = circles.getJSONObject(0).getLong("id")
+                val refreshed = repository?.circles() ?: JSONArray()
+                circles = refreshed
+                val selected = selectedCircleId?.let { id ->
+                    (0 until refreshed.length()).mapNotNull { refreshed.optJSONObject(it) }
+                        .firstOrNull { it.optLong("id") == id }
+                } ?: refreshed.optJSONObject(0)
+                selectedCircleId = selected?.optLong("id")?.takeIf { it > 0L }
+                if (selected != null) {
+                    val id = selected.optLong("id")
+                    sharing = selected.optBoolean("sharing_enabled", false)
+                    currentRole = selected.optString("role")
+                    members = repository?.listMembers(id) ?: JSONArray()
+                    sosEvents = runCatching { repository?.listSos(id) ?: JSONArray() }.getOrDefault(JSONArray())
+                } else {
+                    sharing = false
+                    currentRole = null
+                    members = JSONArray()
+                    sosEvents = JSONArray()
                 }
-                selectedCircleId?.let { id ->
-                    val selected = (0 until circles.length()).mapNotNull { circles.optJSONObject(it) }.firstOrNull { it.optLong("id") == id }
-                    sharing = selected?.optBoolean("sharing_enabled", false) ?: false
-                    currentRole = selected?.optString("role")
-                    refreshMembers(id)
-                    try { sosEvents = repository?.listSos(id) ?: JSONArray() } catch (_: Exception) { sosEvents = JSONArray() }
-                }
-            } catch (e: Exception) { message = "Error: ${e.message ?: "No se pudieron cargar los círculos"}" }
+            } catch (e: Exception) {
+                message = "Error al cargar círculos: " + (e.message ?: "comprueba la conexión con Life Track")
+            }
         }
     }
     LaunchedEffect(repository) { if (repository != null) refreshCircles() }
