@@ -22,6 +22,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -405,7 +406,7 @@ fun CircleAndSafetyPanel(repository: com.lifetrack.app.account.AccountRepository
                             refreshCircles()
                         } catch (e: Exception) { message = "Error: ${e.message ?: "No se pudo crear"}" }
                     }
-                }, enabled=repository != null && circleName.trim().length >= 2, colors=ButtonDefaults.buttonColors(containerColor=Purple)) { Text("Crear círculo") }
+                }, enabled=repository != null && circleName.trim().length >= 2, colors=ButtonDefaults.buttonColors(containerColor=Purple)) { Text("＋ Crear mi círculo") }
                 OutlinedTextField(inviteCode, { inviteCode=it }, label={Text("Código de invitación")}, modifier=Modifier.fillMaxWidth(), singleLine=true)
                 OutlinedButton(onClick={
                     scope.launch {
@@ -414,7 +415,7 @@ fun CircleAndSafetyPanel(repository: com.lifetrack.app.account.AccountRepository
                             inviteCode = ""; message = "Te uniste al círculo."; refreshCircles()
                         } catch (e: Exception) { message = "Error: ${e.message ?: "No se pudo unir"}" }
                     }
-                }, enabled=repository != null && inviteCode.trim().length >= 8) { Text("Unirme con código") }
+                }, enabled=repository != null && inviteCode.trim().length >= 8) { Text("Unirme con invitación") }
                 if (circles.length() > 0) {
                     Text("Círculos disponibles", color=Color.White)
                     for (i in 0 until circles.length()) {
@@ -440,7 +441,7 @@ fun CircleAndSafetyPanel(repository: com.lifetrack.app.account.AccountRepository
                                 message = "Código de invitación: ${invite.optString("code")}"
                             } catch (e: Exception) { message = "Error: ${e.message ?: "No se pudo crear la invitación"}" }
                         }
-                    }) { Text("Generar invitación") }
+                    }) { Text("Crear código de invitación") }
                     if (selectedCircleId != null) {
                         Spacer(Modifier.height(4.dp))
                         Text("Miembros", color=Color.White, style=MaterialTheme.typography.titleSmall)
@@ -507,7 +508,7 @@ fun CircleAndSafetyPanel(repository: com.lifetrack.app.account.AccountRepository
             Column(Modifier.padding(16.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 Text("Emergencia SOS", color=Color.White, style=MaterialTheme.typography.titleMedium)
                 Text("La alerta se guarda en el servidor y se envía a los integrantes del círculo. Las notificaciones push dependen de que Firebase y los permisos del dispositivo estén configurados; confirma siempre la recepción por otro medio si es una emergencia.", color=Color.LightGray)
-                Button(onClick={sosConfirm=true}, enabled=selectedCircleId!=null && repository!=null, colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFB83242)), modifier=Modifier.fillMaxWidth()) { Text("SOS · Necesito ayuda") }
+                Button(onClick={sosConfirm=true}, enabled=selectedCircleId!=null && repository!=null, colors=ButtonDefaults.buttonColors(containerColor=Color(0xFF35151D)), modifier=Modifier.fillMaxWidth()) { Row(verticalAlignment=Alignment.CenterVertically, horizontalArrangement=Arrangement.spacedBy(8.dp)) { Icon(Icons.Default.Warning, "SOS", tint=Color(0xFFFF3B45)); Text("Enviar alerta SOS", color=Color.White) } }
             }
         }
         if (deleteCircleConfirm) AlertDialog(
