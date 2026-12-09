@@ -37,6 +37,9 @@ class Settings(BaseSettings):
     # FCM: ruta a service-account JSON montado como secreto en el servidor.
     firebase_service_account_path: str | None = None
 
+    # Google Sign-In: OAuth Web client ID used as the ID-token audience.
+    google_web_client_id: str | None = None
+
     # Local-only controls consumed by the explicit staging provider probe.
     # They are inert in the API and default to a disabled state.
     lifetrack_allow_real_provider_tests: str = "no"
