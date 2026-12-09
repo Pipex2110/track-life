@@ -11,7 +11,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.runtime.rememberInfiniteTransition
+import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -243,8 +243,6 @@ fun GoogleIdentityLinkButton(onLink: suspend (String) -> Unit) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
-    var circleBusy by rememberSaveable { mutableStateOf(false) }
-    var inviteBusy by rememberSaveable { mutableStateOf(false) }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         OutlinedButton(
             onClick = {
@@ -355,6 +353,8 @@ fun CircleAndSafetyPanel(repository: com.lifetrack.app.account.AccountRepository
     var sosConfirm by remember { mutableStateOf(false) }
     var deleteCircleConfirm by remember { mutableStateOf(false) }
     var message by remember { mutableStateOf<String?>(null) }
+    var circleBusy by rememberSaveable { mutableStateOf(false) }
+    var inviteBusy by rememberSaveable { mutableStateOf(false) }
     var sosEvents by remember { mutableStateOf(JSONArray()) }
     val scope = rememberCoroutineScope()
 
