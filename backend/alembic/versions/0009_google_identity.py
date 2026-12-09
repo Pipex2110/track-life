@@ -20,11 +20,9 @@ def upgrade():
         sa.Column("subject", sa.String(length=255), nullable=False),
         sa.Column("email", sa.String(length=320), nullable=False),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
-        sa.UniqueConstraint("user_id", name="uq_google_identity_user_id"),
-        sa.UniqueConstraint("subject", name="uq_google_identity_subject"),
     )
-    op.create_index("ix_google_identities_user_id", "google_identities", ["user_id"])
-    op.create_index("ix_google_identities_subject", "google_identities", ["subject"])
+    op.create_index("ix_google_identities_user_id", "google_identities", ["user_id"], unique=True)
+    op.create_index("ix_google_identities_subject", "google_identities", ["subject"], unique=True)
 
 
 def downgrade():
