@@ -77,6 +77,8 @@ bearer = HTTPBearer()
 class LiveHub:
     MAX_CONNECTIONS_PER_CIRCLE = 100
     MAX_CONNECTIONS_TOTAL = 500
+    # Bound network I/O so a stalled peer cannot hold a per-socket lock forever.
+    SOCKET_IO_TIMEOUT_SECONDS = 10.0
 
     def __init__(self):
         # Keep the authenticated user for each socket so access can be revoked
@@ -158,10 +160,15 @@ class LiveHub:
             send_lock = self._send_locks.setdefault(ws, asyncio.Lock())
             async with send_lock:
                 try:
-                    await ws.close(code=1008, reason=reason)
+                    await asyncio.wait_for(
+                        ws.close(code=1008, reason=reason),
+                        timeout=self.SOCKET_IO_TIMEOUT_SECONDS,
+                    )
                 except Exception:
+                    # Closing a broken peer must not block revocation indefinitely.
                     pass
-            self._send_locks.pop(ws, None)
+            if self._send_locks.get(ws) is send_lock:
+                self._send_locks.pop(ws, None)
 
     async def disconnect_user(self, circle_id: int, user_id: int):
         """Close every live socket belonging to a user whose membership ended."""
@@ -215,11 +222,24 @@ class LiveHub:
                 if not still_connected:
                     continue
                 try:
-                    await ws.send_json(payload)
+                    await asyncio.wait_for(
+                        ws.send_json(payload),
+                        timeout=self.SOCKET_IO_TIMEOUT_SECONDS,
+                    )
                 except Exception:
+                    # A failed or stalled peer is removed; revoke it without
+                    # allowing its network I/O to hold this lock indefinitely.
                     async with self._join_lock:
                         self._leave_unlocked(circle_id, ws)
-                    self._send_locks.pop(ws, None)
+                    try:
+                        await asyncio.wait_for(
+                            ws.close(code=1011, reason="Conexión inestable"),
+                            timeout=self.SOCKET_IO_TIMEOUT_SECONDS,
+                        )
+                    except Exception:
+                        pass
+            if self._send_locks.get(ws) is send_lock:
+                self._send_locks.pop(ws, None)
 hub = LiveHub()
 # Serialize WebSocket registration against credential revocation per account.
 # Locks are retained only while an operation is using or waiting on them.
