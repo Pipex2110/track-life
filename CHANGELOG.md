@@ -1,3 +1,10 @@
+## Unreleased — serialización de uniones y eliminación de círculos (2026-12-09)
+- La unión mediante invitación ahora bloquea primero la fila del círculo y después la invitación, con revalidación tras adquirir los bloqueos.
+- La eliminación bloquea la misma fila del círculo antes de tomar la lista de miembros; una unión concurrente termina antes de la eliminación o se rechaza si el círculo ya fue eliminado.
+- Se evita que una unión iniciada durante la eliminación quede fuera de la instantánea de miembros cuyos sockets deben revocarse.
+- Añadida prueba de concurrencia real PostgreSQL que mantiene el bloqueo de eliminación mientras una unión intenta continuar y verifica que no se recree la membresía.
+- Validación CI del HEAD actual pendiente; la prueba concurrente requiere PostgreSQL y se omite en SQLite local.
+
 ## Unreleased — panel inferior adaptable del mapa (2026-12-09)
 - El mapa abre con el panel familiar en modo compacto para conservar más superficie cartográfica.
 - Se incorporan alturas compacta/expandida con transición y gesto vertical en un tirador táctil ampliado.
