@@ -28,6 +28,13 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import kotlinx.coroutines.launch
 import com.lifetrack.app.account.userMessage
 import com.lifetrack.app.R
+import com.lifetrack.app.BuildConfig
+import androidx.compose.ui.platform.LocalContext
+import androidx.credentials.CredentialManager
+import androidx.credentials.GetCredentialRequest
+import androidx.credentials.CustomCredential
+import com.google.android.libraries.identity.googleid.GetGoogleIdOption
+import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import org.json.JSONArray
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -46,7 +53,7 @@ private val Orange = Color(0xFFFF8A35)
 private val Panel = Color(0xFF191520)
 
 @Composable
-fun AccountAccessScreen(statusMessage: String? = null, repository: com.lifetrack.app.account.AccountRepository? = null, onContinue: (String, String, String?, Boolean) -> Unit = { _, _, _, _ -> }) {
+fun AccountAccessScreen(statusMessage: String? = null, repository: com.lifetrack.app.account.AccountRepository? = null, onGoogleSignIn: suspend (String) -> Unit = {}, onContinue: (String, String, String?, Boolean) -> Unit = { _, _, _, _ -> }) {
     var email by rememberSaveable { mutableStateOf("") }
     // Passwords and one-time codes stay out of Android saved-instance-state snapshots.
     var password by remember { mutableStateOf("") }
@@ -59,6 +66,8 @@ fun AccountAccessScreen(statusMessage: String? = null, repository: com.lifetrack
     var flowMessage by rememberSaveable { mutableStateOf<String?>(null) }
     var flowBusy by rememberSaveable { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    val credentialManager = remember(context) { CredentialManager.create(context) }
 
     BoxWithConstraints(
         Modifier.fillMaxSize().background(Color(0xFF0D0B12)).imePadding(),
@@ -142,6 +151,38 @@ fun AccountAccessScreen(statusMessage: String? = null, repository: com.lifetrack
                         colors = ButtonDefaults.buttonColors(containerColor = Purple),
                         enabled = email.contains("@") && password.length >= 10 && (!register || name.isNotBlank())
                     ) { Text(if (register) "Crear mi cuenta" else "Iniciar sesión", fontWeight = FontWeight.Bold) }
+                    OutlinedButton(
+                        onClick = {
+                            if (BuildConfig.GOOGLE_WEB_CLIENT_ID.isBlank()) {
+                                flowMessage = "Falta configurar GOOGLE_WEB_CLIENT_ID en Gradle."
+                            } else {
+                                flowBusy = true
+                                scope.launch {
+                                    try {
+                                        val option = GetGoogleIdOption.Builder()
+                                            .setServerClientId(BuildConfig.GOOGLE_WEB_CLIENT_ID)
+                                            .setFilterByAuthorizedAccounts(false)
+                                            .setAutoSelectEnabled(false)
+                                            .build()
+                                        val request = GetCredentialRequest.Builder().addCredentialOption(option).build()
+                                        val result = credentialManager.getCredential(context, request)
+                                        val credential = result.credential
+                                        if (credential is CustomCredential && credential.type == GoogleIdTokenCredential.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
+                                            val googleCredential = GoogleIdTokenCredential.createFrom(credential.data)
+                                            onGoogleSignIn(googleCredential.idToken)
+                                        } else error("Google no devolvió una credencial compatible.")
+                                    } catch (error: Exception) {
+                                        flowMessage = "Error al iniciar sesión con Google: " + (error.message ?: "inténtalo de nuevo")
+                                    } finally { flowBusy = false }
+                                }
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth().height(50.dp),
+                        enabled = !flowBusy && BuildConfig.GOOGLE_WEB_CLIENT_ID.isNotBlank(),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White)
+                    ) { Text("Continuar con Google", fontWeight = FontWeight.SemiBold) }
+
                     if (!statusMessage.isNullOrBlank()) {
                         Text(statusMessage, color = if (statusMessage.startsWith("Error")) Color(0xFFFF8A80) else Color(0xFF9BE7B0), style = MaterialTheme.typography.bodySmall)
                     }
