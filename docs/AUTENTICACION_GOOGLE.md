@@ -37,3 +37,20 @@
 - Las cuentas existentes requieren vinculación explícita; no se realiza account-linking por coincidencia de email.
 - La configuración de producción requiere HTTPS y la migración Alembic `0009_google_identity`.
 - El flujo necesita pruebas de integración en servidor y dispositivos/emuladores antes de considerarse aprobado.
+
+
+## Registro con un correo ya utilizado y recuperación de cuenta
+
+- El endpoint `POST /auth/register` responde HTTP 409 cuando el correo ya está registrado.
+- Android traduce ese conflicto a un mensaje claro: **“Esta cuenta ya está creada. ¿Deseas recuperarla?”**.
+- La pantalla ofrece la acción **“Recuperar cuenta”**, que solicita el flujo existente de restablecimiento de contraseña para el mismo correo. No crea una segunda cuenta.
+- El restablecimiento conserva respuestas genéricas del servidor para no revelar si un correo existe en el flujo de recuperación.
+- La solicitud de recuperación solo puede entregar un código por correo si el servicio SMTP/transaccional está configurado y operativo. Mientras SMTP permanezca congelado o sin configurar, no debe afirmarse que el usuario recibirá el código.
+- El límite de autenticación HTTP 429 permanece activo; la interfaz muestra “Demasiados intentos. Vuelve a intentarlo más tarde.” sin exponer detalles técnicos.
+
+## Validación pendiente
+
+- Ejecutar `:app:compileDebugKotlin` y las pruebas unitarias Android después de estos cambios.
+- Probar el registro con un correo nuevo y con uno existente; comprobar que el segundo caso muestra el CTA de recuperación.
+- Probar solicitud y confirmación de recuperación únicamente cuando el correo transaccional del servidor esté habilitado.
+- Validar el flujo visual en emuladores/dispositivos Android compatibles. La ausencia temporal de emulador no impide compilar ni ejecutar pruebas automatizadas.
