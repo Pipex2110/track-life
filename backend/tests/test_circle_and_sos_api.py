@@ -947,3 +947,86 @@ def test_leaving_circle_holds_session_lock_until_websocket_revocation(
     response = client.delete(f"/circles/{circle.id}/leave", headers=auth_headers(member))
     assert response.status_code == 204
     assert lock_states == [True]
+
+
+def test_circle_deletion_serializes_with_inflight_invitation_join_postgresql(
+    db_session, user_factory, circle_factory, membership_factory, monkeypatch,
+):
+    """A join waiting on the circle row lock must not recreate membership after deletion."""
+    import asyncio
+    import threading
+    from concurrent.futures import ThreadPoolExecutor
+    from datetime import datetime, timedelta, timezone
+
+    import pytest
+    from fastapi import HTTPException
+    from sqlalchemy import event, select
+
+    from app import main
+    from app.db import SessionLocal, engine
+
+    if engine.dialect.name != "postgresql":
+        pytest.skip("La carrera join/delete requiere bloqueo de filas PostgreSQL")
+
+    owner, joining_user = user_factory(), user_factory()
+    circle = circle_factory(owner_id=owner.id)
+    membership_factory(circle_id=circle.id, user_id=owner.id, role="owner")
+    raw_code = "join-racing-with-circle-deletion"
+    invite = models.Invite(
+        circle_id=circle.id,
+        code=__import__("hashlib").sha256(raw_code.encode("utf-8")).hexdigest(),
+        expires_at=datetime.now(timezone.utc) + timedelta(days=1),
+        used=False,
+    )
+    db_session.add(invite)
+    db_session.commit()
+
+    # Hold the exact row lock that delete_circle owns while it removes the circle.
+    locked_circle = db_session.scalar(
+        select(models.Circle).where(models.Circle.id == circle.id).with_for_update()
+    )
+    assert locked_circle is not None
+
+    join_reached_circle_lock = threading.Event()
+    worker_thread_id = {"value": None}
+
+    def observe_join_lock(connection, cursor, statement, parameters, context, executemany):
+        if (
+            threading.get_ident() == worker_thread_id["value"]
+            and "FROM circles" in statement.lower()
+            and "FOR UPDATE" in statement.upper()
+        ):
+            join_reached_circle_lock.set()
+
+    event.listen(engine, "before_cursor_execute", observe_join_lock)
+    monkeypatch.setattr(main.hub, "broadcast", AsyncMock())
+    monkeypatch.setattr(main.hub, "disconnect_circle", AsyncMock())
+
+    def attempt_join():
+        worker_thread_id["value"] = threading.get_ident()
+        with SessionLocal() as session:
+            joining = session.get(models.User, joining_user.id)
+            try:
+                return ("joined", main.join_circle(raw_code, session, joining))
+            except HTTPException as error:
+                return ("rejected", error.status_code)
+
+    pool = ThreadPoolExecutor(max_workers=1)
+    future = pool.submit(attempt_join)
+    try:
+        assert join_reached_circle_lock.wait(timeout=10), (
+            "El intento de unión no llegó al bloqueo de la fila del círculo"
+        )
+        asyncio.run(main.delete_circle(circle.id, db_session, owner))
+        outcome = future.result(timeout=10)
+    finally:
+        if db_session.in_transaction():
+            db_session.rollback()
+        pool.shutdown(wait=True)
+        event.remove(engine, "before_cursor_execute", observe_join_lock)
+
+    assert outcome == ("rejected", 404)
+    db_session.expire_all()
+    assert db_session.get(models.Circle, circle.id) is None
+    assert db_session.query(models.Membership).filter_by(circle_id=circle.id).count() == 0
+    assert db_session.query(models.Invite).filter_by(circle_id=circle.id).count() == 0
