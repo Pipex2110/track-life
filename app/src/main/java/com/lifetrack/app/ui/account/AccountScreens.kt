@@ -137,10 +137,9 @@ fun AccountAccessScreen(statusMessage: String? = null, repository: com.lifetrack
                     )
                     OutlinedTextField(
                         value = password, onValueChange = { password = it }, label = { Text("Contraseña") },
-                        modifier = Modifier.fillMaxWidth(), singleLine = true,
+                        modifier = Modifier.fillMaxWidth().onFocusChanged { passwordFocused = it.isFocused }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         visualTransformation = if (reveal) VisualTransformation.None else PasswordVisualTransformation(),
-                        modifier = Modifier.fillMaxWidth().onFocusChanged { passwordFocused = it.isFocused },
                         trailingIcon = {
                             IconButton(onClick = { reveal = !reveal }) {
                                 Icon(if (reveal) Icons.Default.Visibility else Icons.Default.VisibilityOff, "Mostrar u ocultar contraseña")
