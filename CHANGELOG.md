@@ -1,3 +1,9 @@
+## Unreleased — reserva atómica de capacidad WebSocket (2026-12-09)
+- Corregida la carrera de capacidad en `LiveHub.join()`: cada handshake reserva su cupo antes del primer `await`, y las reservas pendientes cuentan contra los límites por círculo y global.
+- Si el handshake falla o se cancela, la reserva se libera; si se excede la capacidad, el socket se rechaza con código 1013.
+- Añadidas pruebas para competencia por el límite de un círculo, competencia por el límite global y liberación de reservas ante fallo de aceptación.
+- Validación automatizada de este cambio pendiente de CI; no se declara aprobada hasta completar el workflow.
+
 ## Unreleased — serialización de uniones y eliminación de círculos (2026-12-09)
 - La unión mediante invitación ahora bloquea primero la fila del círculo y después la invitación, con revalidación tras adquirir los bloqueos.
 - La eliminación bloquea la misma fila del círculo antes de tomar la lista de miembros; una unión concurrente termina antes de la eliminación o se rechaza si el círculo ya fue eliminado.
