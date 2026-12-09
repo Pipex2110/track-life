@@ -88,16 +88,23 @@ class CircleRealtimeClient(
                     _connection.value = "Conectando"
                     val ticket = account.createSocketTicket(circleId).getString("ticket")
                     if (stopped || !ownsCurrentSession()) break
+                    // Subscribe before loading the REST snapshot. Events received
+                    // during the request are merged by recorded_at.
+                    openSocket(account.circleWebSocketUrl(circleId, ticket))
+                    if (stopped || !ownsCurrentSession()) break
                     val initial = account.memberLocations(circleId)
                     if (stopped || !ownsCurrentSession()) break
                     val sos = account.listSos(circleId)
                     if (stopped || !ownsCurrentSession()) break
-                    _members.value = parseLocations(initial)
-                    _sos.value = parseSos(sos)
-                    openSocket(account.circleWebSocketUrl(circleId, ticket))
+                    _members.value = mergeLocations(_members.value, parseLocations(initial))
+                    _sos.value = mergeSos(_sos.value, parseSos(sos))
                     delayMs = 1_000L
                     awaitDisconnect()
                 } catch (e: Exception) {
+                    // A snapshot failure after socket open must not leak a detached socket.
+                    socket?.cancel()
+                    socket = null
+                    heartbeatJob?.cancel()
                     if (e is ApiException && (e.statusCode == 403 || e.statusCode == 404)) {
                         // Círculo eliminado (o miembro retirado) mientras estábamos desconectados: no tiene sentido reintentar.
                         markCircleGone()
@@ -198,6 +205,23 @@ class CircleRealtimeClient(
             })
             continuation.invokeOnCancellation { socket?.cancel() }
         }
+    }
+
+    private fun mergeLocations(current: List<FamilyLocation>, incoming: List<FamilyLocation>): List<FamilyLocation> {
+        val merged = current.associateBy { it.userId }.toMutableMap()
+        for (candidate in incoming) {
+            val existing = merged[candidate.userId]
+            if (existing == null || candidate.recordedAt.orEmpty() >= existing.recordedAt.orEmpty()) {
+                merged[candidate.userId] = candidate
+            }
+        }
+        return merged.values.sortedBy { it.displayName.lowercase() }
+    }
+
+    private fun mergeSos(current: List<FamilySos>, incoming: List<FamilySos>): List<FamilySos> {
+        val merged = current.associateBy { it.id }.toMutableMap()
+        incoming.forEach { candidate -> merged.putIfAbsent(candidate.id, candidate) }
+        return merged.values.sortedBy { it.createdAt.orEmpty() }
     }
 
     private fun markCircleGone() {

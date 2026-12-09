@@ -1,3 +1,15 @@
+## Unreleased — resiliencia de ubicación en tiempo real (2026-12-09)
+
+- LiveHub realiza difusión y cierre de sockets en paralelo, manteniendo serialización por conexión y timeout individual. Un peer lento ya no multiplica la espera por el número de miembros.
+- Los bloqueos de envío por socket usan conteo de tareas para evitar carreras de limpieza que creen locks simultáneos para una misma conexión.
+- Los pong del heartbeat pasan por el mismo bloqueo y timeout que los eventos de difusión.
+- La sincronización offline notifica una sola vez la ubicación más reciente y solo si tiene menos de 10 minutos; los puntos históricos no hacen retroceder marcadores.
+- La publicación directa evita difundir una ubicación anterior a la última ya almacenada.
+- Android abre primero el WebSocket y después carga el snapshot REST; combina ambos por fecha para evitar que la respuesta REST sobrescriba un evento más nuevo. Si falla el snapshot, cancela el socket antes de reintentar.
+- Se rechazan fechas GPS más de cinco minutos en el futuro, tolerando pequeñas diferencias de reloj.
+- Añadidas pruebas backend para difusión concurrente, revocación concurrente y fechas GPS futuras.
+- Pendiente: CI del nuevo commit y validación de reconexión/ubicación entre emuladores Android 10/14/16. No se ha probado red real ni despliegue multiinstancia.
+
 ## Unreleased — incorporación de Caddy como proxy inverso (2026-12-09)
 
 - Elegido Caddy como proxy inverso para el primer despliegue de Life Track.

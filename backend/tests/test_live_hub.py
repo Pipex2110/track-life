@@ -210,3 +210,56 @@ def test_live_hub_bounds_stalled_close_during_revocation():
         assert ws not in hub._send_locks
 
     asyncio.run(scenario())
+
+
+class SlowTimedWebSocket(BlockingSendWebSocket):
+    async def send_json(self, payload):
+        self.send_started.set()
+        await asyncio.Event().wait()
+
+
+class FastWebSocket(BlockingSendWebSocket):
+    async def send_json(self, payload):
+        self.sent.append(payload)
+
+
+def test_live_hub_broadcast_fans_out_without_waiting_for_slow_peer_timeout():
+    async def scenario():
+        hub = LiveHub()
+        hub.SOCKET_IO_TIMEOUT_SECONDS = 0.08
+        slow, fast = SlowTimedWebSocket(), FastWebSocket()
+        assert await hub.join(10, slow, 7, 11)
+        assert await hub.join(10, fast, 8, 12)
+
+        started = asyncio.get_running_loop().time()
+        await asyncio.wait_for(hub.broadcast(10, {"type": "location"}), timeout=0.3)
+        elapsed = asyncio.get_running_loop().time() - started
+
+        assert fast.sent == [{"type": "location"}]
+        assert slow not in hub.connections.get(10, {})
+        assert fast in hub.connections.get(10, {})
+        assert elapsed < 0.3
+        assert slow not in hub._send_locks
+        assert fast in hub._send_locks
+
+    asyncio.run(scenario())
+
+
+def test_live_hub_closes_multiple_stalled_sockets_concurrently():
+    async def scenario():
+        hub = LiveHub()
+        hub.SOCKET_IO_TIMEOUT_SECONDS = 0.08
+        sockets = [BlockingCloseWebSocket() for _ in range(8)]
+        for index, ws in enumerate(sockets):
+            assert await hub.join(10, ws, 7 + index, 100 + index)
+
+        started = asyncio.get_running_loop().time()
+        await asyncio.wait_for(hub.disconnect_circle(10), timeout=0.3)
+        elapsed = asyncio.get_running_loop().time() - started
+
+        assert all(ws.close_started.is_set() for ws in sockets)
+        assert hub.connection_count == 0
+        assert all(ws not in hub._send_locks for ws in sockets)
+        assert elapsed < 0.3
+
+    asyncio.run(scenario())
