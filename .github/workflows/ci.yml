@@ -3,13 +3,13 @@ on:
   push:
     branches: [develop, main]
   pull_request:
-    branches: [develop, main]
+    branches: [develop, main, work/maplibre-migration]
   workflow_dispatch:
 permissions:
   contents: read
-# Validate PR heads and protected integration branches without running duplicate
-# push + pull_request workflows for every feature-branch commit. Completed runs
-# remain available as evidence; superseded in-flight runs are cancelled.
+# Validate PR heads targeting the active integration bases and protected branches.
+# Push validation remains limited to protected branches to avoid duplicate runs.
+# Completed runs remain available as evidence; superseded in-flight runs are cancelled.
 concurrency:
   group: lifetrack-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref_name }}
   cancel-in-progress: true
@@ -47,8 +47,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Validate Gradle retry helper syntax
-        run: bash -n .github/scripts/gradle-with-network-retry.sh
+      - name: Validate Gradle helper script syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n .github/scripts/gradle-with-network-retry.sh
           bash -n .github/scripts/wait-for-android-emulator.sh
       - uses: actions/setup-java@v4
         with:
