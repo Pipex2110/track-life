@@ -205,7 +205,43 @@ fun AccountAccessScreen(statusMessage: String? = null, repository: com.lifetrack
                     ) { Text("Continuar con Google", fontWeight = FontWeight.SemiBold) }
 
                     if (!statusMessage.isNullOrBlank()) {
-                        Text(statusMessage, color = if (statusMessage.startsWith("Error")) Color(0xFFFF8A80) else Color(0xFF9BE7B0), style = MaterialTheme.typography.bodySmall)
+                        val isAccountConflict = statusMessage.contains("Esta cuenta ya está creada", ignoreCase = true)
+                        val isRateLimit = statusMessage.contains("Demasiados intentos", ignoreCase = true)
+                        Text(
+                            statusMessage,
+                            color = when {
+                                isAccountConflict -> Color(0xFFFFD180)
+                                isRateLimit || statusMessage.startsWith("Error") -> Color(0xFFFF8A80)
+                                else -> Color(0xFF9BE7B0)
+                            },
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        if (isAccountConflict) {
+                            TextButton(
+                                onClick = {
+                                    if (email.contains("@") && repository != null) {
+                                        authFlow = "reset"
+                                        flowBusy = true
+                                        scope.launch {
+                                            try {
+                                                repository.requestPasswordReset(email.trim())
+                                                flowMessage = "Solicitud enviada. Si el correo del servidor está habilitado, recibirás un código para recuperar la cuenta."
+                                            } catch (error: Exception) {
+                                                flowMessage = error.userMessage("No se pudo solicitar la recuperación")
+                                            } finally {
+                                                flowBusy = false
+                                            }
+                                        }
+                                    } else {
+                                        flowMessage = "Revisa el correo electrónico para recuperar la cuenta."
+                                    }
+                                },
+                                enabled = !flowBusy,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Recuperar cuenta", color = Orange, fontWeight = FontWeight.Bold)
+                            }
+                        }
                     }
                     TextButton(onClick = { register = !register; authFlow = "none"; flowMessage = null }, modifier = Modifier.fillMaxWidth()) {
                         Text(if (register) "Ya tengo cuenta · Iniciar sesión" else "¿No tienes cuenta? Crear una", color = Orange)
@@ -221,7 +257,7 @@ fun AccountAccessScreen(statusMessage: String? = null, repository: com.lifetrack
                             TextButton(onClick = {
                                 if (email.contains("@") && repository != null) {
                                     authFlow = "reset"; flowBusy = true
-                                    scope.launch { try { repository.requestPasswordReset(email.trim()); flowMessage = "Si la cuenta existe, recibirás instrucciones por correo." } catch (e: Exception) { flowMessage = "Error: ${e.message ?: "No se pudo solicitar el código"}" }; flowBusy = false }
+                                    scope.launch { try { repository.requestPasswordReset(email.trim()); flowMessage = "Si la cuenta existe, recibirás instrucciones por correo." } catch (e: Exception) { flowMessage = e.userMessage("No se pudo solicitar el código") }; flowBusy = false }
                                 } else flowMessage = "Introduce tu correo para recuperar la contraseña."
                             }, enabled = !flowBusy) { Text("¿Olvidaste tu contraseña?", color = Orange, style = MaterialTheme.typography.labelMedium) }
                         }
