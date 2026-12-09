@@ -518,165 +518,261 @@ private fun MapHome(
         LifeTrackMapView(
             modifier = Modifier.fillMaxSize(),
             center = mapLocation,
-            zoom = 15.0,
+            zoom = 13.0,
             markers = mapMarkers,
             routes = mapRoutes
         )
 
-        // La pantalla prioriza el mapa: encabezado compacto, estado familiar discreto
-        // y una única tarjeta inferior con el resumen de la ubicación propia.
+        // Controles flotantes superiores: el mapa permanece visible como superficie principal.
+        Row(
+            Modifier.align(Alignment.TopStart).padding(start = 16.dp, top = 14.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Surface(
+                onClick = { loadCircles() },
+                shape = CircleShape,
+                color = Color.White,
+                shadowElevation = 7.dp
+            ) {
+                Icon(
+                    Icons.Default.Settings,
+                    contentDescription = "Actualizar círculos",
+                    tint = Color(0xFF28232E),
+                    modifier = Modifier.padding(13.dp).size(23.dp)
+                )
+            }
+        }
+
         Column(
-            Modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 12.dp),
+            Modifier.align(Alignment.TopEnd).padding(end = 16.dp, top = 14.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
+            Surface(
+                onClick = { loadCircles() },
+                shape = CircleShape,
+                color = Color.White,
+                shadowElevation = 7.dp
             ) {
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(
-                        "Life Track",
-                        color = Color.White,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            Modifier.size(7.dp).clip(CircleShape)
-                                .background(if (tracking) LifeTrackColors.Success else LifeTrackColors.TextMuted)
-                        )
-                        Spacer(Modifier.width(6.dp))
-                        Text(
-                            if (tracking) "Seguimiento activo" else "Seguimiento detenido",
-                            color = LifeTrackColors.TextSecondary,
-                            style = MaterialTheme.typography.labelMedium
-                        )
-                    }
-                }
-                IconButton(onClick = { loadCircles() }) {
-                    Icon(Icons.Default.Refresh, contentDescription = "Actualizar círculos", tint = Color.White)
+                Icon(
+                    Icons.Default.Refresh,
+                    contentDescription = "Actualizar mapa y círculos",
+                    tint = Color(0xFF28232E),
+                    modifier = Modifier.padding(13.dp).size(23.dp)
+                )
+            }
+            Surface(
+                shape = CircleShape,
+                color = Color.White,
+                shadowElevation = 7.dp
+            ) {
+                Icon(
+                    Icons.Default.Map,
+                    contentDescription = "Mapa",
+                    tint = Color(0xFF28232E),
+                    modifier = Modifier.padding(13.dp).size(23.dp)
+                )
+            }
+        }
+
+        // Acciones de SOS y círculos flotan justo encima del panel, como en la referencia.
+        Row(
+            Modifier.align(Alignment.BottomStart).padding(start = 16.dp, bottom = 294.dp),
+            horizontalArrangement = Arrangement.spacedBy(9.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(
+                onClick = { /* La configuración SOS se gestiona desde Seguridad/Perfil. */ },
+                shape = RoundedCornerShape(28.dp),
+                color = Color.White,
+                shadowElevation = 6.dp
+            ) {
+                Row(
+                    Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                ) {
+                    Icon(Icons.Default.LocationOn, null, tint = Color(0xFF211B29), modifier = Modifier.size(19.dp))
+                    Text("Configurar SOS", color = Color(0xFF211B29), fontWeight = FontWeight.Bold)
                 }
             }
+        }
 
-            Card(
-                colors = CardDefaults.cardColors(containerColor = Color(0xE8171420)),
-                shape = RoundedCornerShape(16.dp)
+        // Panel inferior superpuesto al mapa: lista de miembros y estados en lugar
+        // de tarjetas independientes dispersas por toda la pantalla.
+        Card(
+            Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+            shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFFFAF9FC)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 10.dp)
+        ) {
+            Column(
+                Modifier.fillMaxWidth()
+                    .heightIn(min = 250.dp, max = 430.dp)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 10.dp),
-                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                Box(
+                    Modifier.align(Alignment.CenterHorizontally)
+                        .width(42.dp).height(5.dp).clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFFD5D0DA))
+                )
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("Familia", color = Color.White, fontWeight = FontWeight.SemiBold)
-                        Spacer(Modifier.weight(1f))
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                        Text(
+                            "Mis círculos",
+                            color = Color(0xFF17131D),
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Black
+                        )
                         Text(
                             when {
-                                selectedCircleId == null -> "Sin círculo"
-                                familyConnection == "En línea" -> "● En línea"
+                                selectedCircleId == null -> "Selecciona o crea un círculo"
+                                familyConnection == "En línea" -> "Círculo conectado"
                                 familyConnection == "Conectando" -> "Conectando…"
-                                else -> familyConnection
+                                else -> "Estado: $familyConnection"
                             },
-                            color = if (familyConnection == "En línea") LifeTrackColors.Success else LifeTrackColors.TextSecondary,
-                            style = MaterialTheme.typography.labelMedium
+                            color = Color(0xFF77717F),
+                            style = MaterialTheme.typography.bodySmall
                         )
                     }
-                    if (circles.isNotEmpty()) {
-                        Row(
-                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            circles.take(5).forEach { circle ->
-                                FilterChip(
-                                    selected = selectedCircleId == circle.id,
-                                    onClick = { selectedCircleId = circle.id },
-                                    label = { Text(circle.name, maxLines = 1) }
-                                )
-                            }
-                        }
-                        Text(
-                            "${familyMembers.size} ubicaciones compartidas",
-                            color = LifeTrackColors.TextSecondary,
-                            style = MaterialTheme.typography.labelSmall
-                        )
-                    } else {
-                        Text(
-                            if (circleLoading) "Cargando círculos…" else "Inicia sesión para crear o unirte a un círculo.",
-                            color = LifeTrackColors.TextSecondary,
-                            style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1
-                        )
-                    }
-                    circleError?.let {
-                        Text(
-                            it,
-                            color = LifeTrackColors.Danger,
-                            style = MaterialTheme.typography.labelSmall,
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
-
-            Spacer(Modifier.weight(1f))
-
-            familySos.firstOrNull { it.status == "active" }?.let { sos ->
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = Color(0xEE5B1722)),
-                    shape = RoundedCornerShape(16.dp)
-                ) {
-                    Column(
-                        Modifier.fillMaxWidth().padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    Surface(
+                        onClick = { loadCircles() },
+                        shape = CircleShape,
+                        color = Color(0xFFF0EAF7)
                     ) {
-                        Text("🚨 SOS activo", color = Color.White, fontWeight = FontWeight.Bold)
-                        Text("${sos.displayName}: ${sos.message}", color = Color.White, maxLines = 2)
+                        Icon(
+                            Icons.Default.Refresh,
+                            contentDescription = "Actualizar círculos",
+                            tint = Color(0xFF7A35B5),
+                            modifier = Modifier.padding(10.dp).size(21.dp)
+                        )
                     }
                 }
-            }
 
-            Card(
-                colors = CardDefaults.cardColors(containerColor = Color(0xF2171420)),
-                shape = RoundedCornerShape(20.dp)
-            ) {
-                Column(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 13.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
+                if (circles.isNotEmpty()) {
                     Row(
-                        Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically
+                        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Box(
-                            Modifier.size(10.dp).clip(CircleShape)
-                                .background(if (latest == null) LifeTrackColors.TextMuted else purple)
-                        )
-                        Spacer(Modifier.width(9.dp))
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text("Mi ubicación", color = Color.White, fontWeight = FontWeight.SemiBold)
-                            Text(
-                                latest?.let {
-                                    "Actualizada ${formatTime(it.timestamp)} · precisión ±${it.accuracyMeters.toInt()} m"
-                                } ?: "Esperando ubicación GPS",
-                                color = LifeTrackColors.TextSecondary,
-                                style = MaterialTheme.typography.bodySmall,
-                                maxLines = 1
+                        circles.forEach { circle ->
+                            FilterChip(
+                                selected = selectedCircleId == circle.id,
+                                onClick = { selectedCircleId = circle.id },
+                                label = { Text(circle.name, maxLines = 1) }
                             )
                         }
-                        Text(
-                            if (activity == "En vehículo") "🚗 En vehículo" else "🚶 A pie",
-                            color = if (activity == "En vehículo") purple else orange,
-                            fontWeight = FontWeight.Bold,
-                            style = MaterialTheme.typography.labelMedium
-                        )
                     }
-                    androidx.compose.material3.HorizontalDivider(color = LifeTrackColors.Outline)
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                } else {
+                    Text(
+                        if (circleLoading) "Cargando círculos…" else "Inicia sesión y crea o únete a un círculo para ver a tu familia.",
+                        color = Color(0xFF77717F),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+
+                circleError?.let {
+                    Text(it, color = Color(0xFFB3261E), style = MaterialTheme.typography.labelSmall)
+                }
+
+                if (familySos.any { it.status == "active" }) {
+                    familySos.filter { it.status == "active" }.forEach { sos ->
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = Color(0xFFFFE8E8)),
+                            shape = RoundedCornerShape(16.dp)
+                        ) {
+                            Column(Modifier.fillMaxWidth().padding(13.dp)) {
+                                Text("🚨 SOS ACTIVO", color = Color(0xFF9D1C28), fontWeight = FontWeight.Black)
+                                Text("${sos.displayName}: ${sos.message}", color = Color(0xFF5B2028))
+                            }
+                        }
+                    }
+                }
+
+                if (familyMembers.isNotEmpty()) {
+                    familyMembers.forEach { member ->
+                        val stale = isFamilyLocationStale(member.recordedAt)
+                        Card(
+                            colors = CardDefaults.cardColors(containerColor = Color.White),
+                            shape = RoundedCornerShape(22.dp),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().padding(13.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    Modifier.size(62.dp).clip(RoundedCornerShape(18.dp))
+                                        .background(Color(0xFFFF9500)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        member.displayName.take(1).uppercase(),
+                                        color = Color.White,
+                                        style = MaterialTheme.typography.headlineMedium,
+                                        fontWeight = FontWeight.Black
+                                    )
+                                }
+                                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                    Text(member.displayName, color = Color(0xFF17131D), fontWeight = FontWeight.Bold)
+                                    Text(
+                                        if (stale) "Última ubicación desactualizada" else "Ubicación actualizada",
+                                        color = Color(0xFF77717F),
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                    Text(
+                                        member.recordedAt?.let { "Desde ${formatTime(Instant.parse(it).toEpochMilli())}" } ?: "Hora no disponible",
+                                        color = Color(0xFF77717F),
+                                        style = MaterialTheme.typography.bodySmall
+                                    )
+                                }
+                                member.batteryPct?.let { battery ->
+                                    Surface(shape = RoundedCornerShape(18.dp), color = Color(0xFFF1EEF4)) {
+                                        Text("🔋${battery}%", color = Color(0xFF332B3C), modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp), style = MaterialTheme.typography.labelMedium)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = Color(0xFFF0EDF2)),
+                        shape = RoundedCornerShape(20.dp)
                     ) {
-                        MiniStat("Viajes", completedTrips.toString())
-                        MiniStat("Distancia", formatDistance(totalDistance))
-                        MiniStat("Estado", if (tracking) "Activo" else "Pausado")
+                        Column(
+                            Modifier.fillMaxWidth().padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            Text("Tu familia aparecerá aquí", color = Color(0xFF28232E), fontWeight = FontWeight.Bold)
+                            Text(
+                                "Cuando los integrantes compartan su ubicación, verás aquí su estado, batería y última actualización.",
+                                color = Color(0xFF77717F),
+                                style = MaterialTheme.typography.bodySmall
+                            )
+                        }
+                    }
+                }
+
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFFF0EDF2)),
+                    shape = RoundedCornerShape(18.dp)
+                ) {
+                    Column(Modifier.fillMaxWidth().padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Mi ubicación", color = Color(0xFF28232E), fontWeight = FontWeight.Bold)
+                        Text(
+                            latest?.let { "Actualizada ${formatTime(it.timestamp)} · precisión ±${it.accuracyMeters.toInt()} m" } ?: "Esperando ubicación GPS",
+                            color = Color(0xFF77717F),
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Column { Text("Viajes", color = Color(0xFF77717F)); Text(completedTrips.toString(), color = Color(0xFF17131D), fontWeight = FontWeight.Bold) }
+                            Column { Text("Distancia", color = Color(0xFF77717F)); Text(formatDistance(totalDistance), color = Color(0xFF17131D), fontWeight = FontWeight.Bold) }
+                            Column { Text("Seguimiento", color = Color(0xFF77717F)); Text(if (tracking) "Activo" else "Pausado", color = Color(0xFF17131D), fontWeight = FontWeight.Bold) }
+                        }
                     }
                 }
             }
