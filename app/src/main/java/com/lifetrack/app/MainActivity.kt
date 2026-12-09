@@ -110,6 +110,7 @@ import com.lifetrack.app.sync.SyncScheduler
 import com.lifetrack.app.account.AccountRepository
 import com.lifetrack.app.account.AccessTokenClaims
 import com.lifetrack.app.account.SessionStore
+import com.lifetrack.app.account.userMessage
 import com.lifetrack.app.account.CircleRealtimeClient
 import com.lifetrack.app.ui.account.AccountAccessScreen
 import com.lifetrack.app.ui.account.GoogleIdentityLinkButton
@@ -1094,7 +1095,7 @@ private fun speedColor(mps: Double): Color {
                         section = "profile"
                         onSessionChanged()
                     } catch (error: Exception) {
-                        authMessage = "Error: " + (error.message ?: "No se pudo iniciar sesión con Google")
+                        authMessage = error.userMessage("No se pudo iniciar sesión con Google")
                         throw error
                     }
                 }
@@ -1111,7 +1112,7 @@ private fun speedColor(mps: Double): Color {
                         section = "profile"
                         onSessionChanged()
                     } catch (error: Exception) {
-                        authMessage = "Error: ${error.message ?: "No se pudo conectar con el servidor"}"
+                        authMessage = error.userMessage("No se pudo conectar con el servidor")
                     }
                 }
             }
