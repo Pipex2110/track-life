@@ -144,18 +144,51 @@ def test_delete_account_removes_personal_data(db_session, user_factory, circle_f
     )
     db_session.add(trip)
     db_session.flush()
+    member_sos = models.SosEvent(
+        user_id=member.id, circle_id=circle.id, latitude=9.9, longitude=-84.0,
+        message="Eliminar con la cuenta",
+    )
+    owner_sos = models.SosEvent(
+        user_id=owner.id, circle_id=circle.id, latitude=10.0, longitude=-84.1,
+        message="Alerta de otro integrante",
+    )
     db_session.add_all([
         models.TripRoutePoint(
             user_id=member.id, client_trip_id=trip.client_trip_id, point_id="delete-point",
             sequence=0, recorded_at_ms=trip.start_time_ms, latitude=9.9, longitude=-84.0,
         ),
-        models.SosEvent(
-            user_id=member.id, circle_id=circle.id, latitude=9.9, longitude=-84.0,
-            message="Eliminar con la cuenta",
-        ),
+        member_sos,
+        owner_sos,
         models.SyncOperation(
             user_id=member.id, operation_id="delete-sync-operation",
             operation_type="route_points",
+        ),
+    ])
+    session = models.RefreshSession(
+        user_id=member.id, token_hash="d" * 64,
+        expires_at=datetime.now(timezone.utc) + timedelta(days=30),
+    )
+    db_session.add(session)
+    db_session.flush()
+    db_session.add_all([
+        models.DeviceToken(user_id=member.id, token="device-token-to-delete"),
+        models.AuthCode(
+            user_id=member.id, purpose="reset_password", code_hash="e" * 64,
+            expires_at=datetime.now(timezone.utc) + timedelta(minutes=10),
+        ),
+        models.SocketTicket(
+            user_id=member.id, session_id=session.id, circle_id=circle.id,
+            ticket_hash="f" * 64,
+            expires_at=datetime.now(timezone.utc) + timedelta(minutes=5),
+        ),
+        # Alerta propia: su entrega debe desaparecer junto con el evento.
+        models.SosNotificationDelivery(
+            event_id=member_sos.id, recipient_user_id=owner.id,
+        ),
+        # Alerta ajena: se conserva el evento, pero se elimina la entrega
+        # vinculada al usuario que está cerrando su cuenta.
+        models.SosNotificationDelivery(
+            event_id=owner_sos.id, recipient_user_id=member.id,
         ),
     ])
     db_session.commit()
@@ -173,6 +206,17 @@ def test_delete_account_removes_personal_data(db_session, user_factory, circle_f
     assert db_session.query(models.TripSummary).filter_by(user_id=member.id).count() == 0
     assert db_session.query(models.TripRoutePoint).filter_by(user_id=member.id).count() == 0
     assert db_session.query(models.SosEvent).filter_by(user_id=member.id).count() == 0
+    assert db_session.query(models.SosEvent).filter_by(id=owner_sos.id).count() == 1
+    assert db_session.query(models.SosNotificationDelivery).filter_by(
+        event_id=owner_sos.id, recipient_user_id=member.id
+    ).count() == 0
+    assert db_session.query(models.SosNotificationDelivery).filter_by(
+        event_id=member_sos.id
+    ).count() == 0
+    assert db_session.query(models.RefreshSession).filter_by(user_id=member.id).count() == 0
+    assert db_session.query(models.DeviceToken).filter_by(user_id=member.id).count() == 0
+    assert db_session.query(models.AuthCode).filter_by(user_id=member.id).count() == 0
+    assert db_session.query(models.SocketTicket).filter_by(user_id=member.id).count() == 0
     assert db_session.query(models.SyncOperation).filter_by(user_id=member.id).count() == 0
 
 
