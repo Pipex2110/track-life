@@ -66,12 +66,23 @@ class Settings(BaseSettings):
         if any(part.strip() == "*" for part in proxy_parts):
             raise ValueError("TRUSTED_PROXY_IPS debe declarar IPs/CIDR explícitas; no se permite *")
         try:
-            for part in proxy_parts:
+            proxy_networks = [
                 ipaddress.ip_network(part.strip(), strict=False)
+                for part in proxy_parts
+            ]
         except ValueError as exc:
             raise ValueError("TRUSTED_PROXY_IPS contiene una IP/CIDR no válida") from exc
 
         if self.environment.lower() == "production":
+            # This deployment has one fixed-address Caddy edge. Trust exact
+            # proxy hosts only; trusting a whole Docker subnet lets any peer
+            # on that subnet forge X-Forwarded-For.
+            if any(network.prefixlen != network.max_prefixlen for network in proxy_networks):
+                raise ValueError(
+                    "En producción TRUSTED_PROXY_IPS debe contener IPs exactas (/32 o /128), no subredes"
+                )
+            if not self.rate_limit_enabled:
+                raise ValueError("En producción RATE_LIMIT_ENABLED debe permanecer habilitado")
             if self.jwt_secret == DEFAULT_JWT_SECRET or len(self.jwt_secret) < 32:
                 raise ValueError(
                     "En producción JWT_SECRET debe ser propio y tener al menos 32 caracteres"

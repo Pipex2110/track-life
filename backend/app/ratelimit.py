@@ -88,3 +88,10 @@ def auth_rate_limit(request: Request):
     ip = request.client.host if request.client else "desconocido"
     if not limiter.allow(f"auth:{ip}", settings.auth_rate_limit_per_minute):
         raise HTTPException(429, "Demasiados intentos; espera un minuto", headers={"Retry-After": "60"})
+
+
+def allow_websocket_handshake(client_ip: str) -> bool:
+    """Bound unauthenticated WebSocket handshakes before touching the database."""
+    if not settings.rate_limit_enabled:
+        return True
+    return limiter.allow(f"websocket:{client_ip}", limit=30, window_seconds=60.0)

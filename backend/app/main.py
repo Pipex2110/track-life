@@ -21,7 +21,7 @@ from . import models, schemas
 from .config import settings
 from .db import Base, engine, get_db, SessionLocal
 from .maintenance import purge_expired
-from .ratelimit import auth_rate_limit, enforce_sos_rate_limit
+from .ratelimit import auth_rate_limit, allow_websocket_handshake, enforce_sos_rate_limit
 from .notifications import send_auth_code_email, send_fcm
 
 VERSION = "0.32.19-dev"
@@ -1500,6 +1500,12 @@ def create_socket_ticket(circle_id: int, db: Session = Depends(get_db), user: mo
 
 @app.websocket("/ws/circles/{circle_id}")
 async def circle_socket(ws: WebSocket, circle_id: int, ticket: str):
+    # Reject abusive/invalid handshakes before querying the ticket table.
+    client_ip = ws.client.host if ws.client else "desconocido"
+    if not allow_websocket_handshake(client_ip):
+        await ws.close(code=1008, reason="Demasiados intentos de conexión")
+        return
+
     # Ticket consumption, session validation and socket registration share the
     # same per-user lock as revocation, preventing a post-revocation join race.
     with SessionLocal() as lookup_db:
