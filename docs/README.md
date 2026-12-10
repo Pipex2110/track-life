@@ -3,7 +3,7 @@
 **Proyecto:** Life Track  
 **Versión de referencia del código:** 0.32.19-dev  
 **Estado:** desarrollo; no aprobado para producción.  
-**Rama de trabajo:** `import/0.32.19-dev-integrated`
+**Rama de referencia del árbol importado:** `import/0.32.19-dev-integrated`  \n**Nota:** no está designada como rama canónica de integración; consultar [el flujo de desarrollo](FLUJO_DESARROLLO_VERSIONADO.md) y verificar el mapa de ramas vigente antes de crear PR.
 
 Este directorio es la fuente principal de documentación técnica y operativa. Su objetivo es que una persona desarrolladora o una IA pueda comprender el estado real del proyecto, continuar el trabajo y verificar cada afirmación mediante evidencia.
 
