@@ -34,6 +34,7 @@ class SyncOperationFactoryTest {
         val points = JSONObject(op.payloadJson).getJSONArray("points")
         assertEquals("En vehículo", points.getJSONObject(0).getString("activity"))
         assertEquals("route_points", op.type)
+        assertEquals(trip.startTime, JSONObject(op.payloadJson).getLong("start_time_ms"))
     }
 
     @Test fun longRoutesAreSplitInBatchesOf500WithGlobalSequence() {
