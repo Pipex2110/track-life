@@ -13,10 +13,10 @@ from app.ratelimit import RateLimiter, allow_websocket_handshake, limiter
 
 def test_production_requires_real_jwt_secret():
     with pytest.raises(ValidationError):
-        Settings(environment="production", jwt_secret=DEFAULT_JWT_SECRET)
+        Settings(environment="production", jwt_secret=DEFAULT_JWT_SECRET, rate_limit_enabled=True)
     with pytest.raises(ValidationError):
-        Settings(environment="production", jwt_secret="corto")
-    Settings(environment="production", jwt_secret="x" * 40, maintenance_interval_minutes=60)
+        Settings(environment="production", jwt_secret="corto", rate_limit_enabled=True)
+    Settings(environment="production", jwt_secret="x" * 40, maintenance_interval_minutes=60, rate_limit_enabled=True)
     Settings(environment="development")  # el valor por defecto solo se tolera en desarrollo
 
 
@@ -58,7 +58,7 @@ def test_production_requires_enabled_retention_maintenance():
         )
 
     # The approved 90-day policy and an active maintenance schedule are valid.
-    Settings(environment="production", jwt_secret="x" * 40, maintenance_interval_minutes=60)
+    Settings(environment="production", jwt_secret="x" * 40, maintenance_interval_minutes=60, rate_limit_enabled=True)
 
 
 def test_rate_limiter_blocks_after_limit_and_recovers():
