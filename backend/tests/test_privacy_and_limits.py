@@ -238,6 +238,8 @@ def test_export_contains_only_own_and_non_expired_location_data(db_session, user
     assert trips["expired-export-trip"]["start_latitude"] is None
     assert trips["expired-export-trip"]["route_points"] == []
     assert [event["id"] for event in data["sos_events"]] == [old_sos.id]
+    assert data["sos_events"][0]["latitude"] == 1.0
+    assert data["sos_events"][0]["longitude"] == 2.0
     assert [p["point_id"] for p in trips["current-export-trip"]["route_points"]] == ["current-route-point"]
 
 
