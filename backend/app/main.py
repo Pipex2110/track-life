@@ -903,7 +903,8 @@ def export_my_data(db: Session = Depends(get_db), user: models.User = Depends(cu
         "locations": [{"latitude": l.latitude, "longitude": l.longitude, "accuracy_m": l.accuracy_m,
                        "speed_kmh": l.speed_kmh, "activity": l.activity, "battery_pct": l.battery_pct,
                        "recorded_at": l.recorded_at} for l in locations],
-        "sos_events": [{"id": e.id, "circle_id": e.circle_id, "message": e.message, "status": e.status,
+        "sos_events": [{"id": e.id, "circle_id": e.circle_id, "latitude": e.latitude, "longitude": e.longitude,
+                         "message": e.message, "status": e.status,
                         "created_at": e.created_at} for e in sos],
     }
 
