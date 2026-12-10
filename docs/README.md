@@ -17,6 +17,10 @@ Este directorio es la fuente principal de documentación técnica y operativa. S
 6. [Auditoría técnica 0.32.19](AUDITORIA_TECNICA_0.32.19.md) — hallazgos de la auditoría inicial; deben revalidarse al modificar el código.
 7. [Historial de entregas 0.32.16–0.32.19](RELEASES_0.32.16-0.32.19.md) — contexto de las entregas previas.
 
+## Flujo de trabajo y versiones
+
+- [Flujo de desarrollo, integración y versionado](FLUJO_DESARROLLO_VERSIONADO.md) — reglas para ramas, PR, pruebas incrementales, hitos, SemVer y puertas de publicación. Estado: propuesta para revisión.
+
 ## Áreas documentales
 
 | Área | Ubicación | Responsabilidad |
