@@ -1150,3 +1150,10 @@ Esta sección prevalece sobre las notas históricas anteriores cuando exista con
 
 ### Decisión de avance
 No se encontraron razones para repetir H-05 ni las suites H-04 ya aprobadas. La siguiente validación que requiere intervención del entorno es Codespaces (Java 17 + Gradle 8.9); las pruebas físicas H-03 se reservan para cuando haya dispositivos disponibles. H-01 continúa mitigado operativamente y no se debe escalar a múltiples workers.
+
+## Estado actualizado — 2026-12-10
+- CI #681: SUCCESS 4/4 sobre f6d3c8f95dfbd9e152430479881f9b9f34638224. Android unit tests, Lint, Room schema, debug/instrumentation APK y smoke test emulador aprobados; backend SQLite/PostgreSQL/Alembic y release guards aprobados.
+- Corrección de sincronización de rutas con start_time_ms añadida a la outbox Android y cubierta por prueba unitaria.
+- Auditoría de exportación personal encontró omisión de coordenadas SOS. Se añadió latitude y longitude a la exportación y prueba de regresión. CI de esta corrección queda pendiente.
+- La política SOS no se ha cambiado; no se aplica automáticamente la retención GPS de 90 días a SOS.
+- No hay release oficial; PR #3 permanece Draft y main sin cambios.
