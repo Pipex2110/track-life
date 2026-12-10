@@ -161,3 +161,65 @@ Actualizar solo los documentos afectados. Evitar copiar el mismo historial en m�
 ---
 
 **Estado actual:** este documento es una propuesta de proceso. Su presencia en una rama/PR no significa que el procedimiento esté aprobado, que el PR #5 se haya integrado ni que exista una nueva versión publicada.
+
+
+## 11. Estado real de ramas e integración — corte 2026-12-10
+
+Esta sección es una fotografía del repositorio durante la revisión del procedimiento. Antes de crear cada PR se deben volver a consultar las ramas y sus SHA; los nombres por sí solos no garantizan que la topología siga igual.
+
+### PR abiertos observados
+
+| PR | Head | Base | Estado |
+|---|---|---|---|
+| #1 | `sync/0.32.16-0.32.19-dev` | `develop` | Draft |
+| #2 | `automation/bootstrap-ci` | `develop` | Draft |
+| #3 | `import/0.32.19-dev-integrated` | `develop` | Draft |
+| #4 | `feature/open-source-first` | `import/0.32.19-dev-integrated` | Draft |
+| #5 | `work/auth-ui-circles` | `work/maplibre-migration` | Draft |
+| #6 | `docs/development-workflow` | `work/auth-ui-circles` | Draft |
+
+### Hallazgos de topología
+
+- `main` y `develop` están divergidas: `develop` tiene 5 commits que no están en `main`, y `main` tiene 9 commits que no están en `develop`.
+- `import/0.32.19-dev-integrated` está 403 commits por delante de `develop`, sin commits exclusivos de `develop` según la comparación consultada.
+- `work/maplibre-migration` está divergida respecto de `import/0.32.19-dev-integrated`: 17 commits exclusivos en la primera y 9 exclusivos en la segunda.
+- `work/auth-ui-circles` está 107 commits por delante de `work/maplibre-migration`.
+- Las ramas consultadas reportaron `protected: false`; no se debe asumir que GitHub impone protección de rama o revisiones obligatorias.
+
+**Conclusión operativa:** todavía no hay evidencia suficiente para declarar una rama canónica de integración. No seleccionar automáticamente `main`, `develop` ni la rama más reciente. Tampoco asumir que PR #4 es antecesor directo de PR #5: sus bases y comparaciones muestran una topología que debe reconciliarse primero.
+
+Hasta resolverlo:
+1. No abrir nuevos PR funcionales independientes.
+2. No cambiar bases, fusionar, cerrar ni reescribir PR #1–#5.
+3. Mantener el trabajo nuevo aislado en ramas con alcance claro, pero no abrir el PR hasta definir su destino.
+4. Preparar un mapa de dependencias por commits y diferencias entre ramas; decidir la base canónica con el propietario.
+5. Si una tarea es una continuación directa de PR #5, declarar expresamente esa dependencia y no presentarla como trabajo independiente.
+
+### CI y selección de ramas
+
+En el workflow CI observado en `work/auth-ui-circles`:
+- Los eventos `push` se activan en `develop`, `main` y `work/auth-ui-circles`.
+- Los eventos `pull_request` se activan cuando el destino es `develop`, `main` o `work/maplibre-migration`.
+
+El PR #6 apunta a `work/auth-ui-circles`, que no figura entre los destinos del evento `pull_request`. Por eso el SHA `0bf9aaae597810abbc9fa98932d5a7407426baba` no tiene check runs ni estados de CI registrados; el estado `pending` sin checks no es un fallo de pruebas. Es una limitación de los filtros actuales del workflow y de la base elegida para este PR apilado.
+
+Regla para evitar falsos verdes o falsos rojos:
+- Antes de abrir un PR, comprobar que su rama base está incluida en los filtros del workflow correspondiente.
+- Si es documentación exclusivamente, sin código, dependencias, CI, configuración ejecutable ni contratos, puede validarse con revisión de contenido, enlaces y diff; declarar explícitamente que no hubo CI.
+- Si toca código, scripts, workflows, dependencias, configuración o contratos, exigir CI aplicable sobre el SHA exacto.
+- No cambiar la base solo para provocar CI: primero comprobar que el diff resultante no incorpore cambios ajenos ni rompa la cadena de dependencias.
+- Un resultado de CI de otro SHA o de otra rama no valida el commit actual.
+
+## 12. Criterios de decisión para elegir rama base
+
+Antes de crear una rama nueva, registrar en la tarea:
+
+1. **Base y SHA:** rama exacta y commit de partida.
+2. **Motivo:** por qué esa base contiene las dependencias necesarias.
+3. **Relación con PR abiertos:** independiente, continuación o dependencia explícita.
+4. **Destino del PR:** debe coincidir con el flujo de integración aprobado y con los filtros CI.
+5. **Tamaño del diff esperado:** confirmar que no arrastra cambios de otras funcionalidades.
+6. **Riesgo de integración:** migraciones, contratos API, esquema Room, configuración, seguridad y compatibilidad.
+
+Si no se pueden responder esos puntos con evidencia, la tarea puede investigarse o prepararse, pero no se abre el PR todavía.
+
