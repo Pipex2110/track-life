@@ -42,6 +42,7 @@ def test_production_trusts_only_exact_proxy_addresses():
         environment="production",
         jwt_secret="x" * 40,
         maintenance_interval_minutes=60,
+        rate_limit_enabled=True,
     )
     Settings(**valid, trusted_proxy_ips="127.0.0.1,172.20.0.5/32")
     for proxy_range in ("172.20.0.0/24", "0.0.0.0/0", "::/0"):
@@ -336,6 +337,7 @@ def test_trusted_proxy_allowlist_requires_explicit_ip_or_cidr():
         environment="production",
         jwt_secret="x" * 40,
         maintenance_interval_minutes=60,
+        rate_limit_enabled=True,
         trusted_proxy_ips="127.0.0.1,172.20.0.5/32",
     )
     for invalid in ("*", "127.0.0.1,*", "", "proxy.internal", "not-an-ip"):
@@ -344,5 +346,6 @@ def test_trusted_proxy_allowlist_requires_explicit_ip_or_cidr():
                 environment="production",
                 jwt_secret="x" * 40,
                 maintenance_interval_minutes=60,
+                rate_limit_enabled=True,
                 trusted_proxy_ips=invalid,
             )
