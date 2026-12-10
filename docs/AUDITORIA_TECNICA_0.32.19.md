@@ -273,3 +273,11 @@ Las alertas SOS permanecen fuera de esta retención GPS. No se cambió su tratam
 6. Evidencia CI vinculada a commits concretos: **APROBADO**.
 
 **Límites:** no se ejecutó una purga sobre una base de producción ni se hicieron pruebas físicas de Android en esta validación. Estas limitaciones no invalidan el cierre automatizado de H-05, pero siguen siendo gates de staging/producción y de preparación general de Life Track. PR #3 permanece draft y sin fusionar; `main` no se modificó.
+
+## Actualización — 2026-12-10: CI #681 y completitud de exportación SOS
+- CI #681 (48446175370) terminó SUCCESS, 4/4 jobs, sobre f6d3c8f95dfbd9e152430479881f9b9f34638224.
+- Android: pruebas unitarias, Room schema export, Android Lint, APK debug, APK instrumentado y smoke test en emulador: SUCCESS.
+- Backend SQLite, PostgreSQL/Alembic y guard de configuración/firma Release: SUCCESS.
+- La auditoría de GET /users/me/export detectó que se exportaban eventos SOS sin sus coordenadas aunque el modelo las almacena.
+- Corrección posterior: incluir latitude y longitude en cada evento SOS exportado y añadir aserciones de regresión. Esta corrección es posterior a CI #681 y requiere su propia ejecución CI.
+- No se modifica la retención SOS; sigue separada de la política GPS de 90 días.
