@@ -112,6 +112,10 @@
 - CI PR #3 para e923c687: SUCCESS, 4/4 jobs. Los nuevos cambios de invitaciones están en validación CI; una primera ejecución detectó un fixture de prueba ausente, corregido en d28df97; no se declara verde el nuevo SHA hasta completar su CI.
 - SMTP real continúa congelado; FCM real permanece pendiente de staging y autorización. Sin merge, sin cambios en main, sin Release ni APK/AAB oficial.
 
+## Unreleased — auditoría de exportación SOS (2026-12-10)
+- La exportación personal ahora incluye latitud y longitud de los eventos SOS, además de su identificador, círculo, mensaje, estado y fecha.
+- La retención de coordenadas SOS permanece separada; este cambio no elimina ni modifica eventos SOS.
+
 ## Unreleased — auditoría H-05, revocación WebSocket y CI completa (2026-12-04)
 - Se cerró una brecha de retención: `POST /locations` rechaza GPS con más de 90 días y las consultas `GET /trips/me` y `GET /circles/{circle_id}/members/locations` no exponen coordenadas vencidas aunque el mantenimiento aún no haya corrido.
 - La eliminación de círculos cierra explícitamente todas sus conexiones WebSocket; la eliminación de cuenta revoca las conexiones del usuario antes de emitir la salida del miembro.
