@@ -675,3 +675,11 @@ Esta evidencia aprueba los jobs automatizados sobre el HEAD indicado. No acredit
 Desde 2026-12-04, el propietario decidió congelar la prueba SMTP real. No configurar proveedor/servidor, no contratar servicio y no enviar correo. Se conserva el probe y su runbook; los tests SMTP con mocks siguen siendo pruebas de contrato y no equivalen a entrega real. No contabilizar SMTP como aprobado.
 
 FCM real permanece pendiente de proyecto Firebase de staging, token de dispositivo de pruebas y autorización expresa antes del envío.
+
+## CI #681 — validación Android y backend (2026-12-10)
+- Run: 48446175370, commit f6d3c8f95dfbd9e152430479881f9b9f34638224.
+- Resultado global: SUCCESS, 4/4 jobs.
+- Backend SQLite y PostgreSQL/Alembic: SUCCESS; downgrade/re-upgrade de migración SOS: SUCCESS.
+- Android unit tests, Room schema export, Lint, debug APK, instrumentation APK y smoke test en emulador: SUCCESS.
+- Guard de configuración y firma Release: SUCCESS con configuración sintética.
+- La posterior corrección para incluir coordenadas SOS en la exportación personal todavía no está cubierta por este run; requiere CI nuevo.
