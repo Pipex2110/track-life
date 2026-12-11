@@ -270,3 +270,82 @@ La base `work/maplibre-migration` usa MapLibre con estilo vectorial OpenFreeMap 
 - No fusionar, cerrar, cambiar base, rebasear ni hacer force-push.
 - No modificar `main` ni `develop`.
 - Resolver primero la estrategia de integración y la línea cartográfica; después ajustar los filtros CI a las bases realmente aprobadas.
+
+
+## Auditoría de integración y decisión cartográfica — actualización 2026-12-11
+
+> Esta actualización sustituye las cifras provisionales del snapshot 2026-12-10 cuando difieran. Se volvió a consultar GitHub el 2026-12-11; no se modificaron refs ni bases.
+
+### 1. Topología actual confirmada
+
+| PR | Base actual | Head actual | Commits declarados por GitHub | CI del HEAD |
+|---|---|---|---:|---|
+| #1 | `develop` | `sync/0.32.16-0.32.19-dev` | 3 | Sin ejecución |
+| #2 | `develop` | `automation/bootstrap-ci` | 7 | Run antiguo fallido |
+| #3 | `develop` | `import/0.32.19-dev-integrated` | 405 | CI #692, 4/4 SUCCESS |
+| #4 | `import/0.32.19-dev-integrated` | `feature/open-source-first` | 45 | Sin ejecución |
+| #5 | `work/maplibre-migration` | `work/auth-ui-circles` | 109 | CI #696, 5/5 SUCCESS |
+| #6 | `work/auth-ui-circles` | `docs/development-workflow` | 7 | Sin ejecución |
+
+Los seis PR siguen abiertos y Draft. GitHub devuelve `mergeable: true` en la consulta actual para todos; este indicador solo significa que GitHub no detecta un conflicto textual inmediato con la base indicada. No valida dependencias funcionales ni la integración entre PR.
+
+Evidencias: CI #692 (`675c8e0768bdf8a98ec402088d661e0f841f2a86`) y CI #696 (`7eba16989889bc13c875f1573826a378dbe9aaed`). La CI antigua de PR #2 (`47379270553`) falló en `Verify required project files`; los jobs Android y backend se omitieron. No usar esa ejecución antigua como validación de los HEAD actuales.
+
+### 2. Comparaciones de ramas actualizadas
+
+| Base → head | Ahead | Behind | Lectura |
+|---|---:|---:|---|
+| `main` → `develop` | 5 | 9 | Ramas divergidas |
+| `develop` → `import/0.32.19-dev-integrated` | 405 | 0 | Importación descendiente de develop |
+| `import/0.32.19-dev-integrated` → `work/maplibre-migration` | 17 | 11 | Divergencia real |
+| `import/0.32.19-dev-integrated` → `feature/open-source-first` | 45 | 11 | Divergencia real |
+| `import/0.32.19-dev-integrated` → `work/auth-ui-circles` | 126 | 11 | Divergencia real |
+| `work/maplibre-migration` → `work/auth-ui-circles` | 109 | 0 | PR #5 sí está apilada sobre la rama MapLibre |
+| `work/auth-ui-circles` → `docs/development-workflow` | 7 | 2 | PR #6 quedó detrás de su base |
+
+La comparación importación → Auth/UI modifica 36 archivos y comparte áreas críticas con la importación: `MainActivity.kt`, `app/build.gradle.kts`, `backend/app/main.py`, `backend/app/ratelimit.py`, `docker-compose.yml`, CI, configuración y documentación. No es correcto tratar PR #5 como un pequeño cambio visual independiente.
+
+PR #4 y PR #5 son líneas hermanas, no una secuencia: comparten el ancestro `cd9a29c8153a7551c234144cb61a634d04fd03ff), pero PR #4 tiene 45 commits exclusivos y PR #5 contiene la línea MapLibre más 109 commits de Auth/UI. No fusionar ambas estrategias cartográficas entre sí.
+
+### 3. Ruta de integración recomendada (sin ejecutar merges)
+
+**Objetivo:** conservar la importación validada como base de referencia y llevar hacia ella la línea funcional de PR #5, que ya tiene CI 5/5.
+
+1. Mantener PR #3 como referencia de la importación y su SHA validado. Su merge a `develop` requiere autorización expresa.
+2. Crear, cuando se autorice, una rama temporal de integración desde el HEAD exacto de `import/0.32.19-dev-integrated`; no trabajar directamente sobre `develop`.
+3. Incorporar primero la línea ancestro `work/maplibre-migration` mediante un merge explícito en esa rama temporal. Resolver los 11 commits exclusivos de importación y los 17 exclusivos de MapLibre revisando archivo por archivo.
+4. Incorporar después `work/auth-ui-circles`, que desciende de `work/maplibre-migration`. Revisar especialmente Room 2.7.2/schema, migración Google Identity 0009, auth/círculos, backend, rate limiter, Caddy, Compose, CI y `MainActivity`.
+5. Ejecutar CI completa sobre el SHA de integración, no reutilizar los checks de PR #3 o #5 como si validaran el merge combinado.
+6. Solo después de resolver y validar esa integración, decidir si la rama temporal sustituye la línea de trabajo actual y actualizar PR/base con autorización.
+
+**Tratamiento de PR #4:** no fusionarla completa en esta ruta. Mantenerla como propuesta alternativa de cartografía. Si se necesitan aportes únicos (por ejemplo, estado visible de error/reintento o pruebas de atribución), extraerlos selectivamente a una tarea pequeña sobre la rama de integración elegida, con pruebas propias. No cherry-pick de los 45 commits.
+
+**PR #1 y #2:** posponer. Comparar sus cambios de README/CHANGELOG y workflows con la importación antes de integrar; evitar duplicar automatización. El fallo histórico de #2 debe analizarse sobre su HEAD actual si se decide retomarlo.
+
+### 4. Decisión cartográfica recomendada
+
+**Motor:** conservar MapLibre Native Android 13.8.0 con el artefacto multi-backend Vulkan/OpenGL de la línea `work/maplibre-migration`. La documentación de esa rama registra un SIGSEGV en el renderer OpenGL del primer intento Android 10; el artefacto multi-backend evita forzar ese renderer. La CI #696 valida el proyecto de esa rama de trabajo, pero aún falta la validación visual/manual en AVD Android 10, 14 y 16.
+
+**Estilo/proveedor inicial:** preferir el estilo vectorial Dark de OpenFreeMap usado por PR #5 como candidato para desarrollo y pruebas. Se alinea con MapLibre + datos OpenStreetMap, no requiere clave API en el código y evita depender del servidor comunitario de teselas raster estándar de OSM. No ofrece SLA por ser una instancia pública; no se declara proveedor de producción ni disponibilidad garantizada.
+
+**No adoptar el fallback raster de PR #4:** `MAP_TILE_URL` vacío cae en `https://tile.openstreetmap.org/{z}/{x}/{y}.png`. Aunque PR #4 añade User-Agent y caché OkHttp, ese endpoint no debe quedar como fallback silencioso para usuarios ni Release. La rama también añade una política local de `Cache-Control: max-age=604800` cuando la respuesta del servidor no trae cabeceras de caché; no copiar esa alteración de cabeceras sin revisión de política y semántica HTTP.
+
+**Mejoras a extraer de PR #4 sin adoptar su proveedor:** estado de error y reintento accesible, control de atribución explícito, configuración inyectable del estilo/proveedor y pruebas de fallo de red. Deben implementarse de forma independiente y probarse con el estilo vectorial elegido.
+
+### 5. Condiciones técnicas antes de cerrar la decisión
+
+- Convertir la URL del estilo vectorial en configuración explícita, validada como HTTPS. Debug puede usar el estilo público elegido; Release debe exigir una URL de estilo aprobada explícitamente, no heredar silenciosamente un endpoint de desarrollo.
+- Mantener atribución visible y accesible; comprobar créditos de OpenFreeMap, OpenMapTiles y OpenStreetMap en la vista real.
+- Añadir estados de carga, fallo, reintento y recuperación de conectividad; no dejar un mapa vacío sin explicación.
+- Verificar cámara, marcadores propios/familiares, rutas y segmentos por velocidad; la fuente de verdad de ubicación sigue siendo Life Track/GPS, no el proveedor del mapa.
+- Medir tamaño APK/AAB, RAM, estabilidad y batería. El artefacto multi-backend incluye bibliotecas nativas adicionales; medir el coste real antes de optimizar.
+- Probar cobertura en Costa Rica, especialmente San José y zonas rurales; comparar detalle de calles, lugares y actualización de datos OSM.
+- No implementar precarga/offline ni utilizar servicios públicos como CDN. Si se requiere independencia operativa, evaluar autoalojamiento vectorial/PMTiles con costes de almacenamiento, ancho de banda y actualización documentados.
+
+### 6. Decisión operativa
+
+- Ruta preferida para integración: importación #3 → línea MapLibre → Auth/UI #5, mediante rama temporal y CI combinada.
+- Candidato cartográfico: MapLibre + estilo vectorial OpenFreeMap para pruebas, con proveedor configurable y guard Release pendiente.
+- PR #4: alternativa no integrada; extraer solo mejoras genéricas justificadas.
+- No cambiar bases, fusionar, rebasear, force-push, cerrar PR ni tocar `main`/`develop` durante esta fase de análisis.
+- Esta recomendación es técnica y reversible; no convierte ninguna PR Draft en aprobada para merge o publicación.
