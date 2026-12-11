@@ -19,8 +19,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 SERVICE = (
-    "https://services8.arcgis.com/gEjMfQjIBmRHMGao/ArcGIS/rest/services/"
-    "Inventario_puentes_LanammeUCR/FeatureServer"
+    "https://gis.lanamme.ucr.ac.cr/server/rest/services/"
+    "Servicios_WMS/LanammeUCR_PUENTES_RVN_1/FeatureServer"
 )
 LAYER_ID = 0
 PAGE_SIZE = 1000
@@ -59,7 +59,7 @@ def main() -> int:
     if not args.internal_use_only:
         parser.error(
             "Download is gated: pass --internal-use-only only for local evaluation. "
-            "Redistribution remains prohibited until licence/permission is confirmed."
+            "Redistribution is blocked by this project until written licence/permission is confirmed."
         )
 
     layer_url = f"{SERVICE}/{LAYER_ID}"
