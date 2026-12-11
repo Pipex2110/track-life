@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "reviewed_at": "2026-12-10",
+  "policy": {
+    "base_map": "OpenFreeMap vector style using OpenStreetMap data",
+    "institutional_layers_are_separate": true,
+    "redistribute_only_with_verified_permission": true,
+    "live_gps_requests_must_not_proxy_to_source_services": true
+  },
+  "sources": [
+    {
+      "id": "lanamme-bridges",
+      "publisher": "LanammeUCR",
+      "theme": "bridge_inventory",
+      "service_type": "ArcGIS FeatureServer",
+      "service_url": "https://gis.lanamme.ucr.ac.cr/server/rest/services/Servicios_WMS/LanammeUCR_PUENTES_RVN_1/FeatureServer",
+      "layer_id": 0,
+      "layer_name": "DBO.OGEO_02_04_001_InventarioPuentes_RVN",
+      "geometry": "Point",
+      "source_crs": "EPSG:8908",
+      "target_crs": "EPSG:4326",
+      "download_formats": [
+        "JSON",
+        "GeoJSON",
+        "PBF"
+      ],
+      "max_record_count": 2000,
+      "license_status": "unverified; public FeatureServer query/GeoJSON does not grant redistribution rights",
+      "redistribution_allowed": false,
+      "next_action": "Use institutional gis.lanamme.ucr.ac.cr FeatureServer as the primary endpoint; treat the ArcGIS-hosted copy as an unverified mirror. Download only for local evaluation and obtain written reuse/redistribution permission.",
+      "mirror_candidate_url": "https://services8.arcgis.com/gEjMfQjIBmRHMGao/ArcGIS/rest/services/Inventario_puentes_LanammeUCR/FeatureServer"
+    },
+    {
+      "id": "ign-cartography-25k",
+      "publisher": "IGN / SNIT",
+      "theme": [
+        "road_network",
+        "hydrography",
+        "reference_features"
+      ],
+      "service_type": "OGC WFS",
+      "service_url": "https://geos.snitcr.go.cr/be/IGN_25/wfs?",
+      "related_wms_url": "https://geos.snitcr.go.cr/be/IGN_25/wms?",
+      "license_status": "SNIT terms prohibit commercial use of direct or derived geographic information; written authorization required for Life Track commercial use",
+      "redistribution_allowed": false,
+      "next_action": "Do not use in commercial Life Track unless SNIT/RNP grants written authorization; for any permitted noncommercial evaluation, confirm producer-level layer terms, exact feature type, scale, date and attribution."
+    },
+    {
+      "id": "mopt-rvn-2021-candidate",
+      "publisher": "Publisher/source attribution requires confirmation",
+      "theme": [
+        "national_road_network",
+        "reference_only"
+      ],
+      "service_type": "ArcGIS FeatureServer",
+      "service_url": "https://services5.arcgis.com/7nySRPdooOyUWjk6/ArcGIS/rest/services/RVN_2021/FeatureServer",
+      "layer_id": 0,
+      "source_crs": "EPSG:5367",
+      "dataset_date": "2021-04 (as described by service metadata)",
+      "license_status": "unverified; historical 2021 candidate, not cleared for commercial redistribution",
+      "redistribution_allowed": false,
+      "production_eligible": false,
+      "next_action": "Confirm data publisher, latest revision, attributes and licence against the current MOPT/CONAVI portal and SNIT node."
+    },
+    {
+      "id": "mopt-geoservices",
+      "publisher": "MOPT",
+      "theme": [
+        "roads",
+        "transport"
+      ],
+      "service_type": "WMS/WFS candidate",
+      "service_url": null,
+      "license_status": "unverified",
+      "redistribution_allowed": false,
+      "next_action": "Resolve current MOPT node endpoint and exact vector layer; do not treat WMS as downloadable vector data."
+    },
+    {
+      "id": "openstreetmap-openfreemap",
+      "publisher": "OpenStreetMap contributors / OpenFreeMap",
+      "theme": [
+        "base_roads",
+        "secondary_roads",
+        "map_context"
+      ],
+      "service_type": "vector tiles and style",
+      "style_url": "https://tiles.openfreemap.org/styles/dark",
+      "license_status": "OSM data: ODbL 1.0, attribution and share-alike obligations for adapted databases; OpenFreeMap public service terms separately allow commercial app use, as-is/no SLA",
+      "redistribution_allowed": true,
+      "next_action": "Keep OSM attribution and ODbL notice visible; assess whether any generated database is a Derivative Database; respect OpenFreeMap TOS (no automated harvesting; offline limits 3000 tiles/50 MB, max 4 parallel requests, unique User-Agent).",
+      "service_terms_url": "https://openfreemap.org/tos/",
+      "data_license_url": "https://www.openstreetmap.org/copyright"
+    }
+  ]
+}
