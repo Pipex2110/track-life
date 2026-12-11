@@ -24,14 +24,16 @@ Life Track es un localizador de personas y registro de recorridos, no un navegad
 ### 1. LanammeUCR — inventario de puentes
 
 - Servicio ArcGIS FeatureServer:  
-  https://services8.arcgis.com/gEjMfQjIBmRHMGao/ArcGIS/rest/services/Inventario_puentes_LanammeUCR/FeatureServer
-- Capa: `Inventario_WFS` (ID 0).
+  https://gis.lanamme.ucr.ac.cr/server/rest/services/Servicios_WMS/LanammeUCR_PUENTES_RVN_1/FeatureServer
+- Capa: `DBO.OGEO_02_04_001_InventarioPuentes_RVN` (ID 0).
 - Tipo de geometría: puntos.
 - CRS de origen declarado: EPSG:8908 (CR-SIRGAS/CRTM05).
 - Formatos de consulta declarados: JSON, GeoJSON y PBF.
 - Máximo por respuesta: 2.000 registros; la ingesta debe paginar.
 - Atributos publicados incluyen ID, latitud/longitud, provincia, cantón, distrito, ruta, kilometraje, nombre, dimensiones/materiales, inspección y fecha de actualización.
-- El servicio secundario de Lanamme también expone la capa de inventario de puentes de la Red Vial Nacional:  
+- Se encontró además una copia alojada en ArcGIS Online; se conserva solo como endpoint espejo candidato, sin sustituir el dominio institucional:  
+  https://services8.arcgis.com/gEjMfQjIBmRHMGao/ArcGIS/rest/services/Inventario_puentes_LanammeUCR/FeatureServer
+- El servicio institucional expone la capa de inventario de puentes de la Red Vial Nacional:  
   https://gis.lanamme.ucr.ac.cr/server/rest/services/Servicios_WMS/LanammeUCR_PUENTES_RVN_1/FeatureServer/0
 - El repositorio de Lanamme contiene un informe histórico de 2016 basado en datos disponibles hasta diciembre de 2015. No debe tratarse como inventario vigente:  
   https://www.lanamme.ucr.ac.cr/repositorio/handle/50625112500/1035
@@ -80,7 +82,7 @@ Se mantiene como base cartográfica inicial para calles y caminos. Los datos OSM
 
 ## Preparación técnica incluida en esta rama
 
-- `scripts/cartography/download_lanamme_bridges.py`: descarga paginada GeoJSON desde el FeatureServer, reproyectado por ArcGIS a EPSG:4326, a un destino local; no incorpora datos al repositorio.
+- `scripts/cartography/download_lanamme_bridges.py`: descarga paginada GeoJSON desde el FeatureServer institucional, reproyectado por ArcGIS a EPSG:4326, a un destino local; no incorpora datos al repositorio.
 - `data/cartography/README.md`: política para datos generados y licencias.
 - `docs/CARTOGRAFIA_COSTA_RICA_FUENTES_Y_INGESTA.md`: este registro de fuentes, riesgos y plan.
 
