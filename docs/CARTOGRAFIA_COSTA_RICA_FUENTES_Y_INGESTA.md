@@ -2,7 +2,7 @@
 
 **Estado:** investigación técnica y preparación de ingesta; no habilitado para producción.  
 **Fecha de verificación:** 2026-12-10.  
-**Rama:** `research/costa-rica-map-data`.
+**Rama:** `implementation/snit-noncommercial-ingest` (derivada de la investigación cartográfica).
 
 ## Objetivo
 
@@ -52,7 +52,7 @@ Life Track es un localizador de personas y registro de recorridos, no un navegad
 - SNIT indica que WFS permite consultar y descargar datos vectoriales; WMS representa mapas ráster y WMTS teselas.
 - Sistemas de coordenadas anunciados por SNIT: EPSG:8908, EPSG:5367 y EPSG:4326.
 
-**Restricción legal crítica:** las condiciones generales publicadas por SNIT permiten a entidades privadas consultar servicios e información, pero indican que el uso comercial de la información geográfica directa o derivada no está autorizado. Por ello, SNIT/IGN no queda aprobado para la versión comercial de Life Track sin autorización escrita expresa del SNIT/RNP y, además, del productor de cada capa cuando corresponda. No descargar para incorporar ni derivar capas comerciales mientras esa autorización no exista.\n\n**Pendiente técnico:** descubrir el nombre exacto de cada feature type de vías y drenajes desde GetCapabilities; descargar metadatos de la capa elegida; verificar fecha, escala, productor y cobertura. La disponibilidad de WFS y la oficialidad del geoportal no anulan las condiciones de uso.
+**Alcance de uso para este proyecto:** las condiciones generales del SNIT indican que entidades privadas, con o sin fines de lucro, pueden usar sus servicios e información, pero prohíben el uso comercial de información geográfica directa o derivada. Life Track se está tratando aquí como proyecto privado, personal y no comercial; por eso se habilita una evaluación local no comercial, sujeta a las condiciones particulares del productor de cada capa. Esto no autoriza comercialización, publicación de datasets, redistribución, empaquetado para terceros ni uso comercial futuro. Si cambia el alcance del proyecto, detener el uso de estas capas hasta obtener autorización escrita.\n\n**Pendiente técnico:** descubrir el nombre exacto de cada feature type de vías y drenajes desde GetCapabilities; descargar metadatos de la capa elegida; verificar fecha, escala, productor y cobertura. La disponibilidad de WFS y la oficialidad del geoportal no anulan las condiciones de uso.
 
 ### 3. MOPT / CONAVI — red vial nacional
 
@@ -108,4 +108,4 @@ Se mantiene como base cartográfica inicial para calles y caminos. Los datos OSM
 
 ## Limitaciones de esta entrega
 
-La descarga binaria en este entorno no pudo ejecutarse por falta de resolución DNS/red desde el entorno de trabajo; el endpoint y los parámetros de consulta están identificados, pero no existe un archivo descargado que pueda validarse. Por seguridad jurídica tampoco se ha subido un volcado de datos institucionales cuya licencia no está clara. La revisión legal detectó que SNIT prohíbe el uso comercial de información geográfica directa o derivada; por tanto, queda bloqueado para Life Track comercial salvo autorización escrita. OpenStreetMap/ODbL y OpenFreeMap sí presentan una ruta de uso comercial condicionada a atribución, share-alike cuando aplique y respeto de los términos del servicio. La rama contiene la preparación reproducible y las fuentes verificadas; no representa una integración funcional de capas en el mapa Android.
+La descarga binaria se intentó desde el entorno de trabajo, pero no pudo completarse porque el entorno no resuelve el DNS del servidor SNIT (error de resolución de nombre). Por tanto, todavía no hay un dataset descargado ni validado. El nuevo descargador y el inspector WFS quedaron preparados en esta rama para ejecutarse desde un equipo con conectividad. El uso se limita a evaluación privada no comercial; no se autoriza redistribución ni uso comercial. La implementación Android de las capas queda pendiente de obtener los feature types, descargar los datos y superar controles de calidad. OpenStreetMap/ODbL y OpenFreeMap sí presentan una ruta de uso comercial condicionada a atribución, share-alike cuando aplique y respeto de los términos del servicio. La rama contiene la preparación reproducible y las fuentes verificadas; no representa una integración funcional de capas en el mapa Android.
