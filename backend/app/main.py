@@ -919,6 +919,19 @@ async def delete_my_account(data: schemas.PasswordConfirmIn, db: Session = Depen
         raise HTTPException(409, "Elimina o transfiere los círculos de los que eres propietario antes de borrar la cuenta")
     circle_ids = db.scalars(select(models.Membership.circle_id).where(models.Membership.user_id == user.id)).all()
     user_id = user.id
+
+    # Remove both sides of the SOS outbox explicitly before deleting the account.
+    # Relying only on database ON DELETE CASCADE is not portable to every SQLite
+    # test/runtime configuration and can leave recipient-linked delivery metadata.
+    db.execute(delete(models.SosNotificationDelivery).where(
+        models.SosNotificationDelivery.recipient_user_id == user_id
+    ))
+    db.execute(delete(models.SosNotificationDelivery).where(
+        models.SosNotificationDelivery.event_id.in_(
+            select(models.SosEvent.id).where(models.SosEvent.user_id == user_id)
+        )
+    ))
+
     for model in (models.RefreshSession, models.DeviceToken, models.AuthCode, models.SocketTicket, models.SyncOperation, models.TripRoutePoint,
                   models.TripSummary, models.Location, models.SosEvent, models.Membership):
         db.execute(delete(model).where(model.user_id == user_id))
