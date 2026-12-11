@@ -41,9 +41,11 @@
       "service_type": "OGC WFS",
       "service_url": "https://geos.snitcr.go.cr/be/IGN_25/wfs?",
       "related_wms_url": "https://geos.snitcr.go.cr/be/IGN_25/wms?",
-      "license_status": "SNIT terms prohibit commercial use of direct or derived geographic information; written authorization required for Life Track commercial use",
+      "license_status": "SNIT general terms permit private entities to use services and information, but prohibit commercial use of direct or derived geographic information; personal non-commercial evaluation is the intended scope for this branch. Producer-specific layer terms must still be checked.",
       "redistribution_allowed": false,
-      "next_action": "Do not use in commercial Life Track unless SNIT/RNP grants written authorization; for any permitted noncommercial evaluation, confirm producer-level layer terms, exact feature type, scale, date and attribution."
+      "next_action": "Discover exact feature types via GetCapabilities; use download_snit_layer.py only for private non-commercial evaluation; retain attribution and manifest; do not redistribute or use commercially.",
+      "noncommercial_personal_evaluation_allowed_by_general_terms": "yes, subject to producer/layer conditions",
+      "production_eligible": "private non-commercial use only after layer metadata and quality validation; no commercial use"
     },
     {
       "id": "mopt-rvn-2021-candidate",
