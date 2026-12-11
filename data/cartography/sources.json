@@ -25,9 +25,9 @@
         "PBF"
       ],
       "max_record_count": 2000,
-      "license_status": "unverified",
+      "license_status": "unverified; public FeatureServer query/GeoJSON does not grant redistribution rights",
       "redistribution_allowed": false,
-      "next_action": "Obtain explicit licence/redistribution permission; validate metadata and feature quality."
+      "next_action": "Download only after network access for controlled local evaluation; request written reuse/redistribution terms from LanammeUCR before bundling, caching as a dataset or serving to users."
     },
     {
       "id": "ign-cartography-25k",
@@ -40,9 +40,9 @@
       "service_type": "OGC WFS",
       "service_url": "https://geos.snitcr.go.cr/be/IGN_25/wfs?",
       "related_wms_url": "https://geos.snitcr.go.cr/be/IGN_25/wms?",
-      "license_status": "must_review_per_layer",
+      "license_status": "SNIT terms prohibit commercial use of direct or derived geographic information; written authorization required for Life Track commercial use",
       "redistribution_allowed": false,
-      "next_action": "Call GetCapabilities; identify exact feature types; inspect layer metadata, scale, date and licence."
+      "next_action": "Do not use in commercial Life Track unless SNIT/RNP grants written authorization; for any permitted noncommercial evaluation, confirm producer-level layer terms, exact feature type, scale, date and attribution."
     },
     {
       "id": "mopt-rvn-2021-candidate",
@@ -56,7 +56,7 @@
       "layer_id": 0,
       "source_crs": "EPSG:5367",
       "dataset_date": "2021-04 (as described by service metadata)",
-      "license_status": "unverified",
+      "license_status": "unverified; historical 2021 candidate, not cleared for commercial redistribution",
       "redistribution_allowed": false,
       "production_eligible": false,
       "next_action": "Confirm data publisher, latest revision, attributes and licence against the current MOPT/CONAVI portal and SNIT node."
@@ -84,9 +84,11 @@
       ],
       "service_type": "vector tiles and style",
       "style_url": "https://tiles.openfreemap.org/styles/dark",
-      "license_status": "review ODbL attribution and OpenFreeMap service terms separately",
-      "redistribution_allowed": false,
-      "next_action": "Preserve visible OSM attribution; verify OpenFreeMap service terms and production suitability."
+      "license_status": "OSM data: ODbL 1.0, attribution and share-alike obligations for adapted databases; OpenFreeMap public service terms separately allow commercial app use, as-is/no SLA",
+      "redistribution_allowed": true,
+      "next_action": "Keep OSM attribution and ODbL notice visible; assess whether any generated database is a Derivative Database; respect OpenFreeMap TOS (no automated harvesting; offline limits 3000 tiles/50 MB, max 4 parallel requests, unique User-Agent).",
+      "service_terms_url": "https://openfreemap.org/tos/",
+      "data_license_url": "https://www.openstreetmap.org/copyright"
     }
   ]
 }
