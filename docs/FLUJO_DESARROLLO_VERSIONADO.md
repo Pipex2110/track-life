@@ -349,3 +349,55 @@ PR #4 y PR #5 son líneas hermanas, no una secuencia: comparten el ancestro `cd9
 - PR #4: alternativa no integrada; extraer solo mejoras genéricas justificadas.
 - No cambiar bases, fusionar, rebasear, force-push, cerrar PR ni tocar `main`/`develop` durante esta fase de análisis.
 - Esta recomendación es técnica y reversible; no convierte ninguna PR Draft en aprobada para merge o publicación.
+
+
+## Cartografía enriquecida de Costa Rica — fuentes institucionales y capas complementarias
+
+Esta estrategia amplía la decisión de motor/proveedor descrita arriba. **OpenStreetMap + MapLibre + OpenFreeMap** es la base cartográfica aceptada para Costa Rica; el objetivo no es sustituirla por un único mapa institucional, sino enriquecerla con capas oficiales y especializadas que aporten información local verificable.
+
+### Fuentes identificadas en la investigación previa
+
+| Fuente | Aporte esperado | Papel propuesto | Estado/precaución |
+|---|---|---|---|
+| OpenStreetMap (OSM) | Calles, carreteras, caminos y rutas secundarias | Red vial base y referencias de navegación visual | Revisar cobertura local y atribución; no depender del servidor público de teselas OSM para producción |
+| LanammeUCR | Inventario geográfico de puentes: nombre/ID, provincia, cantón, distrito, ruta, kilometraje, coordenadas y atributos estructurales/inspección disponibles | Primera capa temática a investigar e integrar | Confirmar dataset vigente, descarga/API, sistema de coordenadas, fecha de actualización, licencia y permisos de redistribución |
+| SNIT / IGN Costa Rica | Cartografía oficial y servicios geográficos WMS, WMTS y WFS; potenciales capas de red vial, límites administrativos, hidrografía y cuerpos de agua | Contraste y enriquecimiento oficial; priorizar servicios vectoriales WFS o descargas cuando estén disponibles | Inventariar capa por capa: disponibilidad real, escala, precisión, fecha, CRS, licencia y restricciones |
+| MOPT | Información institucional de red vial y cartografía de referencia | Contraste de red vial oficial y fuente complementaria | En la revisión anterior se identificó un servicio WMS de imagen; un WMS no equivale a datos vectoriales editables ni permite extraer geometrías fiables por sí solo. No asumir que ofrece una descarga vectorial sin verificarla |
+
+### Orden de incorporación propuesto
+
+1. **Puentes LanammeUCR:** primera capa temática prioritaria por su valor para reconocer infraestructura vial. Empezar con ubicación, identificador/nombre y atributos públicos no sensibles; mostrar detalles adicionales solo si los datos y permisos lo permiten.
+2. **Red vial OSM:** asegurar calles urbanas, carreteras nacionales, rutas secundarias y caminos rurales. Detectar zonas de baja cobertura y comparar con fuentes oficiales.
+3. **SNIT/IGN:** evaluar por separado red vial oficial, límites administrativos, ríos y cuerpos de agua. Incorporar únicamente capas que aporten precisión o contexto adicional, no duplicados que empeoren el mapa.
+4. **MOPT:** utilizar como referencia/contraste mientras el servicio disponible sea WMS de imagen. Si aparece un dataset vectorial oficial descargable, evaluarlo como una fuente independiente antes de integrarlo.
+
+### Pipeline técnico propuesto
+
+- Mantener OSM/OpenFreeMap como mapa base visual.
+- Descargar o consultar las fuentes institucionales solo desde un proceso de ingestión controlado, nunca a partir de cada movimiento GPS de un usuario.
+- Normalizar geometrías y atributos, documentar CRS original y reproyectar de forma explícita a WGS84/EPSG:4326 cuando corresponda.
+- Depurar geometrías inválidas, duplicados, coordenadas fuera de Costa Rica y atributos incompatibles; conservar procedencia, fecha de captura/actualización y licencia por entidad.
+- Convertir las capas seleccionadas a GeoJSON durante la preparación/validación y después generar teselas vectoriales o un servicio propio eficiente para MapLibre.
+- Mantener capas separadas y activables: red vial complementaria, puentes, hidrografía y límites. No mezclar atributos institucionales dentro de los datos base OSM.
+- Mostrar atribución de cada fuente de forma visible y conservar metadatos de procedencia en la documentación y en el pipeline.
+- Versionar los datasets y permitir actualizaciones periódicas controladas, con comparación de cambios y rollback de una publicación cartográfica defectuosa.
+
+### Reglas de calidad y aceptación
+
+- Verificar licencia y derecho de redistribución/transformación antes de almacenar, convertir, publicar o empaquetar cada fuente.
+- No inferir que una capa WMS permite descarga o reutilización de datos vectoriales.
+- Comparar geometrías y atributos sin borrar silenciosamente diferencias entre OSM y las fuentes oficiales; resolver conflictos con reglas documentadas.
+- Comprobar cobertura urbana y rural en Costa Rica, especialmente calles secundarias, caminos rurales, puentes y cruces de ríos.
+- Validar coordenadas y posiciones visualmente contra puntos de control conocidos; registrar precisión/escala y fecha de cada fuente.
+- Medir el tamaño de teselas, latencia, consumo de datos, memoria y batería en Android 10, 14 y 16.
+- No incluir información estructural o de inspección de puentes como dato operacional crítico sin verificar vigencia y responsabilidad de la fuente.
+- No activar descargas offline ni precarga masiva hasta tener una política de datos y licencias aprobada.
+
+### Decisión consolidada
+
+La estrategia cartográfica de Life Track queda definida en dos niveles:
+
+1. **Base de visualización:** MapLibre + OpenFreeMap vectorial, con datos OSM, como candidato para la primera versión funcional.
+2. **Enriquecimiento de Costa Rica:** LanammeUCR (puentes) como primera capa prioritaria; SNIT/IGN para evaluar red vial, hidrografía y límites oficiales; MOPT como contraste hasta confirmar una fuente vectorial utilizable.
+
+Esta sección conserva la investigación anterior y evita reducir la decisión cartográfica a elegir entre teselas vectoriales o raster. La selección final de cada capa queda condicionada a validar disponibilidad actual, licencia, precisión y actualización antes de incorporarla.
