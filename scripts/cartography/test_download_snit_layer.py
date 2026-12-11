@@ -131,6 +131,18 @@ class ResumableDownloaderTests(unittest.TestCase):
         self.assertEqual(requested_offsets, [2])
         db.close()
 
+    def test_unknown_total_continues_after_short_page_until_empty_page(self) -> None:
+        db = self.open_db()
+        responses = iter([
+            page([feature("1")], "unknown"),
+            page([feature("2")], "unknown"),
+            page([], "unknown"),
+        ])
+        count = self.fetch(db, lambda *args: next(responses))
+        self.assertEqual(count, 2)
+        self.assertEqual(downloader.current_progress(db)[0], 2)
+        db.close()
+
     def test_repeated_page_is_detected_and_checkpoint_is_kept(self) -> None:
         db = self.open_db()
         repeated = page([feature("1"), feature("2")], "unknown")
