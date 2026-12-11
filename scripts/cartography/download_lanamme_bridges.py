@@ -123,14 +123,14 @@ def main() -> int:
         "source": SERVICE,
         "layer_id": LAYER_ID,
         "layer_name": metadata.get("name"),
-        "source_spatial_reference": metadata.get("extent", {}).get("spatialReference"),
+        "source_spatial_reference": (metadata.get("extent") or {}).get("spatialReference"),
         "requested_output_spatial_reference": "EPSG:4326",
         "feature_count_expected": expected,
         "feature_count_downloaded": len(features),
         "downloaded_at_utc": datetime.now(timezone.utc).isoformat(),
         "copyright_text": metadata.get("copyrightText"),
         "redistribution_license": "UNVERIFIED — local evaluation only; do not redistribute",
-        "source_last_edit_date_epoch_ms": metadata.get("editingInfo", {}).get("dataLastEditDate"),
+        "source_last_edit_date_epoch_ms": (metadata.get("editingInfo") or {}).get("dataLastEditDate"),
         "output_file": str(output),
     }
     manifest_path = output.with_suffix(output.suffix + ".manifest.json")
