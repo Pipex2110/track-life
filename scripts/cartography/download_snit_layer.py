@@ -315,12 +315,12 @@ def fetch_pages(
             + (f"/{int(matched):,}" if matched is not None else "")
         )
 
-        if matched is not None:
-            if total == int(matched):
-                break
-        elif len(page) < page_size:
+        if matched is not None and total == int(matched):
             break
 
+        # When numberMatched is absent/unknown, keep paging until an empty
+        # response. A server may cap responses below the requested page size;
+        # treating a short page as EOF could silently truncate the dataset.
         if delay:
             time.sleep(delay)
 
