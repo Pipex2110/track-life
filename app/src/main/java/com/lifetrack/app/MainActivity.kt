@@ -85,16 +85,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.lifecycleScope
-import com.google.android.gms.maps.model.CameraPosition
-import com.google.android.gms.maps.model.LatLng
-import com.google.android.gms.maps.model.MapStyleOptions
-import com.google.maps.android.compose.GoogleMap
-import com.google.maps.android.compose.MapProperties
-import com.google.maps.android.compose.MapUiSettings
-import com.google.maps.android.compose.Marker
-import com.google.maps.android.compose.MarkerState
-import com.google.maps.android.compose.Polyline
-import com.google.maps.android.compose.rememberCameraPositionState
+import org.maplibre.android.geometry.LatLng as MapLibreLatLng
+import com.lifetrack.app.maps.FamilyMapMarker
+import com.lifetrack.app.maps.LifeTrackMap
+import com.lifetrack.app.maps.MapRouteSegment
+import androidx.compose.ui.graphics.toArgb
 import com.lifetrack.app.data.AccountDatabaseProvider
 import com.lifetrack.app.data.ActivityStateStore
 import com.lifetrack.app.data.LifeTrackDatabase
@@ -485,49 +480,35 @@ private fun MapHome(
         onDispose { latestFamilyClient?.stop() }
     }
 
-    val mapLocation = latest?.let { LatLng(it.latitude, it.longitude) } ?: LatLng(9.9281, -84.0907)
-    val cameraPositionState = rememberCameraPositionState { position = CameraPosition.fromLatLngZoom(mapLocation, 15f) }
+    val mapLocation = latest?.let { MapLibreLatLng(it.latitude, it.longitude) }
+        ?: MapLibreLatLng(9.9281, -84.0907)
     val activeTrip = trips.firstOrNull { it.status == "ACTIVE" }
     val activeRoute = activeTrip?.let { routeForTrip(it.id).collectAsState(initial = emptyList()).value } ?: emptyList()
-    LaunchedEffect(latest?.latitude, latest?.longitude) {
-        if (latest != null) cameraPositionState.position = CameraPosition.fromLatLngZoom(mapLocation, 15f)
+    val familyMapMarkers = familyMembers.map { member ->
+        val stale = isFamilyLocationStale(member.recordedAt)
+        FamilyMapMarker(
+            latitude = member.latitude,
+            longitude = member.longitude,
+            title = "${if (member.activity == "En vehículo") "🚗" else "🚶"} ${member.displayName}",
+            snippet = buildString {
+                append(if (stale) "Desactualizada" else "Actualizada")
+                member.batteryPct?.let { append(" · 🔋${it}%") }
+                member.speedKmh?.let { append(" · ${String.format(Locale.US, "%.0f km/h", it)}") }
+            }
+        )
     }
 
     Box(Modifier.fillMaxSize()) {
-        GoogleMap(
+        LifeTrackMap(
             modifier = Modifier.fillMaxSize(),
-            cameraPositionState = cameraPositionState,
-            properties = MapProperties(
-                isMyLocationEnabled = false,
-                mapStyleOptions = MapStyleOptions.loadRawResourceStyle(context, com.lifetrack.app.R.raw.map_style_dark)
-            ),
-            uiSettings = MapUiSettings(zoomControlsEnabled = false, myLocationButtonEnabled = false, compassEnabled = true)
-        ) {
-            if (activeRoute.size >= 2) {
-                Polyline(points = activeRoute.map { LatLng(it.latitude, it.longitude) }, color = purple, width = 10f)
-                Polyline(points = activeRoute.map { LatLng(it.latitude, it.longitude) }, color = orange, width = 4f)
-            }
-            if (latest != null) {
-                Marker(
-                    state = remember(mapLocation) { MarkerState(position = mapLocation) },
-                    title = if (activity == "En vehículo") "🚗 Mi ubicación" else "🚶 Mi ubicación",
-                    snippet = "Actualizado ${formatTime(latest.timestamp)}"
-                )
-            }
-            familyMembers.forEach { member ->
-                val memberLocation = LatLng(member.latitude, member.longitude)
-                val stale = isFamilyLocationStale(member.recordedAt)
-                Marker(
-                    state = MarkerState(memberLocation),
-                    title = "${if (member.activity == "En vehículo") "🚗" else "🚶"} ${member.displayName}",
-                    snippet = buildString {
-                        append(if (stale) "Desactualizada" else "Actualizada")
-                        member.batteryPct?.let { append(" · 🔋${it}%") }
-                        member.speedKmh?.let { append(" · ${String.format(Locale.US, "%.0f km/h", it)}") }
-                    }
-                )
-            }
-        }
+            latitude = mapLocation.latitude,
+            longitude = mapLocation.longitude,
+            hasCurrentLocation = latest != null,
+            currentTitle = if (activity == "En vehículo") "🚗 Mi ubicación" else "🚶 Mi ubicación",
+            currentSnippet = latest?.let { "Actualizado ${formatTime(it.timestamp)}" } ?: "Esperando ubicación",
+            familyMarkers = familyMapMarkers,
+            route = activeRoute.map { MapLibreLatLng(it.latitude, it.longitude) }
+        )
 
         Column(Modifier.fillMaxSize().padding(18.dp), verticalArrangement = Arrangement.SpaceBetween) {
             // Keep the map summary anchored while allowing status cards to scroll on compact
@@ -683,12 +664,19 @@ private fun TripRow(trip: TripEntity, onClick: () -> Unit) {
 
 @Composable
 private fun TripDetailScreen(trip: TripEntity, route: List<LocationSample>, onBack: () -> Unit) {
-    val start = trip.startLatitude?.let { lat -> trip.startLongitude?.let { lon -> LatLng(lat, lon) } }
-    val end = trip.endLatitude?.let { lat -> trip.endLongitude?.let { lon -> LatLng(lat, lon) } }
-    val center = end ?: start ?: route.lastOrNull()?.let { LatLng(it.latitude, it.longitude) } ?: LatLng(9.9281, -84.0907)
-    val camera = rememberCameraPositionState { position = CameraPosition.fromLatLngZoom(center, 14f) }
+    val start = trip.startLatitude?.let { lat -> trip.startLongitude?.let { lon -> MapLibreLatLng(lat, lon) } }
+    val end = trip.endLatitude?.let { lat -> trip.endLongitude?.let { lon -> MapLibreLatLng(lat, lon) } }
+    val center = end ?: start ?: route.lastOrNull()?.let { MapLibreLatLng(it.latitude, it.longitude) } ?: MapLibreLatLng(9.9281, -84.0907)
     val segments = remember(route) { SpeedAnalyzer.buildSegments(route) }
-    LaunchedEffect(route.size, center) { camera.position = CameraPosition.fromLatLngZoom(center, 14f) }
+    val mapSegments = remember(route, segments) {
+        segments.map { segment ->
+            MapRouteSegment(
+                points = route.filter { it.timestamp in segment.startTime..segment.endTime }
+                    .map { MapLibreLatLng(it.latitude, it.longitude) },
+                color = speedColor(segment.averageSpeedMps).toArgb()
+            )
+        }.filter { it.points.size >= 2 }
+    }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().background(Color(0xFF12101A)).padding(horizontal = 10.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             IconButton(onClick = onBack) { Icon(Icons.Default.ArrowBack, null, tint = Color.White) }
@@ -700,25 +688,19 @@ private fun TripDetailScreen(trip: TripEntity, route: List<LocationSample>, onBa
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             item {
                 Box(Modifier.fillMaxWidth().height(300.dp)) {
-                    GoogleMap(
+                    LifeTrackMap(
                         modifier = Modifier.fillMaxSize(),
-                        cameraPositionState = camera,
-                        properties = MapProperties(mapStyleOptions = MapStyleOptions.loadRawResourceStyle(androidx.compose.ui.platform.LocalContext.current, com.lifetrack.app.R.raw.map_style_dark)),
-                        uiSettings = MapUiSettings(zoomControlsEnabled = false)
-                    ) {
-                        if (segments.isNotEmpty()) {
-                            segments.forEach { segment ->
-                                val points = route.filter { it.timestamp in segment.startTime..segment.endTime }.map { LatLng(it.latitude, it.longitude) }
-                                if (points.size >= 2) {
-                                    Polyline(points = points, color = speedColor(segment.averageSpeedMps), width = 9f)
-                                }
-                            }
-                        } else if (route.size >= 2) {
-                            Polyline(points = route.map { LatLng(it.latitude, it.longitude) }, color = Color(0xFF9C4DFF), width = 9f)
-                        }
-                        start?.let { Marker(MarkerState(it), title = "Inicio") }
-                        end?.let { Marker(MarkerState(it), title = "Fin") }
-                    }
+                        latitude = center.latitude,
+                        longitude = center.longitude,
+                        hasCurrentLocation = false,
+                        currentTitle = "",
+                        currentSnippet = "",
+                        familyMarkers = emptyList(),
+                        route = route.map { MapLibreLatLng(it.latitude, it.longitude) },
+                        routeSegments = mapSegments,
+                        startMarker = start,
+                        endMarker = end
+                    )
                 }
             }
             item {

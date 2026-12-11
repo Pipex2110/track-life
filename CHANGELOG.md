@@ -1,3 +1,25 @@
+## Unreleased — cumplimiento de política de teselas OSM (2026-12-08)
+- El origen de teselas ahora se configura con la propiedad Gradle opcional `MAP_TILE_URL`, con HTTPS obligatorio y fallback a OSM estándar para pruebas.
+- MapLibre utiliza un User-Agent estable que identifica Life Track y un caché HTTP local de 64 MiB que respeta los encabezados de caché del servidor; aplica TTL de 7 días únicamente si el servidor OSM no devuelve Cache-Control ni Expires.
+- La fuente pública OSM sigue siendo provisional para pruebas interactivas. No se permite precarga/descarga offline ni uso como CDN de producción. No se declara lista para producción.
+
+## Unreleased — migración inicial de Google Maps a MapLibre (2026-12-08)
+- Sustituida la vista Google Maps Compose por MapLibre Native Android con renderer OpenGL ES.
+- Añadida una vista Compose que aloja MapView, respeta el ciclo de vida, dibuja ubicación propia, miembros familiares y polilíneas de viajes existentes.
+- Añadido estilo raster OSM local y atribución visible `© OpenStreetMap contributors`.
+- Retirada la dependencia `maps-compose`, el metadato `com.google.android.geo.API_KEY`, el placeholder `MAPS_API_KEY` y el requisito de esa clave en el guard de Release.
+- No se modificaron Room, backend, sincronización, círculos, permisos ni el servicio de seguimiento. No se modificó el proveedor de ubicación ni FCM en esta fase.
+- **Limitación deliberada:** la fuente `tile.openstreetmap.org` es solo una fuente provisional para desarrollo/pruebas interactivas; no es CDN de producción ni permite precarga masiva/offline. Antes de producción se requiere proveedor compatible o teselas autoalojadas, con capacidad y política verificadas.
+- Dependencia MapLibre Native Android `org.maplibre.gl:android-sdk-opengl:13.8.0` (OpenGL ES para mayor compatibilidad de dispositivos).
+- Validación de compilación/CI y pruebas visuales en API 29/34/36: pendientes. Esta migración no se declara terminada hasta superar esas pruebas.
+
+## Unreleased — estrategia Open Source First (2026-12-08)
+- Creada la rama aislada `feature/open-source-first` desde `import/0.32.19-dev-integrated`.
+- Añadida auditoría inicial: la app aún depende de Google Maps Compose, Google Play Services Location/Activity Recognition y Firebase Cloud Messaging; backend FastAPI/PostgreSQL y gran parte del stack Android ya usan proyectos abiertos.
+- Documentada la arquitectura objetivo MapLibre + OpenStreetMap, geocodificación/rutas autoalojables, LocationManager y evaluación de UnifiedPush.
+- Se registran límites de teselas comunitarias, atribución/licencias, privacidad, operación y pruebas requeridas. No se retiró ninguna dependencia ni se declara migración implementada.
+- Sin facturación, servicios de pago, merge, Beta ni Release.
+
 ## Unreleased — movimiento de mascota en autenticación (2026-12-08)
 - Se añadió movimiento Compose dirigido por estado para la mascota de acceso: transición de poses, desplazamiento horizontal suave durante la escritura del correo, inclinación/escala al introducir contraseña y reacción de éxito.
 - La animación solo cambia cuando cambia el estado o el correo; no usa bucles infinitos ni sondeo continuo.
