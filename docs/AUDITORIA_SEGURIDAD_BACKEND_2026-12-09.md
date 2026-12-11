@@ -70,3 +70,29 @@ La auditoría de código backend de esta ronda y la validación automatizada del
 - **Pruebas nuevas:** capacidad estricta/fail-closed, recuperación de espacio al expirar ventanas y validación de IP/CIDR del proxy.
 - **Validación pendiente:** backend SQLite, PostgreSQL/Alembic y CI para estos cambios. No se ha probado aún el proxy real ni el spoofing de `X-Forwarded-For`; para ello primero se necesita conocer si el proxy correrá en host o en contenedor.
 - **Escalado:** rate limiter y LiveHub siguen siendo locales al proceso. No aumentar workers ni réplicas hasta introducir estado compartido y pub/sub.
+
+
+## Revisión complementaria de Caddy, Compose y confianza del proxy — 2026-12-10
+
+### Controles verificados en el código
+
+- `deploy/Caddyfile` desactiva el endpoint administrativo de Caddy (`admin off`) y publica un único reverse proxy hacia `api:8000`.
+- Docker Compose publica los puertos HTTP/HTTPS únicamente en Caddy. La API no declara puertos de host y PostgreSQL tampoco.
+- PostgreSQL permanece en la red `data`; Caddy no está conectado a esa red. API y Caddy comparten la red `edge`.
+- Caddy recibe una IP estática configurable (`LIFETRACK_CADDY_IP`, por defecto `172.30.0.2`).
+- Uvicorn activa `--proxy-headers` y limita `--forwarded-allow-ips` a `TRUSTED_PROXY_IPS`; no se utiliza wildcard.
+- La configuración de producción exige IPs exactas (`/32` o `/128`), mantiene rate limiting activo y requiere un secreto JWT propio de al menos 32 caracteres.
+- Compose fija un único contenedor API y Dockerfile arranca un solo worker. Esto es coherente con el estado en memoria de `RateLimiter` y `LiveHub`; no habilitar más workers ni réplicas todavía.
+- Caddy soporta el proxy de WebSockets mediante `reverse_proxy`; no se necesita una ruta de upgrade separada.
+
+### Riesgos y validaciones pendientes
+
+1. **Alineación de IP del proxy:** `TRUSTED_PROXY_IPS` tiene un valor por defecto independiente (`172.30.0.2`) de `LIFETRACK_CADDY_IP`. Si se cambia la IP de Caddy, también debe cambiarse explícitamente `TRUSTED_PROXY_IPS` para que coincida con la IP de origen que ve Uvicorn. Un desajuste puede hacer que todos los clientes aparezcan con la IP del proxy y compartan el límite de autenticación.
+2. **Prueba de falsificación de cabeceras:** no se ha ejecutado tráfico real a través de Caddy. Sigue pendiente demostrar que dos clientes externos se identifican con IP distintas y que un cliente no puede imponer una IP arbitraria mediante `X-Forwarded-For`.
+3. **Topología real:** no se ha confirmado si el proxy futuro correrá en el mismo host, en Docker o en otra máquina. No desplegar ni abrir el servicio hasta decidirlo y comprobar la IP real observada por Uvicorn.
+4. **Observabilidad y protección perimetral:** Caddy no tiene una política explícita de access logs ni límites de solicitudes en esta configuración. El rate limiting de la aplicación protege rutas seleccionadas, no constituye un límite global de tráfico en el borde. Definir métricas, retención de logs y límites perimetrales antes de exponer públicamente el servicio.
+5. **Escalado:** la topología actual es deliberadamente de una sola instancia. Antes de escalar hacen falta rate limiting compartido y pub/sub para eventos WebSocket, además de pruebas de revocación y concurrencia multiinstancia.
+
+### Resultado
+
+La configuración inspeccionada es coherente con una primera instalación de una sola API detrás de Caddy y PostgreSQL privado. **No está certificada para producción ni se ha probado contra un proxy real.** No se ha desplegado infraestructura, elegido dominio ni abierto ningún puerto en un servidor real.
