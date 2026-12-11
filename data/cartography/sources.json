@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "reviewed_at": "2026-12-10",
+  "policy": {
+    "base_map": "OpenFreeMap vector style using OpenStreetMap data",
+    "institutional_layers_are_separate": true,
+    "redistribute_only_with_verified_permission": true,
+    "live_gps_requests_must_not_proxy_to_source_services": true
+  },
+  "sources": [
+    {
+      "id": "lanamme-bridges",
+      "publisher": "LanammeUCR",
+      "theme": "bridge_inventory",
+      "service_type": "ArcGIS FeatureServer",
+      "service_url": "https://services8.arcgis.com/gEjMfQjIBmRHMGao/ArcGIS/rest/services/Inventario_puentes_LanammeUCR/FeatureServer",
+      "layer_id": 0,
+      "layer_name": "Inventario_WFS",
+      "geometry": "Point",
+      "source_crs": "EPSG:8908",
+      "target_crs": "EPSG:4326",
+      "download_formats": ["JSON", "GeoJSON", "PBF"],
+      "max_record_count": 2000,
+      "license_status": "unverified",
+      "redistribution_allowed": false,
+      "next_action": "Obtain explicit licence/redistribution permission; validate metadata and feature quality."
+    },
+    {
+      "id": "ign-cartography-25k",
+      "publisher": "IGN / SNIT",
+      "theme": ["road_network", "hydrography", "reference_features"],
+      "service_type": "OGC WFS",
+      "service_url": "https://geos.snitcr.go.cr/be/IGN_25/wfs?",
+      "related_wms_url": "https://geos.snitcr.go.cr/be/IGN_25/wms?",
+      "license_status": "must_review_per_layer",
+      "redistribution_allowed": false,
+      "next_action": "Call GetCapabilities; identify exact feature types; inspect layer metadata, scale, date and licence."
+    },
+    {
+      "id": "mopt-geoservices",
+      "publisher": "MOPT",
+      "theme": ["roads", "transport"],
+      "service_type": "WMS/WFS candidate",
+      "service_url": null,
+      "license_status": "unverified",
+      "redistribution_allowed": false,
+      "next_action": "Resolve current MOPT node endpoint and exact vector layer; do not treat WMS as downloadable vector data."
+    },
+    {
+      "id": "openstreetmap-openfreemap",
+      "publisher": "OpenStreetMap contributors / OpenFreeMap",
+      "theme": ["base_roads", "secondary_roads", "map_context"],
+      "service_type": "vector tiles and style",
+      "style_url": "https://tiles.openfreemap.org/styles/dark",
+      "license_status": "review ODbL attribution and OpenFreeMap service terms separately",
+      "redistribution_allowed": false,
+      "next_action": "Preserve visible OSM attribution; verify OpenFreeMap service terms and production suitability."
+    }
+  ]
+}
