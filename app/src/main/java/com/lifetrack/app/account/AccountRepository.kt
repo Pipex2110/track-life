@@ -39,6 +39,16 @@ class AccountRepository(context: Context, private val baseUrl: String) {
             api.login(email, password).also(::persistTokens)
         }
 
+    suspend fun googleSignIn(idToken: String): JSONObject = withContext(Dispatchers.IO) {
+        require(idToken.isNotBlank()) { "Google no devolvió un token de identidad" }
+        api.googleSignIn(idToken).also(::persistTokens)
+    }
+
+    suspend fun linkGoogleIdentity(idToken: String): JSONObject = withContext(Dispatchers.IO) {
+        require(idToken.isNotBlank()) { "Google no devolvió un token de identidad" }
+        api.linkGoogleIdentity(idToken)
+    }
+
     suspend fun requestEmailVerification(email: String): JSONObject = withContext(Dispatchers.IO) { api.requestEmailVerification(email) }
     suspend fun confirmEmailVerification(email: String, code: String): JSONObject = withContext(Dispatchers.IO) { api.confirmEmailVerification(email, code) }
     suspend fun requestPasswordReset(email: String): JSONObject = withContext(Dispatchers.IO) { api.requestPasswordReset(email) }

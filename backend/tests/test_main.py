@@ -71,3 +71,32 @@ def test_member_can_leave_and_broadcasts(db_session, user_factory, circle_factor
     payload = broadcast.await_args.args[1]
     assert payload["type"] == "member_left"
     assert payload["user_id"] == member.id
+
+
+def test_offline_location_sync_broadcasts_only_latest_recent_fix(client, user_factory, circle_factory, membership_factory, auth_headers, monkeypatch):
+    from datetime import datetime, timedelta, timezone
+    from unittest.mock import AsyncMock
+    from app import main
+
+    user = user_factory()
+    circle = circle_factory(owner_id=user.id)
+    membership_factory(circle_id=circle.id, user_id=user.id, role="owner", sharing_enabled=True)
+    broadcast = AsyncMock()
+    monkeypatch.setattr(main.hub, "broadcast", broadcast)
+    now = datetime.now(timezone.utc)
+    older = {"latitude": 9.90, "longitude": -84.10, "activity": "A pie",
+             "recorded_at": (now - timedelta(minutes=2)).isoformat()}
+    latest = {"latitude": 9.91, "longitude": -84.11, "activity": "A pie",
+              "recorded_at": (now - timedelta(minutes=1)).isoformat()}
+
+    response = client.post("/sync", json={"operations": [
+        {"operation_id": "offline-location-001", "type": "location", "payload": older},
+        {"operation_id": "offline-location-002", "type": "location", "payload": latest},
+    ]}, headers=auth_headers(user))
+
+    assert response.status_code == 200
+    assert response.json()["rejected"] == []
+    broadcast.assert_awaited_once()
+    payload = broadcast.await_args.args[1]
+    assert payload["type"] == "location"
+    assert payload["latitude"] == latest["latitude"]

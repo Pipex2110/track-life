@@ -31,14 +31,41 @@ Sustituye los valores de ejemplo por los del proyecto real. El dominio anterior 
 
 Genera APK/AAB release solo después de configurar esos valores y la firma fuera del repositorio. La validación Gradle `:app:validateReleaseConfiguration` comprueba los requisitos de endpoint, Maps y Firebase; `:app:preReleaseBuild` depende de ella.
 
-## Backend
+## Backend y proxy inverso Caddy
 
-Copia `.env.example` a `.env` en la raíz y define una contraseña PostgreSQL y un JWT secret aleatorio de al menos 32 caracteres. En producción, configura HTTPS en el proxy inverso y monta los secretos fuera del repositorio. SMTP y Firebase Admin requieren sus propios datos de proveedor para activar correo y push.
+La topología de despliegue elegida para la primera instalación es **Caddy + Docker Compose + una instancia del backend + PostgreSQL privado**.
+
+- Caddy es el único servicio que publica puertos al host: TCP 80/443 y UDP 443 (HTTP/3).
+- Caddy termina HTTPS y reenvía HTTP internamente a `api:8000`. El soporte WebSocket se gestiona automáticamente por `reverse_proxy`.
+- El backend no publica puertos al host; solo se comunica por redes Docker privadas.
+- PostgreSQL no publica puertos y solo está conectado a la red de datos.
+- La red `edge` conecta Caddy con la API; la red `data` conecta la API con PostgreSQL. Caddy no tiene acceso directo a PostgreSQL.
+- Caddy tiene una IP estática dentro de `edge`. Uvicorn confía en esa IP exacta mediante `TRUSTED_PROXY_IPS`, para no aceptar cabeceras reenviadas de clientes arbitrarios.
+- Se mantiene un solo worker y una sola instancia API: el rate limiter y el estado WebSocket siguen siendo locales al proceso.
+
+### Antes de desplegar
+
+1. Copia `.env.example` a `.env` y define contraseñas/secretos fuertes fuera de Git.
+2. Compra o configura un dominio y crea un registro DNS `A` (y `AAAA` solo si IPv6 está correctamente configurado) para que `LIFETRACK_DOMAIN` apunte a la IP pública del servidor.
+3. Comprueba que el proveedor de Internet permite conexiones entrantes y que no hay CGNAT bloqueando el acceso. Si el servidor está en casa, configura el reenvío de TCP 80/443 y UDP 443 en el router hacia el host Docker.
+4. Comprueba que `172.30.0.0/24` no se solape con redes LAN, VPN u otras redes Docker. Si se solapa, cambia `LIFETRACK_DOCKER_SUBNET` y ajusta `LIFETRACK_CADDY_IP` y `TRUSTED_PROXY_IPS` de forma coherente.
+5. Sustituye el dominio de ejemplo por el dominio real. Caddy obtendrá y renovará automáticamente certificados públicos cuando DNS y puertos sean accesibles.
+6. Ejecuta `docker compose config` para validar la configuración renderizada y revisa que no se publiquen puertos de API ni PostgreSQL antes de iniciar servicios.
+
+No se ha iniciado ni probado un despliegue público. El dominio, DNS, CGNAT, reglas del router, IP de red Docker y disponibilidad externa siguen pendientes de confirmar. No ejecutes el stack con el dominio de ejemplo.
+
+### Operación y seguridad
+
+- Conserva los volúmenes `caddy_data` y `caddy_config`; contienen estado de certificados/configuración de Caddy.
+- No expongas el puerto de administración de Caddy (está desactivado en el Caddyfile).
+- No abras PostgreSQL ni el puerto 8000 del backend en el router.
+- Caddy no reemplaza autenticación, autorización, rate limiting de la API, controles de privacidad ni actualizaciones del sistema.
+- No escales el backend a múltiples workers/replicas hasta implementar rate limiting compartido y un broker/pub-sub para WebSocket.
+- Para operar desde casa, la disponibilidad depende de que el host, router y conexión a Internet permanezcan encendidos y accesibles.
 
 ## Privacidad local
 
 La base Room `lifetrack.db` contiene historial y muestras de ubicación. Está excluida de Android Auto Backup y de device transfer en las reglas actuales. Esto protege la privacidad, pero implica que el historial local no se restaura automáticamente en un dispositivo nuevo. La sincronización autorizada con backend es independiente de Android Backup.
-
 
 ## Validación automatizada del guard de Release
 

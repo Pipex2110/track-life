@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 import json
 from typing import ClassVar
 from pydantic import BaseModel, EmailStr, Field, model_validator
@@ -11,6 +11,7 @@ class RegisterIn(BaseModel):
     display_name: str = Field(min_length=2, max_length=80)
     password: str = Field(min_length=10, max_length=128)
 class LoginIn(BaseModel): email: EmailStr; password: str
+class GoogleSignInIn(BaseModel): id_token: str = Field(min_length=100, max_length=8192)
 class TokenOut(BaseModel): access_token: str; refresh_token: str; token_type: str = "bearer"; expires_in: int
 class CircleIn(BaseModel): name: str = Field(min_length=2, max_length=80)
 class LocationIn(BaseModel):
@@ -21,6 +22,18 @@ class LocationIn(BaseModel):
     activity: str = Field(default="A pie", pattern="^(A pie|En vehículo)$")
     battery_pct: int | None = Field(default=None, ge=0, le=100)
     recorded_at: datetime | None = None
+
+    @model_validator(mode="after")
+    def reject_implausible_future_timestamp(self):
+        if self.recorded_at is not None:
+            recorded_at = self.recorded_at
+            if recorded_at.tzinfo is None:
+                recorded_at = recorded_at.replace(tzinfo=timezone.utc)
+            else:
+                recorded_at = recorded_at.astimezone(timezone.utc)
+            if recorded_at > datetime.now(timezone.utc) + timedelta(minutes=5):
+                raise ValueError("La fecha GPS no puede estar más de 5 minutos en el futuro")
+        return self
 class SosIn(BaseModel):
     circle_id: int | None = Field(default=None, ge=1)
     latitude: float | None = Field(default=None, ge=-90, le=90)

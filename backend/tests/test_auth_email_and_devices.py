@@ -1,6 +1,8 @@
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock
 
+import pytest
+
 from app import main, models
 
 
@@ -183,3 +185,48 @@ def test_live_hub_disconnect_session_preserves_other_device_connections():
         assert hub.connections[7][second] == (42, 1002)
 
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    ("path", "purpose"),
+    [
+        ("/auth/email/verification/request", "verify_email"),
+        ("/auth/password/reset/request", "reset_password"),
+    ],
+)
+def test_auth_code_request_invalidates_code_when_email_delivery_fails(
+    client, db_session, user_factory, monkeypatch, path, purpose
+):
+    user = user_factory()
+    monkeypatch.setattr(main, "send_auth_code_email", lambda *args: False)
+
+    response = client.post(path, json={"email": user.email})
+    unknown_account = client.post(path, json={"email": "missing-account@example.com"})
+
+    # Keep the response indistinguishable so the endpoint does not enumerate accounts.
+    assert response.status_code == unknown_account.status_code == 202
+    assert response.json() == unknown_account.json()
+
+    row = db_session.query(models.AuthCode).filter_by(
+        user_id=user.id, purpose=purpose
+    ).one()
+    assert row.consumed_at is not None
+
+
+def test_password_change_is_rate_limited_after_failed_current_password(
+    client, user_factory, auth_headers, monkeypatch
+):
+    from app.config import settings
+    from app.ratelimit import limiter
+
+    user = user_factory()
+    headers = auth_headers(user)
+    monkeypatch.setattr(settings, "rate_limit_enabled", True)
+    monkeypatch.setattr(settings, "auth_rate_limit_per_minute", 1)
+    limiter.reset()
+
+    payload = {"current_password": "incorrecta", "new_password": "nueva-contrasena-segura"}
+    first = client.post("/users/me/password", headers=headers, json=payload)
+    second = client.post("/users/me/password", headers=headers, json=payload)
+    assert first.status_code == 400
+    assert second.status_code == 429

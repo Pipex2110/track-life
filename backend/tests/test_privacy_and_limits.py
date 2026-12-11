@@ -8,15 +8,15 @@ from pydantic import ValidationError
 from app import main, models
 from app.config import Settings, DEFAULT_JWT_SECRET
 from app.maintenance import purge_expired
-from app.ratelimit import RateLimiter
+from app.ratelimit import RateLimiter, allow_websocket_handshake, limiter
 
 
 def test_production_requires_real_jwt_secret():
     with pytest.raises(ValidationError):
-        Settings(environment="production", jwt_secret=DEFAULT_JWT_SECRET)
+        Settings(environment="production", jwt_secret=DEFAULT_JWT_SECRET, rate_limit_enabled=True)
     with pytest.raises(ValidationError):
-        Settings(environment="production", jwt_secret="corto")
-    Settings(environment="production", jwt_secret="x" * 40, maintenance_interval_minutes=60)
+        Settings(environment="production", jwt_secret="corto", rate_limit_enabled=True)
+    Settings(environment="production", jwt_secret="x" * 40, maintenance_interval_minutes=60, rate_limit_enabled=True)
     Settings(environment="development")  # el valor por defecto solo se tolera en desarrollo
 
 
@@ -25,6 +25,29 @@ def test_location_retention_is_fixed_to_the_approved_90_days():
     for invalid_days in (0, 1, 89, 91, -1):
         with pytest.raises(ValidationError):
             Settings(location_retention_days=invalid_days)
+
+
+def test_production_requires_rate_limiting_to_remain_enabled():
+    with pytest.raises(ValidationError):
+        Settings(
+            environment="production",
+            jwt_secret="x" * 40,
+            maintenance_interval_minutes=60,
+            rate_limit_enabled=False,
+        )
+
+
+def test_production_trusts_only_exact_proxy_addresses():
+    valid = dict(
+        environment="production",
+        jwt_secret="x" * 40,
+        maintenance_interval_minutes=60,
+        rate_limit_enabled=True,
+    )
+    Settings(**valid, trusted_proxy_ips="127.0.0.1,172.20.0.5/32")
+    for proxy_range in ("172.20.0.0/24", "0.0.0.0/0", "::/0"):
+        with pytest.raises(ValidationError):
+            Settings(**valid, trusted_proxy_ips=proxy_range)
 
 
 def test_production_requires_enabled_retention_maintenance():
@@ -36,7 +59,7 @@ def test_production_requires_enabled_retention_maintenance():
         )
 
     # The approved 90-day policy and an active maintenance schedule are valid.
-    Settings(environment="production", jwt_secret="x" * 40, maintenance_interval_minutes=60)
+    Settings(environment="production", jwt_secret="x" * 40, maintenance_interval_minutes=60, rate_limit_enabled=True)
 
 
 def test_rate_limiter_blocks_after_limit_and_recovers():
@@ -259,3 +282,70 @@ def test_auth_code_hash_is_keyed_and_not_plain_sha256(monkeypatch):
     same_code_other_purpose = main.auth_code_hash(code, user_id=1, purpose="verify_email")
     assert same_code_other_user != first
     assert same_code_other_purpose != first
+
+
+def test_account_deletion_holds_session_lock_through_revocation(
+    db_session, user_factory, circle_factory, membership_factory, monkeypatch
+):
+    owner, member = user_factory(), user_factory()
+    circle = circle_factory(owner_id=owner.id)
+    membership_factory(circle_id=circle.id, user_id=owner.id, role="owner")
+    membership_factory(circle_id=circle.id, user_id=member.id, role="member")
+    states = []
+
+    async def observe_disconnect(circle_id, user_id):
+        states.append(main._user_session_lock(user_id).locked())
+
+    monkeypatch.setattr(main.hub, "disconnect_user", observe_disconnect)
+    from app.schemas import PasswordConfirmIn
+    asyncio.run(main.delete_my_account(
+        PasswordConfirmIn(password="contraseña-segura-123"), db_session, member
+    ))
+    assert states == [True]
+
+
+
+def test_websocket_handshake_rate_limit_is_per_ip(monkeypatch):
+    monkeypatch.setattr("app.ratelimit.settings.rate_limit_enabled", True)
+    limiter.reset()
+    assert all(allow_websocket_handshake("192.0.2.10") for _ in range(30))
+    assert allow_websocket_handshake("192.0.2.10") is False
+    assert allow_websocket_handshake("192.0.2.11") is True
+    limiter.reset()
+
+
+def test_rate_limiter_enforces_hard_key_capacity_and_fails_closed():
+    limiter = RateLimiter(max_keys=2)
+    assert limiter.allow("auth:192.0.2.1", 2)
+    assert limiter.allow("auth:192.0.2.2", 2)
+    assert limiter.allow("auth:192.0.2.3", 2) is False
+    assert len(limiter._hits) == 2
+    # Existing keys remain usable even while new keys are refused.
+    assert limiter.allow("auth:192.0.2.1", 2) is True
+    assert len(limiter._hits) <= limiter.max_keys
+
+
+def test_rate_limiter_reclaims_expired_keys_before_refusing_new_keys():
+    limiter = RateLimiter(max_keys=1)
+    assert limiter.allow("auth:192.0.2.1", 1, window_seconds=0.0)
+    assert limiter.allow("auth:192.0.2.2", 1, window_seconds=0.0)
+    assert len(limiter._hits) == 1
+
+
+def test_trusted_proxy_allowlist_requires_explicit_ip_or_cidr():
+    Settings(
+        environment="production",
+        jwt_secret="x" * 40,
+        maintenance_interval_minutes=60,
+        rate_limit_enabled=True,
+        trusted_proxy_ips="127.0.0.1,172.20.0.5/32",
+    )
+    for invalid in ("*", "127.0.0.1,*", "", "proxy.internal", "not-an-ip"):
+        with pytest.raises(ValidationError):
+            Settings(
+                environment="production",
+                jwt_secret="x" * 40,
+                maintenance_interval_minutes=60,
+                rate_limit_enabled=True,
+                trusted_proxy_ips=invalid,
+            )

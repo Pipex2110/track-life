@@ -298,3 +298,34 @@ def test_circle_locations_hide_expired_gps_even_before_maintenance(
 
     assert response.status_code == 200
     assert response.json() == []
+
+
+def test_location_sync_rejects_gps_timestamp_too_far_in_future(client, user_factory, circle_factory, membership_factory, auth_headers):
+    user = user_factory()
+    circle = circle_factory(owner_id=user.id)
+    membership_factory(circle_id=circle.id, user_id=user.id, role="owner", sharing_enabled=True)
+    future_location = {
+        "latitude": 9.9, "longitude": -84.1, "activity": "A pie",
+        "recorded_at": (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat(),
+    }
+    response = client.post("/sync", json={"operations": [
+        op("future-location-0001", "location", future_location)
+    ]}, headers=auth_headers(user))
+
+    assert response.status_code == 200
+    assert len(response.json()["rejected"]) == 1
+    assert "Datos de ubicación inválidos" in response.json()["rejected"][0]["reason"]
+
+
+def test_direct_location_rejects_gps_timestamp_too_far_in_future(client, user_factory, circle_factory, membership_factory, auth_headers):
+    user = user_factory()
+    circle = circle_factory(owner_id=user.id)
+    membership_factory(circle_id=circle.id, user_id=user.id, role="owner", sharing_enabled=True)
+    future_location = {
+        "latitude": 9.9, "longitude": -84.1, "activity": "A pie",
+        "recorded_at": (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat(),
+    }
+    response = client.post("/locations", json=future_location, headers=auth_headers(user))
+
+    assert response.status_code == 422
+    assert "5 minutos en el futuro" in str(response.json()["detail"])

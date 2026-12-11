@@ -12,7 +12,7 @@ services:
       interval: 5s
       timeout: 5s
       retries: 10
-    networks: [private]
+    networks: [data]
   api:
     # Fixed name intentionally prevents `docker compose --scale api=N`.
     # A single API container is required while runtime state remains in memory.
@@ -24,6 +24,8 @@ services:
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in .env}
       ACCESS_TOKEN_MINUTES: 30
       ENVIRONMENT: production
+      # Trust only the static Caddy address on the private edge network.
+      TRUSTED_PROXY_IPS: ${TRUSTED_PROXY_IPS:-172.30.0.2}
       LOCATION_RETENTION_DAYS: ${LOCATION_RETENTION_DAYS:-90}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
@@ -34,9 +36,37 @@ services:
       SMTP_STARTTLS: ${SMTP_STARTTLS:-true}
       AUTH_CODE_MINUTES: ${AUTH_CODE_MINUTES:-15}
       FIREBASE_SERVICE_ACCOUNT_PATH: ${FIREBASE_SERVICE_ACCOUNT_PATH:-}
+      GOOGLE_WEB_CLIENT_ID: ${GOOGLE_WEB_CLIENT_ID:-}
     depends_on:
       db: {condition: service_healthy}
-    ports: ["127.0.0.1:8000:8000"]
-    networks: [private]
-volumes: {lifetrack_db:}
-networks: {private:}
+    networks: [edge, data]
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      LIFETRACK_DOMAIN: ${LIFETRACK_DOMAIN:?Set LIFETRACK_DOMAIN in .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api: {condition: service_healthy}
+    networks:
+      edge:
+        ipv4_address: ${LIFETRACK_CADDY_IP:-172.30.0.2}
+volumes:
+  lifetrack_db:
+  caddy_data:
+  caddy_config:
+networks:
+  # Caddy has a stable address so Uvicorn trusts forwarded client IPs only
+  # from this proxy. Change the subnet if it overlaps with the host/VPN/LAN.
+  edge:
+    ipam:
+      config:
+        - subnet: ${LIFETRACK_DOCKER_SUBNET:-172.30.0.0/24}
+  data:

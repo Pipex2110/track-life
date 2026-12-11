@@ -12,6 +12,8 @@ import jwt
 from fastapi import FastAPI, Depends, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from pwdlib import PasswordHash
+from google.auth.transport.requests import Request as GoogleRequest
+from google.oauth2 import id_token as google_id_token
 from sqlalchemy import select, delete, update, text, func
 from sqlalchemy.orm import Session
 
@@ -19,7 +21,7 @@ from . import models, schemas
 from .config import settings
 from .db import Base, engine, get_db, SessionLocal
 from .maintenance import purge_expired
-from .ratelimit import auth_rate_limit
+from .ratelimit import auth_rate_limit, allow_websocket_handshake, enforce_sos_rate_limit
 from .notifications import send_auth_code_email, send_fcm
 
 VERSION = "0.32.19-dev"
@@ -75,86 +77,175 @@ bearer = HTTPBearer()
 class LiveHub:
     MAX_CONNECTIONS_PER_CIRCLE = 100
     MAX_CONNECTIONS_TOTAL = 500
+    # Fan-out is concurrent, so this bounds one broadcast/revocation rather than N * timeout.
+    SOCKET_IO_TIMEOUT_SECONDS = 10.0
 
     def __init__(self):
-        # Keep the authenticated user for each socket so access can be revoked
-        # immediately when a member leaves or is removed from a circle.
         self.connections: dict[int, dict[WebSocket, tuple[int, int]]] = {}
+        self._pending_by_circle: dict[int, int] = {}
+        self._pending_total = 0
+        self._join_lock = asyncio.Lock()
+        # Reference-counted locks prevent cleanup from creating two locks for one socket.
+        self._send_locks: dict[WebSocket, tuple[asyncio.Lock, int]] = {}
 
     @property
     def connection_count(self) -> int:
         return sum(len(items) for items in self.connections.values())
 
     async def join(self, circle_id: int, ws: WebSocket, user_id: int, session_id: int) -> bool:
-        current = self.connections.get(circle_id, {})
-        if len(current) >= self.MAX_CONNECTIONS_PER_CIRCLE or self.connection_count >= self.MAX_CONNECTIONS_TOTAL:
+        async with self._join_lock:
+            current_count = len(self.connections.get(circle_id, {}))
+            pending_circle = self._pending_by_circle.get(circle_id, 0)
+            if (current_count + pending_circle >= self.MAX_CONNECTIONS_PER_CIRCLE
+                    or self.connection_count + self._pending_total >= self.MAX_CONNECTIONS_TOTAL):
+                accepted = False
+            else:
+                self._pending_by_circle[circle_id] = pending_circle + 1
+                self._pending_total += 1
+                accepted = True
+        if not accepted:
             await ws.close(code=1013, reason="Servidor ocupado; reintenta más tarde")
             return False
-        await ws.accept()
-        self.connections.setdefault(circle_id, {})[ws] = (user_id, session_id)
+        try:
+            await ws.accept()
+        except BaseException:
+            async with self._join_lock:
+                self._release_pending(circle_id)
+            raise
+        async with self._join_lock:
+            self._release_pending(circle_id)
+            self.connections.setdefault(circle_id, {})[ws] = (user_id, session_id)
         return True
 
-    def leave(self, circle_id: int, ws: WebSocket):
+    def _release_pending(self, circle_id: int) -> None:
+        pending = self._pending_by_circle.get(circle_id, 0)
+        if pending <= 1:
+            self._pending_by_circle.pop(circle_id, None)
+        else:
+            self._pending_by_circle[circle_id] = pending - 1
+        self._pending_total = max(0, self._pending_total - 1)
+
+    def _leave_unlocked(self, circle_id: int, ws: WebSocket) -> None:
         members = self.connections.get(circle_id)
         if members is not None:
             members.pop(ws, None)
             if not members:
                 self.connections.pop(circle_id, None)
 
-    async def disconnect_user(self, circle_id: int, user_id: int):
-        """Close every live socket belonging to a user whose membership ended."""
-        members = self.connections.get(circle_id, {})
-        targets = [ws for ws, identity in tuple(members.items()) if identity[0] == user_id]
-        for ws in targets:
-            self.leave(circle_id, ws)
+    @asynccontextmanager
+    async def _socket_send_lock(self, ws: WebSocket):
+        state = self._send_locks.get(ws)
+        lock, users = state if state is not None else (asyncio.Lock(), 0)
+        self._send_locks[ws] = (lock, users + 1)
+        try:
+            async with lock:
+                yield
+        finally:
+            current = self._send_locks.get(ws)
+            if current is not None and current[0] is lock:
+                remaining = current[1] - 1
+                if remaining > 0:
+                    self._send_locks[ws] = (lock, remaining)
+                elif any(ws in members for members in self.connections.values()):
+                    self._send_locks[ws] = (lock, 0)
+                else:
+                    self._send_locks.pop(ws, None)
+
+    async def leave(self, circle_id: int, ws: WebSocket):
+        async with self._join_lock:
+            self._leave_unlocked(circle_id, ws)
+        async with self._socket_send_lock(ws):
+            pass
+
+    async def _send_one(self, circle_id: int, ws: WebSocket, payload: dict) -> bool:
+        async with self._socket_send_lock(ws):
+            async with self._join_lock:
+                connected = ws in self.connections.get(circle_id, {})
+            if not connected:
+                return False
             try:
-                await ws.close(code=1008, reason="Ya no perteneces a este círculo")
+                await asyncio.wait_for(ws.send_json(payload), timeout=self.SOCKET_IO_TIMEOUT_SECONDS)
+                return True
+            except Exception:
+                async with self._join_lock:
+                    self._leave_unlocked(circle_id, ws)
+                try:
+                    await asyncio.wait_for(
+                        ws.close(code=1011, reason="Conexión inestable"),
+                        timeout=self.SOCKET_IO_TIMEOUT_SECONDS,
+                    )
+                except Exception:
+                    pass
+                return False
+
+    async def send_to(self, circle_id: int, ws: WebSocket, payload: dict) -> bool:
+        """Send control frames through the same per-socket lock as broadcasts."""
+        return await self._send_one(circle_id, ws, payload)
+
+    async def _close_one(self, ws: WebSocket, reason: str) -> None:
+        async with self._socket_send_lock(ws):
+            try:
+                await asyncio.wait_for(
+                    ws.close(code=1008, reason=reason),
+                    timeout=self.SOCKET_IO_TIMEOUT_SECONDS,
+                )
             except Exception:
                 pass
+
+    async def _close_targets(self, targets, reason: str) -> None:
+        if targets:
+            await asyncio.gather(
+                *(self._close_one(ws, reason) for ws in targets),
+                return_exceptions=True,
+            )
+
+    async def disconnect_user(self, circle_id: int, user_id: int):
+        async with self._join_lock:
+            members = self.connections.get(circle_id, {})
+            targets = [ws for ws, identity in tuple(members.items()) if identity[0] == user_id]
+            for ws in targets:
+                self._leave_unlocked(circle_id, ws)
+        await self._close_targets(targets, "Ya no perteneces a este círculo")
 
     async def disconnect_all_user(self, user_id: int):
-        """Close every live socket owned by a user after global session revocation."""
-        circle_ids = tuple(
-            circle_id for circle_id, members in self.connections.items()
-            if any(identity[0] == user_id for identity in members.values())
-        )
-        for circle_id in circle_ids:
-            await self.disconnect_user(circle_id, user_id)
+        async with self._join_lock:
+            circle_ids = tuple(
+                circle_id for circle_id, members in self.connections.items()
+                if any(identity[0] == user_id for identity in members.values())
+            )
+        if circle_ids:
+            await asyncio.gather(
+                *(self.disconnect_user(circle_id, user_id) for circle_id in circle_ids),
+                return_exceptions=True,
+            )
 
     async def disconnect_session(self, user_id: int, session_id: int):
-        """Close only sockets authenticated by the revoked refresh session."""
-        targets = [
-            (circle_id, ws)
-            for circle_id, members in tuple(self.connections.items())
-            for ws, identity in tuple(members.items())
-            if identity == (user_id, session_id)
-        ]
-        for circle_id, ws in targets:
-            self.leave(circle_id, ws)
-            try:
-                await ws.close(code=1008, reason="La sesión fue cerrada")
-            except Exception:
-                pass
+        async with self._join_lock:
+            targets = [
+                (circle_id, ws)
+                for circle_id, members in tuple(self.connections.items())
+                for ws, identity in tuple(members.items())
+                if identity == (user_id, session_id)
+            ]
+            for circle_id, ws in targets:
+                self._leave_unlocked(circle_id, ws)
+        await self._close_targets([ws for _, ws in targets], "La sesión fue cerrada")
 
     async def disconnect_circle(self, circle_id: int):
-        """Close every live socket after its circle is permanently deleted."""
-        targets = tuple(self.connections.get(circle_id, {}))
-        for ws in targets:
-            self.leave(circle_id, ws)
-            try:
-                await ws.close(code=1008, reason="El círculo fue eliminado")
-            except Exception:
-                pass
+        async with self._join_lock:
+            targets = tuple(self.connections.get(circle_id, {}))
+            for ws in targets:
+                self._leave_unlocked(circle_id, ws)
+        await self._close_targets(targets, "El círculo fue eliminado")
 
     async def broadcast(self, circle_id: int, payload: dict):
-        dead = []
-        for ws in tuple(self.connections.get(circle_id, {})):
-            try:
-                await ws.send_json(payload)
-            except Exception:
-                dead.append(ws)
-        for ws in dead:
-            self.leave(circle_id, ws)
+        async with self._join_lock:
+            targets = tuple(self.connections.get(circle_id, {}))
+        if targets:
+            await asyncio.gather(
+                *(self._send_one(circle_id, ws, payload) for ws in targets),
+                return_exceptions=True,
+            )
 hub = LiveHub()
 # Serialize WebSocket registration against credential revocation per account.
 # Locks are retained only while an operation is using or waiting on them.
@@ -294,6 +385,19 @@ def consume_auth_code(db: Session, user: models.User, purpose: str, raw_code: st
     db.commit()
     return item
 
+def discard_auth_code(db: Session, user: models.User, purpose: str, raw_code: str) -> None:
+    """Invalidate a code that could not be delivered; never leave an unusable live code."""
+    item = db.scalar(select(models.AuthCode).where(
+        models.AuthCode.user_id == user.id,
+        models.AuthCode.purpose == purpose,
+        models.AuthCode.code_hash == auth_code_hash(raw_code, user.id, purpose),
+        models.AuthCode.consumed_at.is_(None),
+    ).with_for_update())
+    if item:
+        item.consumed_at = datetime.now(timezone.utc)
+        db.commit()
+
+
 def require_member(db: Session, circle_id: int, user_id: int):
     membership = db.scalar(select(models.Membership).where(models.Membership.circle_id==circle_id, models.Membership.user_id==user_id))
     if not membership: raise HTTPException(404, "Círculo no encontrado")
@@ -318,6 +422,75 @@ def register(data: schemas.RegisterIn, db: Session=Depends(get_db)):
     user=models.User(email=email, display_name=data.display_name.strip(), password_hash=passwords.hash(data.password))
     db.add(user); db.commit(); db.refresh(user)
     return token_pair(user.id, db)
+
+@app.post("/auth/google", response_model=schemas.TokenOut, dependencies=[Depends(auth_rate_limit)])
+def google_sign_in(data: schemas.GoogleSignInIn, db: Session = Depends(get_db)):
+    """Validate a Google ID token; never link an existing password account implicitly."""
+    if not settings.google_web_client_id:
+        raise HTTPException(503, "El inicio con Google no está configurado en el servidor")
+    try:
+        claims = google_id_token.verify_oauth2_token(
+            data.id_token, GoogleRequest(), audience=settings.google_web_client_id
+        )
+    except Exception:
+        raise HTTPException(401, "La credencial de Google no es válida o ha vencido")
+    subject = str(claims.get("sub", "")).strip()
+    email = str(claims.get("email", "")).strip().lower()
+    if not subject or not email or claims.get("email_verified") is not True:
+        raise HTTPException(401, "Google no confirmó una identidad y correo verificados")
+    identity = db.scalar(select(models.GoogleIdentity).where(models.GoogleIdentity.subject == subject))
+    if identity:
+        user = db.get(models.User, identity.user_id)
+        if not user or not user.active:
+            raise HTTPException(401, "La cuenta vinculada no está disponible")
+        if user.email.lower() != email:
+            raise HTTPException(401, "El correo de la identidad de Google cambió; vuelve a vincularla")
+        return token_pair(user.id, db)
+    existing = db.scalar(select(models.User).where(models.User.email == email))
+    if existing:
+        raise HTTPException(409, "Ya existe una cuenta con este correo. Inicia sesión con ella y vincula Google desde Cuenta.")
+    display_name = str(claims.get("name") or email.split("@", 1)[0]).strip()[:80] or "Usuario"
+    user = models.User(
+        email=email, display_name=display_name,
+        password_hash=passwords.hash(token_urlsafe(48)), email_verified=True,
+    )
+    db.add(user)
+    db.flush()
+    db.add(models.GoogleIdentity(user_id=user.id, subject=subject, email=email))
+    db.commit()
+    return token_pair(user.id, db)
+
+
+@app.post("/auth/google/link", status_code=200, dependencies=[Depends(auth_rate_limit)])
+def link_google_identity(
+    data: schemas.GoogleSignInIn,
+    db: Session = Depends(get_db),
+    user: models.User = Depends(current_user),
+):
+    """Link Google only from an authenticated Life Track account with matching verified email."""
+    if not settings.google_web_client_id:
+        raise HTTPException(503, "El inicio con Google no está configurado en el servidor")
+    try:
+        claims = google_id_token.verify_oauth2_token(
+            data.id_token, GoogleRequest(), audience=settings.google_web_client_id
+        )
+    except Exception:
+        raise HTTPException(401, "La credencial de Google no es válida o ha vencido")
+    subject = str(claims.get("sub", "")).strip()
+    email = str(claims.get("email", "")).strip().lower()
+    if not subject or claims.get("email_verified") is not True or email != user.email.lower():
+        raise HTTPException(403, "La cuenta Google debe tener el mismo correo verificado que Life Track")
+    by_subject = db.scalar(select(models.GoogleIdentity).where(models.GoogleIdentity.subject == subject))
+    by_user = db.scalar(select(models.GoogleIdentity).where(models.GoogleIdentity.user_id == user.id))
+    if by_subject and by_subject.user_id != user.id:
+        raise HTTPException(409, "Esta cuenta Google ya está vinculada a otro usuario")
+    if by_user and by_user.subject != subject:
+        raise HTTPException(409, "La cuenta Life Track ya tiene otra identidad Google vinculada")
+    if not by_user:
+        db.add(models.GoogleIdentity(user_id=user.id, subject=subject, email=email))
+        db.commit()
+    return {"linked": True}
+
 
 @app.post("/auth/login", response_model=schemas.TokenOut, dependencies=[Depends(auth_rate_limit)])
 def login(data: schemas.LoginIn, db: Session=Depends(get_db)):
@@ -350,7 +523,7 @@ async def refresh(data: schemas.RefreshIn, db: Session = Depends(get_db)):
         await hub.disconnect_session(user_id, session_id)
         return token_pair(user.id, db)
 
-@app.post("/auth/logout", status_code=204)
+@app.post("/auth/logout", status_code=204, dependencies=[Depends(auth_rate_limit)])
 async def logout(data: schemas.RefreshIn, db: Session = Depends(get_db)):
     candidate = db.scalar(select(models.RefreshSession).where(
         models.RefreshSession.token_hash == refresh_hash(data.refresh_token)
@@ -382,7 +555,7 @@ def update_me(data: schemas.ProfileUpdateIn, db: Session = Depends(get_db), user
     db.commit()
     return {"id":user.id,"email":user.email,"display_name":user.display_name}
 
-@app.post("/users/me/password", status_code=204)
+@app.post("/users/me/password", status_code=204, dependencies=[Depends(auth_rate_limit)])
 async def change_password(data: schemas.PasswordChangeIn, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
     async with _user_session_lock(user.id):
         if not passwords.verify(data.current_password, user.password_hash):
@@ -409,7 +582,9 @@ async def request_email_verification(data: schemas.EmailCodeRequest, db: Session
     user = db.scalar(select(models.User).where(models.User.email == data.email.lower(), models.User.active == True))
     if user and not user.email_verified:
         code = issue_auth_code(db, user, "verify_email")
-        await asyncio.to_thread(send_auth_code_email, user.email, code, "verify_email")
+        delivered = await asyncio.to_thread(send_auth_code_email, user.email, code, "verify_email")
+        if not delivered:
+            discard_auth_code(db, user, "verify_email", code)
     # Respuesta uniforme: no revela si la cuenta existe.
     return {"message": "Si la cuenta requiere verificación, recibirás un correo."}
 
@@ -428,7 +603,9 @@ async def request_password_reset(data: schemas.EmailCodeRequest, db: Session = D
     user = db.scalar(select(models.User).where(models.User.email == data.email.lower(), models.User.active == True))
     if user:
         code = issue_auth_code(db, user, "reset_password")
-        await asyncio.to_thread(send_auth_code_email, user.email, code, "reset_password")
+        delivered = await asyncio.to_thread(send_auth_code_email, user.email, code, "reset_password")
+        if not delivered:
+            discard_auth_code(db, user, "reset_password", code)
     return {"message": "Si la cuenta existe, recibirás instrucciones por correo."}
 
 @app.post("/auth/password/reset/confirm", status_code=204, dependencies=[Depends(auth_rate_limit)])
@@ -471,7 +648,7 @@ def unregister_fcm_token(data: schemas.DeviceTokenIn, db: Session = Depends(get_
     db.commit()
     return
 
-@app.post("/circles", status_code=201)
+@app.post("/circles", status_code=201, dependencies=[Depends(auth_rate_limit)])
 def create_circle(data: schemas.CircleIn, db: Session=Depends(get_db), user: models.User=Depends(current_user)):
     circle=models.Circle(name=data.name.strip(),owner_id=user.id); db.add(circle); db.flush()
     db.add(models.Membership(circle_id=circle.id,user_id=user.id,role="owner",sharing_enabled=False)); db.commit(); db.refresh(circle)
@@ -482,7 +659,7 @@ def list_circles(db: Session=Depends(get_db), user: models.User=Depends(current_
     rows=db.execute(select(models.Circle,models.Membership).join(models.Membership).where(models.Membership.user_id==user.id)).all()
     return [{"id":c.id,"name":c.name,"role":m.role,"sharing_enabled":m.sharing_enabled} for c,m in rows]
 
-@app.post("/circles/{circle_id}/invites")
+@app.post("/circles/{circle_id}/invites", dependencies=[Depends(auth_rate_limit)])
 def create_invite(circle_id:int, db:Session=Depends(get_db), user:models.User=Depends(current_user)):
     member=require_member(db,circle_id,user.id)
     if member.role not in ("owner","admin"): raise HTTPException(403,"Solo administradores pueden invitar")
@@ -497,14 +674,49 @@ def create_invite(circle_id:int, db:Session=Depends(get_db), user:models.User=De
     db.commit()
     return {"code":code,"expires_at":invite.expires_at}
 
-@app.post("/circles/join/{code}")
-def join_circle(code:str, db:Session=Depends(get_db), user:models.User=Depends(current_user)):
+@app.post("/circles/join/{code}", dependencies=[Depends(auth_rate_limit)])
+def join_circle(code: str, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
     code_hash = hashlib.sha256(code.encode("utf-8")).hexdigest()
-    invite=db.scalar(select(models.Invite).where(models.Invite.code==code_hash,models.Invite.used==False).with_for_update())
-    if not invite or _as_utc(invite.expires_at) < datetime.now(timezone.utc): raise HTTPException(404,"Invitación inválida o vencida")
-    if not db.scalar(select(models.Membership).where(models.Membership.circle_id==invite.circle_id,models.Membership.user_id==user.id)):
-        db.add(models.Membership(circle_id=invite.circle_id,user_id=user.id,role="member",sharing_enabled=False))
-    invite.used=True; db.commit(); return {"circle_id":invite.circle_id,"joined":True}
+    # Read the invite only to discover its circle. The circle row is the shared
+    # serialization point with delete_circle, including across API processes.
+    invite_snapshot = db.scalar(select(models.Invite).where(
+        models.Invite.code == code_hash,
+        models.Invite.used.is_(False),
+    ))
+    if not invite_snapshot or _as_utc(invite_snapshot.expires_at) < datetime.now(timezone.utc):
+        raise HTTPException(404, "Invitación inválida o vencida")
+
+    circle_id = invite_snapshot.circle_id
+    circle = db.scalar(select(models.Circle).where(
+        models.Circle.id == circle_id
+    ).with_for_update())
+    if circle is None:
+        raise HTTPException(404, "Invitación inválida o vencida")
+
+    # Lock the invite only after the circle lock: deletion uses the same order,
+    # preventing deadlocks and ensuring a stale invite cannot join a deleted circle.
+    invite = db.scalar(select(models.Invite).where(
+        models.Invite.id == invite_snapshot.id,
+        models.Invite.code == code_hash,
+        models.Invite.used.is_(False),
+    ).with_for_update())
+    if not invite or _as_utc(invite.expires_at) < datetime.now(timezone.utc):
+        raise HTTPException(404, "Invitación inválida o vencida")
+
+    existing = db.scalar(select(models.Membership).where(
+        models.Membership.circle_id == circle_id,
+        models.Membership.user_id == user.id,
+    ))
+    if existing is None:
+        db.add(models.Membership(
+            circle_id=circle_id,
+            user_id=user.id,
+            role="member",
+            sharing_enabled=False,
+        ))
+    invite.used = True
+    db.commit()
+    return {"circle_id": circle_id, "joined": True}
 
 @app.get("/circles/{circle_id}/members")
 def circle_members(circle_id: int, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
@@ -525,35 +737,39 @@ def circle_members(circle_id: int, db: Session = Depends(get_db), user: models.U
 @app.delete("/circles/{circle_id}/members/{member_user_id}", status_code=204)
 async def remove_circle_member(circle_id: int, member_user_id: int, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
     actor = require_member(db, circle_id, user.id)
-    target = require_member(db, circle_id, member_user_id)
     if actor.role not in ("owner", "admin"):
         raise HTTPException(403, "No tienes permisos para administrar miembros")
-    if target.role == "owner":
-        raise HTTPException(400, "Transfiere la propiedad antes de retirar al propietario")
-    db.delete(target)
-    db.commit()
-    # Revoke existing sockets as well as future REST/WebSocket access.
-    await hub.disconnect_user(circle_id, member_user_id)
-    await hub.broadcast(circle_id, {
-        "type": "member_removed",
-        "user_id": member_user_id,
-        "circle_id": circle_id,
-    })
+    # Serialize membership revocation with WebSocket ticket validation and join.
+    async with _user_session_lock(member_user_id):
+        target = require_member(db, circle_id, member_user_id)
+        if target.role == "owner":
+            raise HTTPException(400, "Transfiere la propiedad antes de retirar al propietario")
+        if actor.role != "owner" and target.role == "admin":
+            raise HTTPException(403, "Solo el propietario puede retirar a otro administrador")
+        db.delete(target)
+        db.commit()
+        await hub.disconnect_user(circle_id, member_user_id)
+        await hub.broadcast(circle_id, {
+            "type": "member_removed",
+            "user_id": member_user_id,
+            "circle_id": circle_id,
+        })
     return
 
 @app.delete("/circles/{circle_id}/leave", status_code=204)
 async def leave_circle(circle_id: int, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
-    membership = require_member(db, circle_id, user.id)
-    if membership.role == "owner":
-        raise HTTPException(400, "El propietario debe transferir la propiedad o eliminar el círculo")
-    db.delete(membership)
-    db.commit()
-    await hub.disconnect_user(circle_id, user.id)
-    await hub.broadcast(circle_id, {
-        "type": "member_left",
-        "user_id": user.id,
-        "circle_id": circle_id,
-    })
+    async with _user_session_lock(user.id):
+        membership = require_member(db, circle_id, user.id)
+        if membership.role == "owner":
+            raise HTTPException(400, "El propietario debe transferir la propiedad o eliminar el círculo")
+        db.delete(membership)
+        db.commit()
+        await hub.disconnect_user(circle_id, user.id)
+        await hub.broadcast(circle_id, {
+            "type": "member_left",
+            "user_id": user.id,
+            "circle_id": circle_id,
+        })
     return
 
 @app.post("/circles/{circle_id}/sharing")
@@ -597,18 +813,23 @@ async def publish_location(data:schemas.LocationIn, db:Session=Depends(get_db), 
         )
     loc=models.Location(user_id=user.id, **data.model_dump(exclude={"recorded_at"}), recorded_at=recorded_at)
     async with _user_sharing_lock(user.id):
-        # Re-read memberships only after acquiring the same lock used by sharing
-        # changes; a stale pre-lock snapshot could disclose a location post-revoke.
         memberships=db.scalars(select(models.Membership).where(
             models.Membership.user_id==user.id,
             models.Membership.sharing_enabled==True,
         )).all()
         if not memberships:
             raise HTTPException(403, "Activa voluntariamente la ubicación compartida en al menos un círculo")
+        latest = db.scalar(select(models.Location).where(
+            models.Location.user_id == user.id
+        ).order_by(models.Location.recorded_at.desc(), models.Location.id.desc()).limit(1))
+        is_latest = latest is None or _as_utc(recorded_at) >= _as_utc(latest.recorded_at)
         db.add(loc); db.commit(); db.refresh(loc)
-        payload={"type":"location","user_id":user.id,"display_name":user.display_name,"latitude":data.latitude,"longitude":data.longitude,"accuracy_m":data.accuracy_m,"speed_kmh":data.speed_kmh,"activity":data.activity,"battery_pct":data.battery_pct,"recorded_at":loc.recorded_at.isoformat()}
-        for membership in memberships:
-            await hub.broadcast(membership.circle_id,payload)
+        if is_latest:
+            payload={"type":"location","user_id":user.id,"display_name":user.display_name,"latitude":data.latitude,"longitude":data.longitude,"accuracy_m":data.accuracy_m,"speed_kmh":data.speed_kmh,"activity":data.activity,"battery_pct":data.battery_pct,"recorded_at":loc.recorded_at.isoformat()}
+            await asyncio.gather(
+                *(hub.broadcast(membership.circle_id, payload) for membership in memberships),
+                return_exceptions=True,
+            )
         return {"stored":True,"id":loc.id}
 
 @app.get("/circles/{circle_id}/members/locations")
@@ -797,6 +1018,7 @@ def _process_sos_notification_outbox(limit: int = 100) -> int:
 @app.post("/sos", status_code=201)
 async def send_sos(data:schemas.SosIn, db:Session=Depends(get_db), user:models.User=Depends(current_user)):
     if data.circle_id is not None: require_member(db,data.circle_id,user.id)
+    enforce_sos_rate_limit(user.id)
     event=models.SosEvent(user_id=user.id,**data.model_dump()); db.add(event); db.flush()
     recipient_count = _enqueue_sos_deliveries(db, event)
     db.commit(); db.refresh(event)
@@ -834,10 +1056,35 @@ async def delete_circle(circle_id: int, db: Session = Depends(get_db), user: mod
     membership = require_member(db, circle_id, user.id)
     if membership.role != "owner":
         raise HTTPException(403, "Solo el propietario puede eliminar el círculo")
-    _delete_circle_rows(db, circle_id)
-    db.commit()
-    await hub.broadcast(circle_id, {"type": "circle_deleted", "circle_id": circle_id})
-    await hub.disconnect_circle(circle_id)
+
+    # Match join_circle's database lock before taking the membership snapshot.
+    # This makes the snapshot complete: a concurrent join either commits first
+    # and appears below, or observes the deleted circle and is rejected.
+    circle = db.scalar(select(models.Circle).where(
+        models.Circle.id == circle_id
+    ).with_for_update())
+    if circle is None:
+        raise HTTPException(404, "Círculo no encontrado")
+
+    member_ids = db.scalars(select(models.Membership.user_id).where(
+        models.Membership.circle_id == circle_id
+    ).order_by(models.Membership.user_id)).all()
+    # Acquire in stable order to avoid deadlocks while excluding concurrent socket joins.
+    locks = [_user_session_lock(member_id) for member_id in member_ids]
+    for lock in locks:
+        await lock.acquire()
+    try:
+        # Recheck ownership after waiting for any in-flight membership operation.
+        membership = require_member(db, circle_id, user.id)
+        if membership.role != "owner":
+            raise HTTPException(403, "Solo el propietario puede eliminar el círculo")
+        _delete_circle_rows(db, circle_id)
+        db.commit()
+        await hub.broadcast(circle_id, {"type": "circle_deleted", "circle_id": circle_id})
+        await hub.disconnect_circle(circle_id)
+    finally:
+        for lock in reversed(locks):
+            lock.release()
     return
 
 def _delete_circle_rows(db: Session, circle_id: int):
@@ -907,26 +1154,26 @@ def export_my_data(db: Session = Depends(get_db), user: models.User = Depends(cu
                         "created_at": e.created_at} for e in sos],
     }
 
-@app.post("/users/me/delete", status_code=204)
+@app.post("/users/me/delete", status_code=204, dependencies=[Depends(auth_rate_limit)])
 async def delete_my_account(data: schemas.PasswordConfirmIn, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
     """Elimina la cuenta y todos sus datos. Exige la contraseña y no ser propietario de círculos."""
-    if not passwords.verify(data.password, user.password_hash):
-        raise HTTPException(400, "La contraseña no es correcta")
-    owned = db.scalar(select(models.Membership.id).where(models.Membership.user_id == user.id,
-                                                         models.Membership.role == "owner").limit(1))
-    if owned:
-        raise HTTPException(409, "Elimina o transfiere los círculos de los que eres propietario antes de borrar la cuenta")
-    circle_ids = db.scalars(select(models.Membership.circle_id).where(models.Membership.user_id == user.id)).all()
-    user_id = user.id
-    for model in (models.RefreshSession, models.DeviceToken, models.AuthCode, models.SocketTicket, models.SyncOperation, models.TripRoutePoint,
-                  models.TripSummary, models.Location, models.SosEvent, models.Membership):
-        db.execute(delete(model).where(model.user_id == user_id))
-    db.execute(delete(models.User).where(models.User.id == user_id))
-    db.commit()
-    for circle_id in circle_ids:
-        # Account deletion revokes all active realtime sessions immediately.
-        await hub.disconnect_user(circle_id, user_id)
-        await hub.broadcast(circle_id, {"type": "member_left", "user_id": user_id, "circle_id": circle_id})
+    async with _user_session_lock(user.id):
+        if not passwords.verify(data.password, user.password_hash):
+            raise HTTPException(400, "La contraseña no es correcta")
+        owned = db.scalar(select(models.Membership.id).where(models.Membership.user_id == user.id,
+                                                             models.Membership.role == "owner").limit(1))
+        if owned:
+            raise HTTPException(409, "Elimina o transfiere los círculos de los que eres propietario antes de borrar la cuenta")
+        circle_ids = db.scalars(select(models.Membership.circle_id).where(models.Membership.user_id == user.id)).all()
+        user_id = user.id
+        for model in (models.RefreshSession, models.DeviceToken, models.AuthCode, models.SocketTicket, models.SyncOperation, models.TripRoutePoint,
+                      models.TripSummary, models.Location, models.SosEvent, models.Membership):
+            db.execute(delete(model).where(model.user_id == user_id))
+        db.execute(delete(models.User).where(models.User.id == user_id))
+        db.commit()
+        for circle_id in circle_ids:
+            await hub.disconnect_user(circle_id, user_id)
+            await hub.broadcast(circle_id, {"type": "member_left", "user_id": user_id, "circle_id": circle_id})
     return
 
 @app.get("/trips/me")
@@ -1010,6 +1257,7 @@ def list_sos(circle_id: int, db: Session = Depends(get_db), user: models.User = 
 @app.post("/sync")
 async def sync(data: schemas.SyncIn, db: Session = Depends(get_db), user: models.User = Depends(current_user)):
     accepted, rejected = [], []
+    location_sync_saved = False
     for raw in data.operations:
         try:
             op = schemas.SyncOperationIn.model_validate(raw)
@@ -1064,6 +1312,7 @@ async def sync(data: schemas.SyncIn, db: Session = Depends(get_db), user: models
                             rejected.append({"operation_id": op.operation_id, "retryable": True, "reason": "No se pudo guardar; reintenta"})
                         continue
                     accepted.append({"operation_id": op.operation_id, "duplicate": False})
+                    location_sync_saved = True
                 except Exception:
                     db.rollback()
                     rejected.append({"operation_id": op.operation_id, "reason": "Datos de ubicación inválidos"})
@@ -1127,6 +1376,11 @@ async def sync(data: schemas.SyncIn, db: Session = Depends(get_db), user: models
 
         elif op.type == "sos":
             try:
+                enforce_sos_rate_limit(user.id)
+            except HTTPException as exc:
+                rejected.append({"operation_id": op.operation_id, "reason": str(exc.detail), "retryable": True})
+                continue
+            try:
                 sos_data = schemas.SosSyncPayload.model_validate(op.payload)
                 if sos_data.circle_id is not None:
                     require_member(db, sos_data.circle_id, user.id)
@@ -1164,6 +1418,32 @@ async def sync(data: schemas.SyncIn, db: Session = Depends(get_db), user: models
         if sos_event is not None:
             db.refresh(sos_event)
             await _notify_sos_event(sos_event, user)
+
+    if location_sync_saved:
+        # Notify once per offline batch, using only the latest fix. Old queued
+        # points must never move a live marker backwards.
+        async with _user_sharing_lock(user.id):
+            memberships = db.scalars(select(models.Membership).where(
+                models.Membership.user_id == user.id,
+                models.Membership.sharing_enabled == True,
+            )).all()
+            latest = db.scalar(select(models.Location).where(
+                models.Location.user_id == user.id
+            ).order_by(models.Location.recorded_at.desc(), models.Location.id.desc()).limit(1))
+            if memberships and latest is not None:
+                freshness_cutoff = datetime.now(timezone.utc) - timedelta(minutes=10)
+                if _as_utc(latest.recorded_at) >= freshness_cutoff:
+                    payload = {
+                        "type": "location", "user_id": user.id, "display_name": user.display_name,
+                        "latitude": latest.latitude, "longitude": latest.longitude,
+                        "accuracy_m": latest.accuracy_m, "speed_kmh": latest.speed_kmh,
+                        "activity": latest.activity, "battery_pct": latest.battery_pct,
+                        "recorded_at": latest.recorded_at.isoformat(),
+                    }
+                    await asyncio.gather(
+                        *(hub.broadcast(m.circle_id, payload) for m in memberships),
+                        return_exceptions=True,
+                    )
     return {"accepted": accepted, "rejected": rejected}
 
 
@@ -1194,7 +1474,7 @@ def list_my_trip_route(client_trip_id: str, db: Session = Depends(get_db), user:
     } for p in points]
 
 
-@app.post("/ws/tickets")
+@app.post("/ws/tickets", dependencies=[Depends(auth_rate_limit)])
 def create_socket_ticket(circle_id: int, db: Session = Depends(get_db), user: models.User = Depends(current_user), session_id: int = Depends(current_session_id)):
     """Issue a short-lived, single-use ticket bound to the authenticated session."""
     require_member(db, circle_id, user.id)
@@ -1220,6 +1500,12 @@ def create_socket_ticket(circle_id: int, db: Session = Depends(get_db), user: mo
 
 @app.websocket("/ws/circles/{circle_id}")
 async def circle_socket(ws: WebSocket, circle_id: int, ticket: str):
+    # Reject abusive/invalid handshakes before querying the ticket table.
+    client_ip = ws.client.host if ws.client else "desconocido"
+    if not allow_websocket_handshake(client_ip):
+        await ws.close(code=1008, reason="Demasiados intentos de conexión")
+        return
+
     # Ticket consumption, session validation and socket registration share the
     # same per-user lock as revocation, preventing a post-revocation join race.
     with SessionLocal() as lookup_db:
@@ -1266,6 +1552,7 @@ async def circle_socket(ws: WebSocket, circle_id: int, ticket: str):
             # A silent/dead connection is removed after 75 seconds.
             message = await asyncio.wait_for(ws.receive_text(), timeout=75.0)
             if message == "{\"type\":\"ping\"}":
-                await ws.send_json({"type": "pong"})
+                if not await hub.send_to(circle_id, ws, {"type": "pong"}):
+                    break
     except (WebSocketDisconnect, asyncio.TimeoutError):
-        hub.leave(circle_id, ws)
+        await hub.leave(circle_id, ws)

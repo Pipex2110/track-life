@@ -18,7 +18,7 @@ from sqlalchemy import inspect, text
 from app.db import Base, engine
 from app import models  # noqa: F401 - register all ORM tables
 
-EXPECTED_REVISION = "0008_hash_invite_codes"
+EXPECTED_REVISION = "0009_google_identity"
 EXPECTED_CLAIM_TOKEN_INDEX = "ix_sos_notification_deliveries_claim_token"
 
 
@@ -32,6 +32,38 @@ def main() -> None:
     missing_tables = sorted(expected_tables - actual_tables)
     if missing_tables:
         raise SystemExit(f"Missing tables after Alembic upgrade: {missing_tables}")
+
+    # Verify the Google identity migration as part of the expected Alembic head.
+    google_columns = {
+        column["name"] for column in inspector.get_columns("google_identities")
+    }
+    required_google_columns = {"id", "user_id", "subject", "email", "created_at"}
+    missing_google_columns = sorted(required_google_columns - google_columns)
+    if missing_google_columns:
+        raise SystemExit(
+            "google_identities is missing required columns: "
+            f"{missing_google_columns}"
+        )
+
+    google_indexes = inspector.get_indexes("google_identities")
+    required_google_indexes = {
+        "ix_google_identities_user_id": ["user_id"],
+        "ix_google_identities_subject": ["subject"],
+    }
+    for index_name, expected_columns in required_google_indexes.items():
+        index = next(
+            (item for item in google_indexes if item.get("name") == index_name),
+            None,
+        )
+        if (
+            index is None
+            or not index.get("unique")
+            or index.get("column_names") != expected_columns
+        ):
+            raise SystemExit(
+                "google_identities is missing the expected unique index "
+                f"{index_name} on {expected_columns}"
+            )
 
     with engine.connect() as connection:
         revision = connection.execute(

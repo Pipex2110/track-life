@@ -1,19 +1,78 @@
 name: CI
 on:
   push:
-    branches: [develop, main]
+    branches: [develop, main, work/auth-ui-circles]
   pull_request:
-    branches: [develop, main]
+    branches: [develop, main, work/maplibre-migration]
   workflow_dispatch:
 permissions:
   contents: read
-# Validate PR heads and protected integration branches without running duplicate
-# push + pull_request workflows for every feature-branch commit. Completed runs
-# remain available as evidence; superseded in-flight runs are cancelled.
+# Validate PR heads targeting the active integration bases and protected branches.
+# Push validation covers protected branches and the active integration branch.
+# Completed runs remain available as evidence; superseded in-flight runs are cancelled.
 concurrency:
   group: lifetrack-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref_name }}
   cancel-in-progress: true
 jobs:
+  deploy-config-validation:
+    name: Docker Compose + Caddy configuration
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Docker Compose configuration
+        shell: bash
+        env:
+          POSTGRES_PASSWORD: ci-only-postgres-password
+          JWT_SECRET: ci-only-jwt-secret-not-for-deployment
+          LIFETRACK_DOMAIN: api.validation.example
+        run: |
+          set -euo pipefail
+          docker compose config --quiet
+          docker compose config --format json > "$RUNNER_TEMP/compose.json"
+          python - "$RUNNER_TEMP/compose.json" <<'PY'
+          import json
+          import sys
+
+          with open(sys.argv[1], encoding="utf-8") as stream:
+              config = json.load(stream)
+
+          services = config.get("services", {})
+          for name in ("api", "db", "caddy"):
+              if name not in services:
+                  raise SystemExit(f"Compose service is missing: {name}")
+
+          for name in ("api", "db"):
+              ports = services[name].get("ports") or []
+              if ports:
+                  raise SystemExit(f"{name} must not publish host ports: {ports}")
+
+          caddy_ports = services["caddy"].get("ports") or []
+          published = {str(port.get("target")) for port in caddy_ports}
+          if not {"80", "443"}.issubset(published):
+              raise SystemExit(f"Caddy must publish TCP 80 and 443; found {published}")
+
+          api_networks = set(services["api"].get("networks", {}))
+          caddy_networks = set(services["caddy"].get("networks", {}))
+          db_networks = set(services["db"].get("networks", {}))
+          if "data" not in api_networks or "data" not in db_networks:
+              raise SystemExit("API and PostgreSQL must share the private data network")
+          if "data" in caddy_networks:
+              raise SystemExit("Caddy must not be connected to the PostgreSQL data network")
+          if "edge" not in api_networks or "edge" not in caddy_networks:
+              raise SystemExit("API and Caddy must share the edge network")
+
+          print("Compose topology validated: only Caddy publishes ingress ports; database remains private.")
+          PY
+      - name: Validate Caddyfile with the official Caddy image
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE/deploy/Caddyfile:/etc/caddy/Caddyfile:ro" \
+            -e LIFETRACK_DOMAIN=api.validation.example \
+            caddy:2-alpine \
+            caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+
   backend:
     runs-on: ubuntu-latest
     defaults:
@@ -47,8 +106,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Validate Gradle retry helper syntax
-        run: bash -n .github/scripts/gradle-with-network-retry.sh
+      - name: Validate Gradle helper script syntax
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash -n .github/scripts/gradle-with-network-retry.sh
           bash -n .github/scripts/wait-for-android-emulator.sh
       - uses: actions/setup-java@v4
         with:

@@ -1,3 +1,5 @@
+import ipaddress
+
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
@@ -19,9 +21,15 @@ class Settings(BaseSettings):
     # Cada cuántos minutos corre la limpieza automática (0 = desactivada en desarrollo/test).
     maintenance_interval_minutes: int = 60
 
+    # IPs/CIDR separados por coma autorizados para aportar X-Forwarded-For.
+    # Por defecto solo loopback; ajustar a la IP real del proxy inverso.
+    trusted_proxy_ips: str = "127.0.0.1"
+
     # Límite de intentos por IP en /auth/register, /auth/login y /auth/refresh.
     rate_limit_enabled: bool = True
     auth_rate_limit_per_minute: int = 10
+    # SOS is limited per account across direct and offline-sync APIs.
+    sos_rate_limit_per_minute: int = Field(default=5, ge=1, le=30)
 
     # Correo transaccional (SMTP). Si no se configura, los flujos quedan deshabilitados
     # de forma segura y los endpoints responden sin filtrar códigos.
@@ -37,6 +45,9 @@ class Settings(BaseSettings):
     # FCM: ruta a service-account JSON montado como secreto en el servidor.
     firebase_service_account_path: str | None = None
 
+    # Google Sign-In: OAuth Web client ID used as the ID-token audience.
+    google_web_client_id: str | None = None
+
     # Local-only controls consumed by the explicit staging provider probe.
     # They are inert in the API and default to a disabled state.
     lifetrack_allow_real_provider_tests: str = "no"
@@ -49,7 +60,29 @@ class Settings(BaseSettings):
 
     @model_validator(mode="after")
     def validate_production_configuration(self):
+        proxy_parts = self.trusted_proxy_ips.split(",")
+        if not proxy_parts or any(not part.strip() for part in proxy_parts):
+            raise ValueError("TRUSTED_PROXY_IPS no puede estar vacío ni contener elementos vacíos")
+        if any(part.strip() == "*" for part in proxy_parts):
+            raise ValueError("TRUSTED_PROXY_IPS debe declarar IPs/CIDR explícitas; no se permite *")
+        try:
+            proxy_networks = [
+                ipaddress.ip_network(part.strip(), strict=False)
+                for part in proxy_parts
+            ]
+        except ValueError as exc:
+            raise ValueError("TRUSTED_PROXY_IPS contiene una IP/CIDR no válida") from exc
+
         if self.environment.lower() == "production":
+            # This deployment has one fixed-address Caddy edge. Trust exact
+            # proxy hosts only; trusting a whole Docker subnet lets any peer
+            # on that subnet forge X-Forwarded-For.
+            if any(network.prefixlen != network.max_prefixlen for network in proxy_networks):
+                raise ValueError(
+                    "En producción TRUSTED_PROXY_IPS debe contener IPs exactas (/32 o /128), no subredes"
+                )
+            if not self.rate_limit_enabled:
+                raise ValueError("En producción RATE_LIMIT_ENABLED debe permanecer habilitado")
             if self.jwt_secret == DEFAULT_JWT_SECRET or len(self.jwt_secret) < 32:
                 raise ValueError(
                     "En producción JWT_SECRET debe ser propio y tener al menos 32 caracteres"
