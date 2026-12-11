@@ -3,7 +3,8 @@
 **Proyecto:** Life Track  
 **Versión de referencia del código:** 0.32.19-dev  
 **Estado:** desarrollo; no aprobado para producción.  
-**Rama de trabajo:** `import/0.32.19-dev-integrated`
+**Rama de referencia del árbol importado:** `import/0.32.19-dev-integrated`  
+**Nota:** no está designada como rama canónica de integración; consultar [el flujo de desarrollo](FLUJO_DESARROLLO_VERSIONADO.md) y verificar el mapa de ramas vigente antes de crear PR.
 
 Este directorio es la fuente principal de documentación técnica y operativa. Su objetivo es que una persona desarrolladora o una IA pueda comprender el estado real del proyecto, continuar el trabajo y verificar cada afirmación mediante evidencia.
 
@@ -16,6 +17,10 @@ Este directorio es la fuente principal de documentación técnica y operativa. S
 5. [Plan y estado de pruebas](PRUEBAS.md) — evidencia de CI, pruebas manuales y puertas de calidad.
 6. [Auditoría técnica 0.32.19](AUDITORIA_TECNICA_0.32.19.md) — hallazgos de la auditoría inicial; deben revalidarse al modificar el código.
 7. [Historial de entregas 0.32.16–0.32.19](RELEASES_0.32.16-0.32.19.md) — contexto de las entregas previas.
+
+## Flujo de trabajo y versiones
+
+- [Flujo de desarrollo, integración y versionado](FLUJO_DESARROLLO_VERSIONADO.md) — reglas para ramas, PR, pruebas incrementales, hitos, SemVer y puertas de publicación. Estado: propuesta para revisión.
 
 ## Áreas documentales
 
