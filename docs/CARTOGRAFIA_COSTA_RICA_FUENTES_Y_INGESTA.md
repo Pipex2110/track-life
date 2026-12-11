@@ -52,9 +52,15 @@ Life Track es un localizador de personas y registro de recorridos, no un navegad
 
 **Pendiente:** descubrir el nombre exacto de cada feature type de vías y drenajes desde GetCapabilities; descargar metadatos de la capa elegida; verificar fecha, escala, licencia y cobertura. La documentación del nodo no basta para dar por validado un dataset concreto.
 
-### 3. MOPT
+### 3. MOPT / CONAVI — red vial nacional
 
-Se ha identificado la presencia de servicios MOPT en el ecosistema de geoservicios SNIT, incluyendo referencias a WMS y WFS en directorios de geoservicios. Aún no se ha verificado un endpoint vectorial MOPT vigente ni un dataset concreto de caminos secundarios. Mantener como fuente en evaluación; no usar el WMS como sustituto de geometrías.
+- El portal oficial de servicios del MOPT publica un **Dashboard de la Red Vial Nacional**, además de servicios de certificaciones y mapas: https://www.mopt.go.cr/destacados/planificacion-sectorial/servicios
+- El catálogo de servicios OGC del SNIT identifica nodos MOPT, incluyendo Secretaría de Planificación Sectorial y CONAVI; el SNIT es el punto de descubrimiento para localizar sus WFS/WMS vigentes: https://www.snitcr.go.cr/servicios_ogc_completo
+- Se localizó un FeatureServer denominado `RVN_2021`, descrito como “Red Vial Nacional”, con una capa cuya descripción dice que fue actualizada a abril de 2021 y CRS EPSG:5367: https://services5.arcgis.com/7nySRPdooOyUWjk6/ArcGIS/rest/services/RVN_2021/FeatureServer
+- Ese servicio es un candidato histórico para contraste, no una fuente de producción actual. Antes de usarlo hay que confirmar productor, fecha de actualización real, atributos, licencia y relación con el visor oficial actual.
+- También aparecen servicios ArcGIS de terceros con nombres relacionados con MOPT; no se deben tratar como fuente oficial sin confirmar su procedencia.
+
+**Pendiente:** resolver desde el nodo SNIT el WFS exacto del MOPT/CONAVI y consultar GetCapabilities; comparar la capa vigente con el servicio histórico 2021. No usar el WMS como sustituto de geometrías.
 
 ### 4. OpenStreetMap / OpenFreeMap
 
