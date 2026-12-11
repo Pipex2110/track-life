@@ -13,9 +13,9 @@
       "publisher": "LanammeUCR",
       "theme": "bridge_inventory",
       "service_type": "ArcGIS FeatureServer",
-      "service_url": "https://services8.arcgis.com/gEjMfQjIBmRHMGao/ArcGIS/rest/services/Inventario_puentes_LanammeUCR/FeatureServer",
+      "service_url": "https://gis.lanamme.ucr.ac.cr/server/rest/services/Servicios_WMS/LanammeUCR_PUENTES_RVN_1/FeatureServer",
       "layer_id": 0,
-      "layer_name": "Inventario_WFS",
+      "layer_name": "DBO.OGEO_02_04_001_InventarioPuentes_RVN",
       "geometry": "Point",
       "source_crs": "EPSG:8908",
       "target_crs": "EPSG:4326",
@@ -27,7 +27,8 @@
       "max_record_count": 2000,
       "license_status": "unverified; public FeatureServer query/GeoJSON does not grant redistribution rights",
       "redistribution_allowed": false,
-      "next_action": "Download only after network access for controlled local evaluation; request written reuse/redistribution terms from LanammeUCR before bundling, caching as a dataset or serving to users."
+      "next_action": "Use institutional gis.lanamme.ucr.ac.cr FeatureServer as the primary endpoint; treat the ArcGIS-hosted copy as an unverified mirror. Download only for local evaluation and obtain written reuse/redistribution permission.",
+      "mirror_candidate_url": "https://services8.arcgis.com/gEjMfQjIBmRHMGao/ArcGIS/rest/services/Inventario_puentes_LanammeUCR/FeatureServer"
     },
     {
       "id": "ign-cartography-25k",
