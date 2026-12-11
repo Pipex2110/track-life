@@ -36,7 +36,7 @@ Life Track es un localizador de personas y registro de recorridos, no un navegad
 - El repositorio de Lanamme contiene un informe histórico de 2016 basado en datos disponibles hasta diciembre de 2015. No debe tratarse como inventario vigente:  
   https://www.lanamme.ucr.ac.cr/repositorio/handle/50625112500/1035
 
-**Pendiente legal:** el servicio FeatureServer no muestra una licencia explícita clara en los metadatos consultados. No incluir un volcado de sus registros en Git ni distribuirlo en la app hasta obtener confirmación escrita o una licencia aplicable. El script incluido descarga solo a un directorio local ignorado por Git y exige una confirmación explícita de uso interno.
+**Pendiente legal:** el servicio FeatureServer no muestra una licencia explícita clara en los metadatos consultados. La disponibilidad pública de consultas/GeoJSON no concede por sí misma derechos de redistribución. No incluir un volcado de sus registros en Git, APK, caché distribuida ni backend de producción hasta obtener confirmación escrita de LanammeUCR sobre uso en una app potencialmente comercial, transformación, almacenamiento, redistribución, atribución y frecuencia de actualización. El script incluido descarga solo a un directorio local ignorado por Git y exige una confirmación explícita de uso interno.
 
 **Pendiente de calidad:** validar conteo, duplicados, coordenadas, campos nulos, fecha de inspección y fecha de actualización; no mostrar condición/calificación estructural como alerta de seguridad ni como estado actual sin validación institucional.
 
@@ -50,7 +50,7 @@ Life Track es un localizador de personas y registro de recorridos, no un navegad
 - SNIT indica que WFS permite consultar y descargar datos vectoriales; WMS representa mapas ráster y WMTS teselas.
 - Sistemas de coordenadas anunciados por SNIT: EPSG:8908, EPSG:5367 y EPSG:4326.
 
-**Pendiente:** descubrir el nombre exacto de cada feature type de vías y drenajes desde GetCapabilities; descargar metadatos de la capa elegida; verificar fecha, escala, licencia y cobertura. La documentación del nodo no basta para dar por validado un dataset concreto.
+**Restricción legal crítica:** las condiciones generales publicadas por SNIT permiten a entidades privadas consultar servicios e información, pero indican que el uso comercial de la información geográfica directa o derivada no está autorizado. Por ello, SNIT/IGN no queda aprobado para la versión comercial de Life Track sin autorización escrita expresa del SNIT/RNP y, además, del productor de cada capa cuando corresponda. No descargar para incorporar ni derivar capas comerciales mientras esa autorización no exista.\n\n**Pendiente técnico:** descubrir el nombre exacto de cada feature type de vías y drenajes desde GetCapabilities; descargar metadatos de la capa elegida; verificar fecha, escala, productor y cobertura. La disponibilidad de WFS y la oficialidad del geoportal no anulan las condiciones de uso.
 
 ### 3. MOPT / CONAVI — red vial nacional
 
@@ -64,7 +64,7 @@ Life Track es un localizador de personas y registro de recorridos, no un navegad
 
 ### 4. OpenStreetMap / OpenFreeMap
 
-Se mantiene como base cartográfica inicial para calles y caminos. La atribución OSM debe conservarse y las condiciones de uso del proveedor de teselas/estilos deben verificarse por separado. No usar el servidor estándar de teselas raster de OSM como backend de producción ni realizar precargas masivas allí.
+Se mantiene como base cartográfica inicial para calles y caminos. Los datos OSM están bajo ODbL 1.0: se permite copiar, adaptar y redistribuir cumpliendo atribución y, cuando corresponda, compartir bajo ODbL las bases derivadas. La atribución debe ser visible y enlazar a https://www.openstreetmap.org/copyright.\n\nOpenFreeMap declara que permite uso comercial de su instancia pública y no impone límites ordinarios de vistas/solicitudes, pero el servicio se ofrece “as-is”, sin SLA ni garantía de disponibilidad. Sus términos prohíben la recolección automatizada de datos desde el servicio salvo descargas offline limitadas: máximo 3.000 teselas y 50 MB por descarga, hasta 4 solicitudes paralelas y User-Agent único que identifique la app. No extraer/replicar teselas del servicio público para crear una base propia; para autoservicio usar los datos/procedimientos autorizados del proyecto. El uso del servicio público es viable para pruebas y primera versión con fallback, pero no debe considerarse garantía de producción.
 
 ## Flujo de ingesta
 
@@ -101,9 +101,9 @@ Se mantiene como base cartográfica inicial para calles y caminos. La atribució
 - LanammeUCR inventario RVN: https://gis.lanamme.ucr.ac.cr/server/rest/services/Servicios_WMS/LanammeUCR_PUENTES_RVN_1/FeatureServer/0
 - Informe histórico de puentes: https://www.lanamme.ucr.ac.cr/repositorio/handle/50625112500/1035
 - SNIT Servicios OGC: https://www.snitcr.go.cr/ico_servicios_ogc
-- SNIT preguntas frecuentes: https://www.snitcr.go.cr/ico_preguntas_frecuentes
+- SNIT preguntas frecuentes: https://www.snitcr.go.cr/ico_preguntas_frecuentes\n- SNIT condiciones generales de uso: https://www.snitcr.go.cr/snit_condiciones\n- OSM derechos de autor/licencia ODbL: https://www.openstreetmap.org/copyright\n- OpenFreeMap términos del servicio: https://openfreemap.org/tos/\n- OpenFreeMap guía de uso y límites offline: https://openfreemap.org/
 - IGN Cartografía 1:25mil (manual SNIT): https://www.snitcr.go.cr/pdfs/tutoriales_presentaciones/ManualConexiondelosServiciosaLosSoftwareQGISyARCGIS.pdf
 
 ## Limitaciones de esta entrega
 
-La descarga binaria en este entorno no pudo ejecutarse por falta de resolución de red desde el entorno de trabajo. Por seguridad jurídica tampoco se ha subido un volcado de datos institucionales cuya licencia no está clara. La rama contiene la preparación reproducible y las fuentes verificadas; no representa una integración funcional de capas en el mapa Android.
+La descarga binaria en este entorno no pudo ejecutarse por falta de resolución DNS/red desde el entorno de trabajo; el endpoint y los parámetros de consulta están identificados, pero no existe un archivo descargado que pueda validarse. Por seguridad jurídica tampoco se ha subido un volcado de datos institucionales cuya licencia no está clara. La revisión legal detectó que SNIT prohíbe el uso comercial de información geográfica directa o derivada; por tanto, queda bloqueado para Life Track comercial salvo autorización escrita. OpenStreetMap/ODbL y OpenFreeMap sí presentan una ruta de uso comercial condicionada a atribución, share-alike cuando aplique y respeto de los términos del servicio. La rama contiene la preparación reproducible y las fuentes verificadas; no representa una integración funcional de capas en el mapa Android.
