@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<network-security-config>
+    <!-- Keep cleartext disabled by default, including all release builds. -->
+    <base-config cleartextTrafficPermitted="false" />
+
+    <!-- The Android Emulator uses 10.0.2.2 to reach a development server on the host PC. -->
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">10.0.2.2</domain>
+    </domain-config>
+</network-security-config>

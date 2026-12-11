@@ -1,0 +1,474 @@
+package com.lifetrack.app.ui.account
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.coroutines.launch
+import com.lifetrack.app.account.userMessage
+import com.lifetrack.app.R
+import org.json.JSONArray
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.unit.dp
+
+private val Purple = Color(0xFF9B50F5)
+private val Orange = Color(0xFFFF8A35)
+private val Panel = Color(0xFF191520)
+
+@Composable
+fun AccountAccessScreen(statusMessage: String? = null, repository: com.lifetrack.app.account.AccountRepository? = null, onContinue: (String, String, String?, Boolean) -> Unit = { _, _, _, _ -> }) {
+    var email by rememberSaveable { mutableStateOf("") }
+    // Passwords and one-time codes stay out of Android saved-instance-state snapshots.
+    var password by remember { mutableStateOf("") }
+    var reveal by rememberSaveable { mutableStateOf(false) }
+    var register by rememberSaveable { mutableStateOf(false) }
+    var name by rememberSaveable { mutableStateOf("") }
+    var authFlow by rememberSaveable { mutableStateOf("none") }
+    var authCode by remember { mutableStateOf("") }
+    var newPassword by remember { mutableStateOf("") }
+    var flowMessage by rememberSaveable { mutableStateOf<String?>(null) }
+    var flowBusy by rememberSaveable { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    BoxWithConstraints(
+        Modifier.fillMaxSize().background(Color(0xFF0D0B12)).imePadding(),
+        contentAlignment = Alignment.TopCenter
+    ) {
+        val compact = maxWidth < 400.dp
+        Column(
+            Modifier.fillMaxSize().verticalScroll(androidx.compose.foundation.rememberScrollState())
+                .padding(horizontal = if (compact) 16.dp else 24.dp, vertical = 24.dp)
+                .widthIn(max = 480.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Spacer(Modifier.height(8.dp))
+            // Explicit outcomes take precedence over the password field: otherwise the
+            // mascot could remain covering its eyes after a successful/failed login.
+            val mascotMood = when {
+                flowBusy || statusMessage?.contains("conectando", ignoreCase = true) == true -> MascotMood.LOADING
+                statusMessage?.let { message ->
+                    message.contains("error", ignoreCase = true) ||
+                        message.contains("incorrect", ignoreCase = true) ||
+                        message.contains("no se pudo", ignoreCase = true)
+                } == true || flowMessage?.startsWith("Error", ignoreCase = true) == true -> MascotMood.ERROR
+                statusMessage?.let { message ->
+                    message.contains("correct", ignoreCase = true) ||
+                        message.contains("bienven", ignoreCase = true) ||
+                        message.contains("éxito", ignoreCase = true)
+                } == true || flowMessage?.let { message ->
+                    message.contains("correctamente", ignoreCase = true) ||
+                        message.contains("actualizada", ignoreCase = true)
+                } == true -> MascotMood.SUCCESS
+                password.isNotEmpty() -> MascotMood.PASSWORD
+                email.isNotBlank() -> MascotMood.CURIOUS
+                else -> MascotMood.WELCOME
+            }
+            PasswordMascot(mood = mascotMood, emailProgress = email.length, modifier = Modifier.size(if (compact) 116.dp else 132.dp))
+            Text("LIFE TRACK", color = Color(0xFFC49AFF), style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.ExtraBold)
+            Text(
+                if (register) "Tu familia, más cerca." else "Bienvenido de nuevo",
+                color = Color.White, style = MaterialTheme.typography.headlineMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                if (register) "Crea tu cuenta para empezar a compartir con quienes más importan."
+                else "Inicia sesión para continuar con tu círculo.",
+                color = Color(0xFFB9B1C4), style = MaterialTheme.typography.bodyMedium
+            )
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                color = Color(0xFF17131F),
+                shape = RoundedCornerShape(26.dp),
+                tonalElevation = 2.dp
+            ) {
+                Column(Modifier.padding(if (compact) 18.dp else 22.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(if (register) "Crear cuenta" else "Acceder a mi cuenta", color = Color.White, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                    if (register) OutlinedTextField(
+                        value = name, onValueChange = { name = it }, label = { Text("Nombre") },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true
+                    )
+                    OutlinedTextField(
+                        value = email, onValueChange = { email = it.trimStart() }, label = { Text("Correo electrónico") },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
+                    )
+                    OutlinedTextField(
+                        value = password, onValueChange = { password = it }, label = { Text("Contraseña") },
+                        modifier = Modifier.fillMaxWidth(), singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                        visualTransformation = if (reveal) VisualTransformation.None else PasswordVisualTransformation(),
+                        trailingIcon = {
+                            IconButton(onClick = { reveal = !reveal }) {
+                                Icon(if (reveal) Icons.Default.Visibility else Icons.Default.VisibilityOff, "Mostrar u ocultar contraseña")
+                            }
+                        }
+                    )
+                    Text("Mínimo 10 caracteres.", color = Color(0xFFAAA3B4), style = MaterialTheme.typography.bodySmall)
+                    Button(
+                        onClick = { onContinue(email.trim(), password, if (register) name.trim() else null, register) },
+                        modifier = Modifier.fillMaxWidth().height(52.dp),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Purple),
+                        enabled = email.contains("@") && password.length >= 10 && (!register || name.isNotBlank())
+                    ) { Text(if (register) "Crear mi cuenta" else "Iniciar sesión", fontWeight = FontWeight.Bold) }
+                    if (!statusMessage.isNullOrBlank()) {
+                        Text(statusMessage, color = if (statusMessage.startsWith("Error")) Color(0xFFFF8A80) else Color(0xFF9BE7B0), style = MaterialTheme.typography.bodySmall)
+                    }
+                    TextButton(onClick = { register = !register; authFlow = "none"; flowMessage = null }, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (register) "Ya tengo cuenta · Iniciar sesión" else "¿No tienes cuenta? Crear una", color = Orange)
+                    }
+                    if (!register) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            TextButton(onClick = {
+                                if (email.contains("@") && repository != null) {
+                                    authFlow = "verify"; flowBusy = true
+                                    scope.launch { try { repository.requestEmailVerification(email.trim()); flowMessage = "Si la cuenta requiere verificación, recibirás un correo." } catch (e: Exception) { flowMessage = "Error: ${e.message ?: "No se pudo solicitar el código"}" }; flowBusy = false }
+                                } else flowMessage = "Introduce tu correo para solicitar la verificación."
+                            }, enabled = !flowBusy) { Text("Verificar correo", color = Color(0xFFC49AFF), style = MaterialTheme.typography.labelMedium) }
+                            TextButton(onClick = {
+                                if (email.contains("@") && repository != null) {
+                                    authFlow = "reset"; flowBusy = true
+                                    scope.launch { try { repository.requestPasswordReset(email.trim()); flowMessage = "Si la cuenta existe, recibirás instrucciones por correo." } catch (e: Exception) { flowMessage = "Error: ${e.message ?: "No se pudo solicitar el código"}" }; flowBusy = false }
+                                } else flowMessage = "Introduce tu correo para recuperar la contraseña."
+                            }, enabled = !flowBusy) { Text("¿Olvidaste tu contraseña?", color = Orange, style = MaterialTheme.typography.labelMedium) }
+                        }
+                    }
+                    if (authFlow != "none") {
+                        HorizontalDivider(color = Color(0xFF352B43))
+                        Text(if (authFlow == "verify") "Verificación de correo" else "Recuperar contraseña", color = Color.White, style = MaterialTheme.typography.titleMedium)
+                        OutlinedTextField(authCode, { authCode = it.filter(Char::isDigit).take(6) }, label = { Text("Código de 6 dígitos") }, modifier = Modifier.fillMaxWidth(), singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+                        if (authFlow == "reset") OutlinedTextField(newPassword, { newPassword = it }, label = { Text("Nueva contraseña") }, modifier = Modifier.fillMaxWidth(), singleLine = true, visualTransformation = PasswordVisualTransformation(), keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
+                        Button(onClick = {
+                            val repo = repository
+                            if (repo == null) flowMessage = "No hay conexión configurada con el servidor."
+                            else { flowBusy = true; scope.launch {
+                                try {
+                                    if (authFlow == "verify") { repo.confirmEmailVerification(email.trim(), authCode); flowMessage = "Correo verificado correctamente."; authFlow = "none" }
+                                    else { repo.confirmPasswordReset(email.trim(), authCode, newPassword); flowMessage = "Contraseña actualizada. Ya puedes iniciar sesión."; authFlow = "none"; password = "" }
+                                } catch (e: Exception) { flowMessage = "Error: ${e.message ?: "No se pudo validar el código"}" }
+                                flowBusy = false
+                            } }
+                        }, enabled = !flowBusy && authCode.length == 6 && (authFlow != "reset" || newPassword.length >= 10), modifier = Modifier.fillMaxWidth(), colors = ButtonDefaults.buttonColors(containerColor = Purple)) {
+                            Text(if (authFlow == "verify") "Confirmar correo" else "Cambiar contraseña")
+                        }
+                    }
+                    flowMessage?.let { Text(it, color = if (it.startsWith("Error")) Color(0xFFFF8A80) else Color(0xFF9BE7B0), style = MaterialTheme.typography.bodySmall) }
+                }
+            }
+            Text("Tu ubicación se comparte solo según tus permisos y configuración.", color = Color(0xFF81788D), style = MaterialTheme.typography.labelSmall)
+            Spacer(Modifier.height(12.dp))
+        }
+    }
+}
+
+private enum class MascotMood(val drawable: Int, val description: String) {
+    WELCOME(R.drawable.mascot_welcome, "Gato mirando al usuario"),
+    CURIOUS(R.drawable.mascot_curious, "Gato mirando con curiosidad"),
+    PASSWORD(R.drawable.mascot_password, "Gato tapándose los ojos"),
+    ERROR(R.drawable.mascot_curious, "Gato reaccionando al mensaje"),
+    SUCCESS(R.drawable.mascot_happy, "Gato saludando"),
+    LOADING(R.drawable.mascot_sleep, "Gato descansando"),
+    MAP(R.drawable.mascot_map, "Gato como marcador del mapa")
+}
+
+@Composable
+private fun PasswordMascot(mood: MascotMood, emailProgress: Int, modifier: Modifier = Modifier) {
+    // Motion is state-driven (no frame polling or always-running animation).
+    // Email entry gently shifts the curious pose; password entry animates the
+    // already-illustrated covered-eyes pose into place.
+    val gazeShift by animateFloatAsState(
+        targetValue = if (mood == MascotMood.CURIOUS) ((emailProgress.coerceAtMost(32) / 32f) - 0.5f) * 10f else 0f,
+        animationSpec = tween(durationMillis = 180),
+        label = "mascot_email_gaze"
+    )
+    val tilt by animateFloatAsState(
+        targetValue = when (mood) {
+            MascotMood.PASSWORD -> -5f
+            MascotMood.SUCCESS -> 4f
+            MascotMood.LOADING -> -2f
+            else -> 0f
+        },
+        animationSpec = tween(durationMillis = 260),
+        label = "mascot_pose_tilt"
+    )
+    val scale by animateFloatAsState(
+        targetValue = if (mood == MascotMood.PASSWORD) 1.06f else if (mood == MascotMood.SUCCESS) 1.04f else 1f,
+        animationSpec = tween(durationMillis = 260),
+        label = "mascot_pose_scale"
+    )
+    AnimatedContent(
+        targetState = mood,
+        transitionSpec = {
+            (fadeIn(animationSpec = tween(180)) + scaleIn(initialScale = 0.88f, animationSpec = tween(240)))
+                .togetherWith(fadeOut(animationSpec = tween(130)))
+        },
+        label = "life_track_mascot_state"
+    ) { current ->
+        Image(
+            painter = painterResource(id = current.drawable),
+            contentDescription = current.description,
+            modifier = modifier.graphicsLayer {
+                translationX = if (current == MascotMood.CURIOUS) gazeShift else 0f
+                rotationZ = tilt
+                scaleX = scale
+                scaleY = scale
+            },
+            contentScale = ContentScale.Fit
+        )
+    }
+}
+
+@Composable
+fun CircleAndSafetyPanel(repository: com.lifetrack.app.account.AccountRepository? = null, latestLatitude: Double? = null, latestLongitude: Double? = null) {
+    var circleName by rememberSaveable { mutableStateOf("") }
+    var inviteCode by rememberSaveable { mutableStateOf("") }
+    var circles by remember { mutableStateOf(JSONArray()) }
+    var selectedCircleId by rememberSaveable { mutableStateOf<Long?>(null) }
+    var sharing by rememberSaveable { mutableStateOf(false) }
+    var members by remember { mutableStateOf(JSONArray()) }
+    var currentRole by rememberSaveable { mutableStateOf<String?>(null) }
+    var sosConfirm by remember { mutableStateOf(false) }
+    var deleteCircleConfirm by remember { mutableStateOf(false) }
+    var message by remember { mutableStateOf<String?>(null) }
+    var sosEvents by remember { mutableStateOf(JSONArray()) }
+    val scope = rememberCoroutineScope()
+
+    fun refreshMembers(circleId: Long) {
+        scope.launch {
+            try { members = repository?.listMembers(circleId) ?: JSONArray() }
+            catch (e: Exception) { message = "Error: ${e.message ?: "No se pudieron cargar los miembros"}" }
+        }
+    }
+
+    fun refreshCircles() {
+        scope.launch {
+            try {
+                circles = repository?.circles() ?: JSONArray()
+                if (selectedCircleId == null && circles.length() > 0) {
+                    selectedCircleId = circles.getJSONObject(0).getLong("id")
+                }
+                selectedCircleId?.let { id ->
+                    val selected = (0 until circles.length()).mapNotNull { circles.optJSONObject(it) }.firstOrNull { it.optLong("id") == id }
+                    sharing = selected?.optBoolean("sharing_enabled", false) ?: false
+                    currentRole = selected?.optString("role")
+                    refreshMembers(id)
+                    try { sosEvents = repository?.listSos(id) ?: JSONArray() } catch (_: Exception) { sosEvents = JSONArray() }
+                }
+            } catch (e: Exception) { message = "Error: ${e.message ?: "No se pudieron cargar los círculos"}" }
+        }
+    }
+    LaunchedEffect(repository) { if (repository != null) refreshCircles() }
+
+    Column(Modifier.fillMaxSize().background(Color(0xFF0D0B12)).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("Círculos y seguridad", color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Card(colors=CardDefaults.cardColors(containerColor=Panel), shape=RoundedCornerShape(18.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Text("Mis círculos", color=Color.White, style=MaterialTheme.typography.titleMedium)
+                OutlinedTextField(circleName, { circleName=it }, label={Text("Nombre del círculo")}, modifier=Modifier.fillMaxWidth(), singleLine=true)
+                Button(onClick={
+                    scope.launch {
+                        try {
+                            val created = repository?.createCircle(circleName.trim()) ?: error("Inicia sesión primero")
+                            selectedCircleId = created.getLong("id")
+                            circleName = ""
+                            message = "Círculo creado correctamente."
+                            refreshCircles()
+                        } catch (e: Exception) { message = "Error: ${e.message ?: "No se pudo crear"}" }
+                    }
+                }, enabled=repository != null && circleName.trim().length >= 2, colors=ButtonDefaults.buttonColors(containerColor=Purple)) { Text("Crear círculo") }
+                OutlinedTextField(inviteCode, { inviteCode=it }, label={Text("Código de invitación")}, modifier=Modifier.fillMaxWidth(), singleLine=true)
+                OutlinedButton(onClick={
+                    scope.launch {
+                        try {
+                            repository?.joinCircle(inviteCode.trim()) ?: error("Inicia sesión primero")
+                            inviteCode = ""; message = "Te uniste al círculo."; refreshCircles()
+                        } catch (e: Exception) { message = "Error: ${e.message ?: "No se pudo unir"}" }
+                    }
+                }, enabled=repository != null && inviteCode.trim().length >= 8) { Text("Unirme con código") }
+                if (circles.length() > 0) {
+                    Text("Círculos disponibles", color=Color.White)
+                    for (i in 0 until circles.length()) {
+                        val item = circles.optJSONObject(i) ?: continue
+                        val id = item.optLong("id")
+                        Row(verticalAlignment=Alignment.CenterVertically) {
+                            RadioButton(selected=selectedCircleId==id, onClick={
+                                selectedCircleId=id
+                                sharing=item.optBoolean("sharing_enabled", false)
+                                currentRole=item.optString("role")
+                                refreshMembers(id)
+                                scope.launch { runCatching { sosEvents = repository?.listSos(id) ?: JSONArray() } }
+                            })
+                            Text(item.optString("name"), color=Color.White)
+                            Spacer(Modifier.weight(1f))
+                            Text(item.optString("role"), color=Color.LightGray, style=MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                    OutlinedButton(onClick={
+                        scope.launch {
+                            try {
+                                val invite = repository?.createInvite(selectedCircleId ?: error("Selecciona un círculo")) ?: error("Inicia sesión")
+                                message = "Código de invitación: ${invite.optString("code")}"
+                            } catch (e: Exception) { message = "Error: ${e.message ?: "No se pudo crear la invitación"}" }
+                        }
+                    }) { Text("Generar invitación") }
+                    if (selectedCircleId != null) {
+                        Spacer(Modifier.height(4.dp))
+                        Text("Miembros", color=Color.White, style=MaterialTheme.typography.titleSmall)
+                        for (i in 0 until members.length()) {
+                            val member = members.optJSONObject(i) ?: continue
+                            val memberId = member.optLong("user_id")
+                            val memberRole = member.optString("role", "member")
+                            Card(colors=CardDefaults.cardColors(containerColor=Color(0xFF211B29)), shape=RoundedCornerShape(14.dp)) {
+                                Row(Modifier.fillMaxWidth().padding(10.dp), verticalAlignment=Alignment.CenterVertically) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(member.optString("display_name", "Integrante"), color=Color.White, fontWeight=FontWeight.SemiBold)
+                                        Text("$memberRole · ${if (member.optBoolean("sharing_enabled", false)) "ubicación compartida" else "ubicación pausada"}", color=Color.LightGray, style=MaterialTheme.typography.bodySmall)
+                                    }
+                                    if (currentRole in listOf("owner", "admin") && memberRole != "owner") {
+                                        TextButton(onClick={
+                                            scope.launch {
+                                                try {
+                                                    repository?.removeMember(selectedCircleId ?: error("Selecciona un círculo"), memberId)
+                                                    message = "Miembro retirado del círculo."
+                                                    refreshMembers(selectedCircleId!!)
+                                                } catch (e: Exception) { message = "Error: ${e.message ?: "No se pudo retirar al miembro"}" }
+                                            }
+                                        }) { Text("Retirar", color=Color(0xFFFF8A80)) }
+                                    }
+                                }
+                            }
+                        }
+                        if (currentRole != "owner") {
+                            OutlinedButton(onClick={
+                                scope.launch {
+                                    try {
+                                        repository?.leaveCircle(selectedCircleId ?: error("Selecciona un círculo"))
+                                        message = "Saliste del círculo."
+                                        selectedCircleId = null
+                                        members = JSONArray()
+                                        refreshCircles()
+                                    } catch (e: Exception) { message = "Error: ${e.message ?: "No se pudo salir del círculo"}" }
+                                }
+                            }) { Text("Salir del círculo") }
+                        } else {
+                            OutlinedButton(onClick={ deleteCircleConfirm=true }) { Text("Eliminar círculo", color=Color(0xFFFF8A80)) }
+                        }
+                    }
+                }
+            }
+        }
+        Card(colors=CardDefaults.cardColors(containerColor=Panel), shape=RoundedCornerShape(18.dp)) {
+            Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment=Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Compartir mi ubicación", color=Color.White)
+                    Text("Se aplica al círculo seleccionado y puedes pausarlo cuando quieras", color=Color.LightGray, style=MaterialTheme.typography.bodySmall)
+                }
+                Switch(checked=sharing,onCheckedChange={enabled ->
+                    val circleId=selectedCircleId
+                    if (circleId == null || repository == null) message="Inicia sesión y selecciona un círculo."
+                    else scope.launch {
+                        try { repository.setSharing(circleId, enabled); sharing=enabled; message=if(enabled) "Ubicación compartida activada." else "Ubicación compartida pausada." }
+                        catch(e:Exception) { message="Error: ${e.message ?: "No se pudo cambiar la privacidad"}" }
+                    }
+                }, enabled=selectedCircleId!=null && repository!=null)
+            }
+        }
+        Card(colors=CardDefaults.cardColors(containerColor=Panel), shape=RoundedCornerShape(18.dp)) {
+            Column(Modifier.padding(16.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                Text("Emergencia SOS", color=Color.White, style=MaterialTheme.typography.titleMedium)
+                Text("La alerta se guarda en el servidor y se envía a los integrantes del círculo. Las notificaciones push dependen de que Firebase y los permisos del dispositivo estén configurados; confirma siempre la recepción por otro medio si es una emergencia.", color=Color.LightGray)
+                Button(onClick={sosConfirm=true}, enabled=selectedCircleId!=null && repository!=null, colors=ButtonDefaults.buttonColors(containerColor=Color(0xFFB83242)), modifier=Modifier.fillMaxWidth()) { Text("SOS · Necesito ayuda") }
+            }
+        }
+        if (deleteCircleConfirm) AlertDialog(
+            onDismissRequest={deleteCircleConfirm=false},
+            title={Text("¿Eliminar este círculo?")},
+            text={Text("Se borrarán el círculo, sus miembros, invitaciones y alertas SOS para todos los integrantes. Esta acción no se puede deshacer.")},
+            confirmButton={TextButton(onClick={
+                deleteCircleConfirm=false
+                val circleId = selectedCircleId
+                scope.launch {
+                    try {
+                        repository?.deleteCircle(circleId ?: error("Selecciona un círculo"))
+                        message="Círculo eliminado."
+                        selectedCircleId=null; members=JSONArray(); sosEvents=JSONArray()
+                        refreshCircles()
+                    } catch(e:Exception) { message="Error: ${e.userMessage("No se pudo eliminar el círculo")}" }
+                }
+            }) { Text("Eliminar", color=Color(0xFFFF8A80)) }},
+            dismissButton={TextButton(onClick={deleteCircleConfirm=false}) { Text("Cancelar") }}
+        )
+        if (sosConfirm) AlertDialog(
+            onDismissRequest={sosConfirm=false},
+            title={Text("¿Enviar alerta SOS?")},
+            text={Text("Se registrará una emergencia con la última ubicación disponible para el círculo seleccionado. Los miembros conectados pueden verla en tiempo real. La notificación push requiere Firebase y permisos activos; el servidor reintentará si no recibe confirmación de la aplicación, pero no sustituye llamar a emergencias.")},
+            confirmButton={TextButton(onClick={
+                sosConfirm=false
+                scope.launch {
+                    try {
+                        val result = repository?.sendSos(selectedCircleId, latestLatitude, latestLongitude, "Necesito ayuda")
+                        message = when {
+                            result == null -> "No se pudo confirmar el envío de la alerta SOS."
+                            result.optBoolean("pending_delivery", false) ->
+                                "SOS guardada en este teléfono. Se enviará al recuperar conexión; si estás en peligro inmediato, contacta a emergencias."
+                            else -> "Alerta SOS registrada en el servidor."
+                        }
+                    } catch(e:Exception) { message="Error: ${e.message ?: "No se pudo enviar la alerta"}" }
+                }
+            }) { Text("Enviar SOS") }},
+            dismissButton={TextButton(onClick={sosConfirm=false}) { Text("Cancelar") }}
+        )
+        if (selectedCircleId != null && sosEvents.length() > 0) {
+            Card(colors=CardDefaults.cardColors(containerColor=Panel), shape=RoundedCornerShape(18.dp)) {
+                Column(Modifier.padding(16.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                    Text("Alertas SOS recientes", color=Color.White, style=MaterialTheme.typography.titleMedium)
+                    for (i in 0 until minOf(sosEvents.length(), 5)) {
+                        val event = sosEvents.optJSONObject(i) ?: continue
+                        val status = event.optString("status", "active")
+                        Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text("🚨 ${event.optString("display_name", "Integrante")}", color=Color.White, fontWeight=FontWeight.SemiBold)
+                                Text("${event.optString("message", "Necesito ayuda")} · $status", color=Color.LightGray, style=MaterialTheme.typography.bodySmall)
+                            }
+                            if (status == "active" && (event.optLong("user_id") == 0L || currentRole in listOf("owner", "admin"))) {
+                                TextButton(onClick={
+                                    scope.launch {
+                                        try { repository?.resolveSos(event.optLong("id"), "resolved"); sosEvents = repository?.listSos(selectedCircleId!!) ?: JSONArray(); message = "Alerta SOS resuelta." }
+                                        catch(e:Exception) { message = "Error: ${e.message ?: "No se pudo resolver la alerta"}" }
+                                    }
+                                }) { Text("Resolver") }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (!message.isNullOrBlank()) Text(message!!, color=if(message!!.startsWith("Error")) Color(0xFFFF8A80) else Color(0xFF9BE7B0), style=MaterialTheme.typography.bodySmall)
+    }
+}

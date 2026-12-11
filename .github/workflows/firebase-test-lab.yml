@@ -1,0 +1,87 @@
+name: Firebase Test Lab (Robo)
+on:
+  workflow_dispatch:
+    inputs:
+      device_matrix:
+        description: "Device matrix: pixel6, pixel5, or both"
+        required: true
+        default: "both"
+        type: choice
+        options: [pixel6, pixel5, both]
+permissions:
+  contents: read
+jobs:
+  robo-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - uses: android-actions/setup-android@v3
+      - name: Install Gradle 8.9 (does not depend on gradle-wrapper.jar)
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Build debug APK
+        run: gradle :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Validate Firebase Test Lab configuration
+        env:
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          FIREBASE_TEST_LAB_BUCKET: ${{ secrets.FIREBASE_TEST_LAB_BUCKET }}
+        run: |
+          test -n "$FIREBASE_PROJECT_ID" || { echo "Missing FIREBASE_PROJECT_ID secret"; exit 1; }
+          test -n "$FIREBASE_SERVICE_ACCOUNT_JSON" || { echo "Missing FIREBASE_SERVICE_ACCOUNT_JSON secret"; exit 1; }
+          test -n "$FIREBASE_TEST_LAB_BUCKET" || { echo "Missing FIREBASE_TEST_LAB_BUCKET secret"; exit 1; }
+      - id: auth
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+      - uses: google-github-actions/setup-gcloud@v2
+        with:
+          project_id: ${{ secrets.FIREBASE_PROJECT_ID }}
+      - name: Run instrumentation smoke test on Pixel 6 API 34
+        if: inputs.device_matrix == 'pixel6' || inputs.device_matrix == 'both'
+        run: |
+          gcloud firebase test android run \
+            --type instrumentation \
+            --app app/build/outputs/apk/debug/app-debug.apk \
+            --test app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk \
+            --device model=oriole,version=34,locale=es,orientation=portrait \
+            --timeout 5m \
+            --results-bucket="${{ secrets.FIREBASE_TEST_LAB_BUCKET }}" \
+            --results-dir="lifetrack/${{ github.run_id }}/pixel6-instrumentation"
+      - name: Run instrumentation smoke test on Pixel 5 API 33
+        if: inputs.device_matrix == 'pixel5' || inputs.device_matrix == 'both'
+        run: |
+          gcloud firebase test android run \
+            --type instrumentation \
+            --app app/build/outputs/apk/debug/app-debug.apk \
+            --test app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk \
+            --device model=redfin,version=33,locale=es,orientation=portrait \
+            --timeout 5m \
+            --results-bucket="${{ secrets.FIREBASE_TEST_LAB_BUCKET }}" \
+            --results-dir="lifetrack/${{ github.run_id }}/pixel5-instrumentation"
+      - name: Run Robo Test on Pixel 6 API 34
+        if: inputs.device_matrix == 'pixel6' || inputs.device_matrix == 'both'
+        run: |
+          gcloud firebase test android run \
+            --type robo \
+            --app app/build/outputs/apk/debug/app-debug.apk \
+            --device model=oriole,version=34,locale=es,orientation=portrait \
+            --timeout 5m \
+            --results-bucket="${{ secrets.FIREBASE_TEST_LAB_BUCKET }}" \
+            --results-dir="lifetrack/${{ github.run_id }}/pixel6"
+      - name: Run Robo Test on Pixel 5 API 33
+        if: inputs.device_matrix == 'pixel5' || inputs.device_matrix == 'both'
+        run: |
+          gcloud firebase test android run \
+            --type robo \
+            --app app/build/outputs/apk/debug/app-debug.apk \
+            --device model=redfin,version=33,locale=es,orientation=portrait \
+            --timeout 5m \
+            --results-bucket="${{ secrets.FIREBASE_TEST_LAB_BUCKET }}" \
+            --results-dir="lifetrack/${{ github.run_id }}/pixel5"
