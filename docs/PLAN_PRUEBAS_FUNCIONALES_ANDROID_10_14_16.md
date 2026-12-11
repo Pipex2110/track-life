@@ -47,6 +47,20 @@ Ejecutar primero el recorrido básico en cada versión por separado. Después ej
 | A14 | Historial de viajes y estadísticas disponibles; retención y ausencia de coordenadas vencidas | Pendiente | Pendiente | Pendiente | Datos de prueba + capturas |
 | A15 | Reiniciar app/dispositivo y comprobar sesión, estado y recuperación | Pendiente | Pendiente | Pendiente | Logs + capturas |
 | A16 | Consumo anómalo, GPS continuo y estabilidad durante una sesión prolongada | Pendiente | Pendiente | Pendiente | Duración, batería inicial/final, logs |
+| A17 | Google Sign-In: acceso, cancelación, error de red y rechazo de token inválido | Pendiente | Pendiente | Pendiente | Capturas + logs API; cuenta de prueba |
+| A18 | MapLibre: carga inicial, gestos, zoom, atribución OSM visible y estado de error/reintento | Pendiente | Pendiente | Pendiente | Capturas + URL de teselas usada |
+| A19 | Marcadores propio/familiares, selección de círculo y coherencia con timestamps | Pendiente | Pendiente | Pendiente | Capturas + timestamps backend |
+| A20 | Historial de viaje: traza, inicio/fin y segmentos coloreados por velocidad | Pendiente | Pendiente | Pendiente | Capturas + datos de ruta |
+| A21 | Mapa tras pérdida/recuperación de red y uso de caché HTTP ya disponible | Pendiente | Pendiente | Pendiente | Vídeo/capturas + logs |
+
+## Consideraciones específicas de Google Sign-In y cartografía
+
+- Para Google Sign-In, usar un AVD con imagen Google Play y una cuenta de prueba. Confirmar que el Web Client ID del backend coincide con el audience del ID token; no copiar credenciales reales al repositorio ni a capturas.
+- La prueba de vinculación Google debe usar una cuenta de prueba ya registrada y verificar que no se fusionan cuentas automáticamente por coincidencia de correo.
+- En A18, usar únicamente pruebas interactivas de bajo volumen. La URL pública estándar de teselas OSM es provisional; no ejecutar barridos, precargas ni descargas offline.
+- La atribución © OpenStreetMap contributors debe permanecer visible y abrir la página de copyright.
+- Registrar el proveedor/URL de teselas del build probado. Si se usa OSM estándar, el resultado solo acredita pruebas funcionales limitadas, no idoneidad para producción.
+- A21 comprueba recuperación y caché normal del cliente; no se debe presentar como soporte de mapas offline.
 
 ## Escenarios multi-AVD
 
