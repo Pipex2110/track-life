@@ -170,6 +170,8 @@ def test_delete_account_removes_personal_data(db_session, user_factory, circle_f
     )
     db_session.add(session)
     db_session.flush()
+    member_sos_id = member_sos.id
+    owner_sos_id = owner_sos.id
     db_session.add_all([
         models.DeviceToken(user_id=member.id, token="device-token-to-delete"),
         models.AuthCode(
@@ -188,7 +190,7 @@ def test_delete_account_removes_personal_data(db_session, user_factory, circle_f
         # Alerta ajena: se conserva el evento, pero se elimina la entrega
         # vinculada al usuario que está cerrando su cuenta.
         models.SosNotificationDelivery(
-            event_id=owner_sos.id, recipient_user_id=member.id,
+            event_id=owner_sos_id, recipient_user_id=member.id,
         ),
     ])
     db_session.commit()
@@ -211,7 +213,7 @@ def test_delete_account_removes_personal_data(db_session, user_factory, circle_f
         event_id=owner_sos.id, recipient_user_id=member.id
     ).count() == 0
     assert db_session.query(models.SosNotificationDelivery).filter_by(
-        event_id=member_sos.id
+        event_id=member_sos_id
     ).count() == 0
     assert db_session.query(models.RefreshSession).filter_by(user_id=member.id).count() == 0
     assert db_session.query(models.DeviceToken).filter_by(user_id=member.id).count() == 0
