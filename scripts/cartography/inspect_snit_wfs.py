@@ -28,7 +28,7 @@ def main() -> int:
     query = urllib.parse.urlencode(
         {"service": "WFS", "request": "GetCapabilities", "version": "2.0.0"}
     )
-    separator = "&" if "?" in args.endpoint and not args.endpoint.endswith("?") else ""
+    separator = "" if args.endpoint.endswith("?") else ("&" if "?" in args.endpoint else "?")
     url = f"{args.endpoint}{separator}{query}"
     request = urllib.request.Request(
         url, headers={"User-Agent": USER_AGENT, "Accept": "application/xml"}
