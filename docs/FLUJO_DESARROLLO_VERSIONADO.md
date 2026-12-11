@@ -223,3 +223,50 @@ Antes de crear una rama nueva, registrar en la tarea:
 
 Si no se pueden responder esos puntos con evidencia, la tarea puede investigarse o prepararse, pero no se abre el PR todavía.
 
+
+
+## Auditoría de topología e integración — snapshot 2026-12-10
+
+### Estado de los PR
+
+| PR | Base | Rama origen | Estado | Observación |
+|---|---|---|---|---|
+| #1 | `develop` | `sync/0.32.16-0.32.19-dev` | Draft | README/CHANGELOG coinciden parcialmente con el alcance documental de #3. |
+| #2 | `develop` | `automation/bootstrap-ci` | Draft | Añade un segundo workflow de CI; revisar solapamiento con `ci.yml` de #3 antes de integrar. |
+| #3 | `develop` | `import/0.32.19-dev-integrated` | Draft | Importación principal; 405 commits, 170 archivos. |
+| #4 | `import/0.32.19-dev-integrated` | `feature/open-source-first` | Draft | 45 commits exclusivos y 9 commits de la base que no están en la rama; GitHub informa no fusionable. |
+| #5 | `work/maplibre-migration` | `work/auth-ui-circles` | Draft | 107 commits funcionales sobre su base; mantener sin merge. |
+| #6 | `work/auth-ui-circles` | `docs/development-workflow` | Draft | 6 commits documentales; su base avanzó después de crearse esta rama. |
+
+### Relaciones entre ramas verificadas
+
+- `main` y `develop` están divergidas: 5 commits exclusivos en `develop` y 9 exclusivos en `main`.
+- `import/0.32.19-dev-integrated` está 403 commits por delante de `develop` en la comparación registrada.
+- `work/maplibre-migration` y la rama importada están divergidas: 17 commits exclusivos en la primera y 9 exclusivos en la segunda.
+- `work/auth-ui-circles` está 107 commits por delante de `work/maplibre-migration`, sin commits exclusivos de la base en esa comparación.
+- `docs/development-workflow` está 6 commits por delante de `work/auth-ui-circles` en su comparación original. La rama base recibió después documentación adicional; no se reescribe esta rama automáticamente.
+
+### Consecuencia para integración
+
+No existe todavía una cadena lineal segura de PR. #4 no debe integrarse sobre la base actual sin resolver su divergencia. #5 depende de la línea `work/maplibre-migration`, no de la rama importada actual. #1 y #3 comparten archivos documentales; #2 introduce automatización adicional que debe compararse con el workflow de #3. No seleccionar una rama canónica ni cambiar bases automáticamente.
+
+### Cobertura CI por rama destino
+
+El workflow `.github/workflows/ci.yml` de la línea de #5 filtra PR hacia `develop`, `main` y `work/maplibre-migration`. Por ello:
+- PR #3 hacia `develop`: CI activable y ejecutada.
+- PR #5 hacia `work/maplibre-migration`: CI activable.
+- PR #4 hacia `import/0.32.19-dev-integrated`: no coincide con el filtro.
+- PR #6 hacia `work/auth-ui-circles`: no coincide con el filtro.
+
+La configuración de push cubre `develop`, `main` y `work/auth-ui-circles`, pero no sustituye el evento de PR que falta para #4 y #6. No ampliar filtros hasta decidir qué ramas seguirán siendo bases de integración; hacerlo ahora podría consolidar una topología provisional.
+
+### Divergencia de estrategia cartográfica
+
+La base `work/maplibre-migration` usa MapLibre con estilo vectorial OpenFreeMap y atribución documentada mediante el control del SDK. PR #4 plantea una línea distinta: teselas raster OSM configurables, con `tile.openstreetmap.org` solo como fallback de pruebas interactivas de bajo volumen. Ambas líneas parten de una base común antigua y no deben combinarse a ciegas. Antes de integrar cartografía hay que elegir proveedor/estilo, confirmar atribución y políticas de uso, y validar Costa Rica, Android 10/14/16 y consumo.
+
+### Decisión de esta auditoría
+
+- Mantener #1–#6 abiertos y Draft.
+- No fusionar, cerrar, cambiar base, rebasear ni hacer force-push.
+- No modificar `main` ni `develop`.
+- Resolver primero la estrategia de integración y la línea cartográfica; después ajustar los filtros CI a las bases realmente aprobadas.
